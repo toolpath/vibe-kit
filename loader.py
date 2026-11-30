@@ -1,0 +1,180 @@
+"""The one module a script run inside Fusion imports: load a CAM export into a new document, start
+generation, read each operation's status, and post each operation's motion. Each step writes its
+result as JSON (UTF-8) to the path it is given and returns it, so a step can be rerun alone and a
+timed-out call loses nothing.
+
+    spec = importlib.util.spec_from_file_location("loader", "<repo>/loader.py")
+    loader = importlib.util.module_from_spec(spec); spec.loader.exec_module(loader)
+    loader.import_new("<run>/cam-export.zip", "cron run-11", "<run>/fusion/import.json")
+    loader.start_generation()
+    loader.status("<run>/fusion/status.json")             # once per call: never poll in a loop
+    loader.post_motion("<run>/fusion/nc", "<run>/fusion/post.json")
+
+`verify.report` reads them from those paths.
+"""
+
+import glob
+import importlib
+import json
+import os
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+# This repo's importer, not a copy an add-in or an earlier load left in the session.
+for _name in [n for n in sys.modules if n == "tp_import" or n.startswith("tp_import.")]:
+    del sys.modules[_name]
+importlib.invalidate_caches()
+
+# Fusion's bundled FANUC post, below the application's `Contents` (macOS) or install folder.
+POST_IN_APP = ("Libraries", "Applications", "CAM360", "Data", "Posts", "fanuc.cps")
+
+
+def write(path: str, result: dict) -> dict:
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(result, f, indent=1, ensure_ascii=False)
+    return result
+
+
+def cam():
+    """The active document's CAM product."""
+    import adsk.cam
+    import adsk.core
+
+    doc = adsk.core.Application.get().activeDocument
+    return adsk.cam.CAM.cast(doc.products.itemByProductType("CAMProductType"))
+
+
+def operations() -> list:
+    c = cam()
+    return [c.allOperations.item(i) for i in range(c.allOperations.count)]
+
+
+def import_new(export_zip: str, name: str, result_path: str) -> dict:
+    """A new document named `name` holding the export, its operations made but not generated;
+    the importer's own summary with it."""
+    import adsk.core
+
+    from tp_import import fusion
+
+    started = time.perf_counter()
+    summary = fusion.materialize(export_zip, generate=False, name=name)
+    return write(result_path, {
+        "document": adsk.core.Application.get().activeDocument.name,
+        "seconds": round(time.perf_counter() - started, 1),
+        "summary": summary,
+    })
+
+
+def start_generation() -> dict:
+    """Start generating the active document's operations, at once, without waiting. As the importer
+    does (`fusion.populate`): Fusion refuses to generate a collection holding a protected operation,
+    and a suppressed one has nothing to generate; its notes (manual) are left out too."""
+    from tp_import import fusion
+
+    ops = [op for op in operations() if not op.isProtected and not op.isSuppressed and op.strategy != "manual"]
+    if ops:
+        cam().generateToolpath(fusion.collection(ops))
+    return {"generating": [op.name for op in ops]}
+
+
+def status(result_path: str) -> dict:
+    """Each operation's state, read once."""
+    import adsk.core
+
+    rows = []
+    for op in operations():
+        row = {
+            "setup": op.parentSetup.name,
+            "name": op.name,
+            "strategy": op.strategy,
+            "tool": tool_description(op),
+            "operationState": getattr(op, "operationState", None),
+        }
+        for key in ("isGenerating", "hasToolpath", "isToolpathValid", "hasWarning", "hasError", "isSuppressed"):
+            row[key] = getattr(op, key, None)
+        # The message text, where this Fusion's API states it.
+        for key in ("error", "warning", "errorMessage", "warningMessage"):
+            text = getattr(op, key, None)
+            if isinstance(text, str) and text:
+                row[key] = text
+        rows.append(row)
+    return write(result_path, {"document": adsk.core.Application.get().activeDocument.name, "operations": rows})
+
+
+def tool_description(op) -> str | None:
+    tool = getattr(op, "tool", None)
+    if tool is None:
+        return None
+    text = getattr(tool, "description", None)
+    if text is None:
+        param = tool.parameters.itemByName("tool_description")
+        text = param.value.value if param is not None else None
+    return text
+
+
+def find_post() -> str:
+    """Fusion's bundled `fanuc.cps`: beside the running application, else the newest of the macOS
+    installs, else the Windows cache `devtools/compare.py` posts from."""
+    import adsk.core
+
+    # `adsk` itself is a namespace package with no file; `adsk.core` has one.
+    d = os.path.dirname(os.path.abspath(adsk.core.__file__))
+    while d != os.path.dirname(d):
+        for tail in (POST_IN_APP, POST_IN_APP[1:]):
+            path = os.path.join(d, *tail)
+            if os.path.isfile(path):
+                return path
+        d = os.path.dirname(d)
+    pattern = os.path.expanduser(
+        "~/Library/Application Support/Autodesk/webdeploy/production/*/Autodesk Fusion.app/Contents"
+    )
+    found = sorted(glob.glob(os.path.join(pattern, *POST_IN_APP)), key=os.path.getmtime)
+    if found:
+        return found[-1]
+    windows = os.path.join(
+        os.environ.get("LOCALAPPDATA", ""), "Autodesk", "Autodesk Fusion 360", "CAM", "cache", "posts", "fanuc.cps"
+    )
+    if os.path.isfile(windows):
+        return windows
+    raise FileNotFoundError("Fusion's fanuc.cps was not found")
+
+
+def post_motion(out_dir: str, result_path: str) -> dict:
+    """Post each operation with a valid toolpath to its own file in `out_dir` through Fusion's FANUC
+    post, as `devtools/compare.py` does; one that fails to post costs only its own file."""
+    import adsk.cam
+
+    c = cam()
+    try:
+        # On Windows, querying the library caches the post where the cache path finds it.
+        lib = adsk.cam.CAMManager.get().libraryManager.postLibrary
+        q = lib.createQuery(adsk.cam.LibraryLocations.Fusion360LibraryLocation)
+        q.vendor = "Fanuc"
+        q.capability = adsk.cam.PostCapabilities.Milling
+        q.execute()
+    except Exception:
+        pass
+    post = find_post()
+    os.makedirs(out_dir, exist_ok=True)
+    rows = []
+    for index, op in enumerate(operations()):
+        row = {"setup": op.parentSetup.name, "name": op.name, "strategy": op.strategy, "file": None}
+        rows.append(row)
+        if not (op.hasToolpath and op.isToolpathValid):
+            continue
+        name = str(1000 + index)
+        try:
+            inp = adsk.cam.PostProcessInput.create(name, post, out_dir, adsk.cam.PostOutputUnitOptions.MillimetersOutput)
+            inp.isOpenInEditor = False
+            c.postProcess(op, inp)
+            if os.path.isfile(os.path.join(out_dir, name + ".nc")):
+                row["file"] = name + ".nc"
+            else:
+                row["error"] = "the post wrote no file"
+        except Exception as e:
+            row["error"] = str(e)
+    return write(result_path, {"post": post, "out_dir": out_dir, "operations": rows})
