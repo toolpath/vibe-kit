@@ -38,6 +38,20 @@ class Chains(unittest.TestCase):
         self.assertIn(line.endSketchPoint, [arc.startSketchPoint, arc.endSketchPoint])
         self.assertAlmostEqual(arc.radius * 10, RADIUS, places=9)
 
+    def test_a_closed_chain_ending_in_an_arc_fusion_refuses_closes_on_its_first_point(self):
+        design = new_design(self)
+        sketch = fusion.Sketcher(design.rootComponent, "chain")
+        # Round the circle to 5.8 µm short of where it started, then that piece back to the start.
+        gap_start = 2 * math.pi - 0.0058 / RADIUS
+        pieces = [{"arc": arc_on_circle(0.0, gap_start)}, {"arc": arc_on_circle(gap_start, 2 * math.pi)}]
+        arc, line = sketch.chain(pieces, closed=True)
+        sketch.done()
+        self.assertIsInstance(line, adsk.fusion.SketchLine)
+        ends = [arc.startSketchPoint, arc.endSketchPoint]
+        self.assertIn(line.startSketchPoint, ends)
+        self.assertIn(line.endSketchPoint, ends)
+        self.assertEqual(sketch.sketch.profiles.count, 1)
+
     def test_an_arc_fusion_refuses_far_from_its_chord_is_not_drawn_as_one(self):
         design = new_design(self)
         sketch = fusion.Sketcher(design.rootComponent, "chain")
