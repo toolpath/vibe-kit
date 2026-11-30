@@ -200,6 +200,8 @@ class Client:
                     on_update(job)
                     if job["status"] in FINAL:
                         return settled(job)
+            except JobFailed:
+                raise  # the job's own failure, not a lost stream: JobFailed is an ApiError too
             except ApiError as e:
                 if e.status is not None and e.status != 429 and e.status < 500:
                     raise
@@ -209,6 +211,8 @@ class Client:
                 job = self.job(job_id)
                 if job["status"] in FINAL:
                     return settled(job)
+            except JobFailed:
+                raise
             except ApiError as e:
                 if e.status is not None and e.status != 429 and e.status < 500:
                     raise
