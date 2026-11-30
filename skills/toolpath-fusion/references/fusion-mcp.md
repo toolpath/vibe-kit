@@ -47,8 +47,9 @@ parser, twice. Never build tool JSON by hand. The importer builds tools its own 
 
 **Deleting geometry that operations select, then re-selecting, crashes Fusion.**
 A rebuild deleted helper sketches, recreated them and re-selected them on new operations; Fusion
-crashed in the chain selection. The importer never deletes what a setup selects. Load a changed
-plan into a new document.
+crashed in the chain selection. The importer never deletes what a setup selects: `loader.load`
+deletes the setups an earlier load made first, and only then their helper geometry. Do not delete
+either yourself.
 
 **Waiting for generation inside a script.**
 The call times out on the client, the script keeps running, and the next call arrives on top of it.

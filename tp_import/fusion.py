@@ -95,13 +95,13 @@ def materialize(
 
 def populate(
     part, job, generate=True, editable="on", cld="off", delete_setups=False, stated=None, clear_stated=False,
-    library_tools=None, progress=None, wait=False, holds=None,
+    library_tools=None, progress=None, wait=False, holds=None, delete_made=False,
 ):
     """Build the export `job` (a `plan.Plan`) into the design holding `part`, around it:
     the body or occurrence the setups machine, standing where the export's part does, and the
     only one whose faces they select. The modes and the summary are `materialize`'s.
     `delete_setups` first deletes every setup in the document, with what earlier imports built
-    for theirs.
+    for theirs; `delete_made` only the setups earlier imports made, leaving the user's own.
 
     `stated` are the setups the user stated for the calculation, each `{planned, name, wcs,
     setup}`: the direction it was planned in, its name and WCS then, and the Fusion setup, or
@@ -160,8 +160,8 @@ def populate(
     if editable == "off" and not job.is_calculated:
         raise ValueError("a job tp-rs only planned has no toolpath: it needs its editable operations")
     cam = cam_of(design)
-    if delete_setups and cam is not None:
-        delete_existing_setups(design, cam)
+    if (delete_setups or delete_made) and cam is not None:
+        delete_existing_setups(design, cam, made_only=not delete_setups)
     if clear_stated:
         kept = [s["setup"] for s in stated or [] if s["setup"] is not None]
         clear_setups(design, kept)
@@ -435,9 +435,14 @@ def clear_setups(design, setups):
             group.deleteMe()
 
 
-def delete_existing_setups(design, cam):
-    """Every setup in the document, then the helper occurrences and previews imports made for them."""
+def delete_existing_setups(design, cam, made_only=False):
+    """Every setup in the document, or with `made_only` every setup an import made, then the
+    helper occurrences and previews imports made for them. Setups first: deleting geometry a
+    setup selects takes Fusion down. `made_only` is for documents whose own setups hold nothing
+    an import put there (no `stated` import), so nothing left selects the helpers."""
     for setup in list(cam.setups):
+        if made_only and not is_made(setup):
+            continue
         if not setup.deleteMe():
             raise RuntimeError(f"Fusion did not delete setup {setup.name}")
     root = design.rootComponent

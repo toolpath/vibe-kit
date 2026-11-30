@@ -1,11 +1,12 @@
-"""The one module a script run inside Fusion imports: load a CAM export into a new document, start
+"""The one module a script run inside Fusion imports: load a CAM export into the open document
+(`load`; a new one where the open document does not hold the one part, or with `import_new`), start
 generation, read each operation's status, and post each operation's motion. Each step writes its
 result as JSON (UTF-8) to the path it is given and returns it, so a step can be rerun alone and a
 timed-out call loses nothing.
 
     spec = importlib.util.spec_from_file_location("loader", "<repo>/loader.py")
     loader = importlib.util.module_from_spec(spec); spec.loader.exec_module(loader)
-    loader.import_new("<run>/cam-export.zip", "cron run-11", "<run>/fusion/import.json")
+    loader.load("<run>/cam-export.zip", "cron run-11", "<run>/fusion/import.json")
     loader.start_generation()
     loader.status("<run>/fusion/status.json")             # once per call: never poll in a loop
     loader.post_motion("<run>/fusion/nc", "<run>/fusion/post.json")
@@ -68,6 +69,52 @@ def import_new(export_zip: str, name: str, result_path: str, holds: list | None 
         "holds": holds,
         "summary": summary,
     })
+
+
+def load(export_zip: str, name: str, result_path: str, holds: list | None = None) -> dict:
+    """The export in the document the person is working in: the active document when it holds
+    one part (`open_part`), its setups from earlier loads replaced and the person's own setups
+    left alone; otherwise a new document named `name` (`import_new`). The part must stand where
+    the export's does, as it does when the export was planned from this document's own STEP."""
+    import adsk.core
+
+    from tp_import import fusion, plan
+
+    part = open_part()
+    if part is None:
+        return import_new(export_zip, name, result_path, holds)
+    started = time.perf_counter()
+    summary = fusion.populate(part, plan.Plan(export_zip), generate=False, delete_made=True, holds=holds)
+    return write(result_path, {
+        "document": adsk.core.Application.get().activeDocument.name,
+        "reused": True,
+        "seconds": round(time.perf_counter() - started, 1),
+        "holds": holds,
+        "summary": summary,
+    })
+
+
+def open_part():
+    """The one part in the active document, a root body or a root occurrence that is not an
+    import's helper; None where there is no design, no part, or more than one to choose from."""
+    import adsk.core
+    import adsk.fusion
+
+    from tp_import import fusion
+
+    doc = adsk.core.Application.get().activeDocument
+    design = adsk.fusion.Design.cast(doc.products.itemByProductType("DesignProductType")) if doc else None
+    if design is None:
+        return None
+    root = design.rootComponent
+    helpers = (fusion.GEOMETRY_PREFIX, fusion.FACES_PREFIX)
+    parts = [b for b in root.bRepBodies if b.isSolid]
+    parts += [o for o in root.occurrences if not o.component.name.startswith(helpers) and fusion.part_bodies(o)]
+    if len(parts) != 1:
+        return None
+    if fusion.is_part_design(design):
+        design.designIntent = adsk.fusion.DesignIntentTypes.HybridDesignIntentType
+    return parts[0]
 
 
 def start_generation() -> dict:

@@ -22,7 +22,8 @@ the `toolpath-plan` skill: `<out>/<part>/run-N/`, holding `cam-export.zip`.
    `references/fusion-mcp.md`.
 2. No dialog is open in Fusion. A modal dialog blocks every call; a command dialog (an operation
    being edited) blocks any script that changes the document.
-3. The person knows a new document will be created and that documents are not saved for them.
+3. The person knows the open document will get Toolpath's setups (or that a new document will be
+   created where it cannot), and that documents are not saved for them.
 
 ## The four steps
 
@@ -39,13 +40,13 @@ def run(_context: str):
     spec = importlib.util.spec_from_file_location('loader', KIT + '/loader.py')
     loader = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(loader)
-    r = loader.import_new(RUN + '/cam-export.zip', '<part> run-N', RUN + '/fusion/import.json')
-    print(r['document'], r['seconds'])
+    r = loader.load(RUN + '/cam-export.zip', '<part> run-N', RUN + '/fusion/import.json')
+    print(r['document'], r.get('reused'), r['seconds'])
 ```
 
 | Step | Last lines | What it does |
 | --- | --- | --- |
-| 1 | `loader.import_new(zip, name, RUN + '/fusion/import.json')` | New document with the part, stock, setups, tools and operations. Seconds, not minutes. |
+| 1 | `loader.load(zip, name, RUN + '/fusion/import.json')` | The part's stock, setups, tools and operations, in the open document where it can (below), else in a new one. Seconds, not minutes. |
 | 2 | `loader.start_generation()` | Starts toolpath generation and returns at once. |
 | 3 | `loader.status(RUN + '/fusion/status.json')` | Reads every operation's state once. |
 | 4 | `loader.post_motion(RUN + '/fusion/nc', RUN + '/fusion/post.json')` | Posts each operation's motion to a file, for the `toolpath-verify` skill. |
@@ -57,14 +58,26 @@ Steps 1 and 2 can share a call. Then wait before step 3: generation takes from s
 minutes. Wait with a timer outside Fusion and call `status` once; if operations are still
 generating, wait and call once more. Step 4 only after nothing is generating.
 
+
+## Which document it loads into
+
+`loader.load` works in the document the person has open when that document holds exactly one part
+(one solid body, or one component) and the part stands where the planned STEP has it, which is the
+case when the STEP was exported from that document. Each later load replaces the setups earlier
+loads made and leaves the person's own setups as they are. The result's `reused` is true.
+
+Otherwise (no design open, several bodies, a different part) it opens a new document under the
+name given. `loader.import_new` always opens a new document; use it when the person asks to keep
+runs side by side.
+
 ## Loading a 3+2 hold
 
 A plan made for 3+2 has one plan setup per tilt (see `three-plus-two.md` in the `toolpath-plan`
 skill). To load the tilts as one Fusion setup with a tool orientation each, pass `holds` to step 1:
 
 ```python
-    r = loader.import_new(RUN + '/cam-export.zip', '<part> run-N', RUN + '/fusion/import.json',
-                          holds=[{'setups': [1, 2, 3, 4], 'direction': [0, 1, 0]}])
+    r = loader.load(RUN + '/cam-export.zip', '<part> run-N', RUN + '/fusion/import.json',
+                    holds=[{'setups': [1, 2, 3, 4], 'direction': [0, 1, 0]}])
 ```
 
 `setups` lists the plan setup indices (from 0) in the hold. `direction` is the way the Fusion setup
@@ -83,8 +96,9 @@ These come from crashes and hangs, each of which cost a restart. The reasons are
 
 - **One call at a time.** Never send a call while another is running or may still be running.
 - **Never wait inside a script** for generation, and never poll in a loop. Start, return, check later.
-- **Never rebuild in place.** To load a changed plan, import it as a new document. Deleting
-  geometry that operations select crashes Fusion.
+- **Never rebuild in place yourself.** Deleting geometry that operations select crashes Fusion.
+  To load a changed plan, call `loader.load` again: it replaces the setups earlier loads made, in
+  the one order that is safe, and leaves the person's own setups alone.
 - **If calls time out while Fusion is idle, stop.** A dialog is open in Fusion. Ask the person to
   look at the window. Queued calls run when it closes, so sending more makes things worse.
 - **Check the active document's name** before any call that changes it. The person may have
@@ -125,7 +139,7 @@ review.
 Say so plainly when one of these comes up, and offer what is possible instead.
 
 - **Loading into a person's existing setups.** The importer can do this (`populate` with stated
-  setups) but the loader does not expose it yet. Import as a new document.
+  setups) but the loader does not expose it yet. `loader.load` adds Toolpath's setups beside theirs.
 - **Real tool-library tools.** For a plan made with a Fusion tool library, tools are currently
   rebuilt from the plan's dimensions, not taken from the library entry.
 - **Reading the selection.** A read-only script can read `app.userInterface.activeSelections` to

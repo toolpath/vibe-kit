@@ -13,7 +13,7 @@ throughout.
 ## Facade
 
 A script run inside Fusion calls one module that hides the `sys.path` set-up, the module reload
-and the importer's call sequence. Example: `loader.py` (`import_new`, `start_generation`,
+and the importer's call sequence. Example: `loader.py` (`load`, `import_new`, `start_generation`,
 `status`, `post_motion`).
 
 ## Staged pipeline with on-disk artifacts
