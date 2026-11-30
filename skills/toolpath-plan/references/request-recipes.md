@@ -126,12 +126,26 @@ direction, another reading of the same face, or a longer tool before concluding 
 
 ## Real tools from a Fusion library
 
-Export the library from Fusion as JSON (`ToolLibrary.toJson()`, or `tools.json` inside an exported
-`.tools` file), then:
+Fusion keeps local libraries as JSON under
+`~/Library/Application Support/Autodesk/CAM360/libraries/Local/` (or export one with
+`ToolLibrary.toJson()`). Upload each:
 
 ```sh
 python3 engine/toolpath.py library "Kennametal Milling (Metric).json"   # prints toolLibraryId
 ```
+
+The default is to pass each library whole and let the Engine choose tools and work out feeds and
+speeds for the material:
+
+```json
+{ "fallbackTools": false,
+  "toolCrib": [ { "kind": "fusion", "name": "Kennametal milling", "toolLibraryId": "<id>" },
+                { "kind": "fusion", "name": "Kennametal drills", "toolLibraryId": "<id>" } ] }
+```
+
+Do not read through the library, filter it, or second-guess the tools and feeds the Engine picked;
+report which tools the plan used. Map presets only when the person asks for the library's own
+cutting data:
 
 ```json
 { "fallbackTools": false,
