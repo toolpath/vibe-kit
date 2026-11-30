@@ -49,6 +49,8 @@ class ToolShape:
     # The widest the tool reaches from its axis, and how tall it stands above its tip.
     radius: float = 0.0
     length: float = 0.0
+    # `(r, h)` of the lowest circle at the cutting part's full radius: its lowest cutting edge.
+    rim: tuple[float, float] = (0.0, 0.0)
 
     def distance(self, r: np.ndarray, h: np.ndarray, shank: bool = False) -> np.ndarray:
         """Signed distance from points `(r, h)` to the cutting part, or to the shank: negative inside."""
@@ -105,25 +107,32 @@ def tool_shape(entry: dict) -> ToolShape:
     kind it has none for."""
     kind, g = entry["kind"], entry["geometry"]
     R, L = g["diameter"] / 2, g["flute_length"]
+    corner = min(g.get("corner_radius", 0.0), R, L)
+    rim = (R, corner)
     if kind in ("FlatEndmill", "FaceEndmill", "RadiusEndmill"):
-        cutting = disc(R, 0.0, L, g.get("corner_radius", 0.0))
+        cutting = disc(R, 0.0, L, corner)
     elif kind == "BallEndmill":
         cutting = [Piece(center=(0.0, R), radius=R)] + frustum(R, R, R, L)
+        rim = (R, R)
     elif kind in ("ChamferEndmill", "Countersink", "DrillBit"):
         slope = math.tan(math.radians(g["full_cone_deg"] / 2))
         r0 = g.get("bottom_diameter", 0.0) / 2
         rise = min((R - r0) / slope, L)
         cutting = frustum(r0, r0 + rise * slope, 0.0, rise) + frustum(R, R, rise, L)
+        rim = (r0 + rise * slope, rise)
     elif kind == "KeyseatCutter":
         cutting = disc(R, 0.0, L, g.get("corner_radius", 0.0), top=True)
+        rim = (R, min(corner, L / 2))
     elif kind == "DovetailCutter":
         # Widest at the tip, narrowing upward by its taper.
         cutting = frustum(R, R - L * math.tan(math.radians(g["taper_deg"])), 0.0, L)
+        rim = (R, 0.0)
     elif kind == "CornerRoundingMill":
         # A body less the round it is ground to, centered at the tip's level outside the pilot.
         rho, r0 = g["rounding_radius"], g.get("bottom_diameter", 0.0) / 2
         cutting = frustum(max(R, r0 + rho), max(R, r0 + rho), 0.0, L)
         cutting[0].cut = Piece(center=(r0 + rho, 0.0), radius=rho)
+        rim = (max(R, r0 + rho), min(rho, L))
     elif kind in ("CuttingTap", "FormingTap", "ThreadMill"):
         raise NotChecked(f"a {kind} cuts a thread past the diameter the part models its hole at")
     else:
@@ -134,4 +143,4 @@ def tool_shape(entry: dict) -> ToolShape:
         shank += frustum(s["bottom_diameter"] / 2, s["top_diameter"] / 2, h, h + s["thickness"])
         h += s["thickness"]
         radius = max(radius, s["bottom_diameter"] / 2, s["top_diameter"] / 2)
-    return ToolShape(kind, cutting, shank, radius, h)
+    return ToolShape(kind, cutting, shank, radius, h, rim)
