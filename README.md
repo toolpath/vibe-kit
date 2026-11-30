@@ -104,7 +104,8 @@ Skip this step if you only want plans.
 
 Before you let an agent work in Fusion:
 
-- **It creates new documents and does not save them.** Save the ones you want to keep.
+- **It adds setups to the open document, or creates a new one, and does not save.** Each new plan
+  replaces the setups the last one added; your own setups are left alone. Save what you want to keep.
 - **Close any dialog in Fusion first.** An open dialog blocks the agent until you dismiss it. If
   the agent seems stuck, look at the Fusion window.
 - **Don't edit an operation while the agent is working.** An open Edit dialog blocks its changes.
