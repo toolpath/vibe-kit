@@ -129,15 +129,27 @@ being left uncut. Check the whole plan after a change like this, not just the fa
 
 ## Loading a 3+2 plan into Fusion
 
-The importer makes one Fusion setup per plan setup and has no support for several tool orientations
-in one setup. A 3+2 plan therefore loads as separate setups, one per orientation, which is correct
-for toolpaths but not for how the job would be run. Say so when handing over the document.
+By default the importer makes one Fusion setup per plan setup. To load a hold as one Fusion setup
+with a tool orientation per tilt, tell the loader which plan setups share a hold (see the
+`toolpath-fusion` skill, "Loading a 3+2 hold"):
 
-What the importer change would need, for whoever makes it: one Fusion setup per hold, and for each
-operation in a tilted orientation `overrideToolView = true`, `view_orientation_mode = 'axesZX'`,
-with `view_orientation_axisZ` and `view_orientation_axisX` selected along the plan setup's axes
-(construction axes with the flip flags work for axis-aligned tilts), and heights restated along the
-tool axis. Later orientations should cut from the stock the earlier ones leave.
+```python
+holds=[{"setups": [1, 2, 3, 4], "direction": [0, 1, 0]}]
+```
+
+- `setups` are the plan's setup indices (from 0) that belong to the hold, in order.
+- `direction` is the way the Fusion setup faces: the side opposite the one the part is held on. It
+  need not be one of the plan's directions. Leave it out to use the first member's direction.
+- Plan setups not named in any hold stay as their own Fusion setups.
+
+Each operation from a tilt gets a tool orientation along its own plan direction, with its heights
+kept as absolute values in that tilt's frame. On the pyramid test part, the hold's nine operations
+generated with the same feed distance, rapid distance and time as when each tilt was its own
+setup.
+
+Limits: a hold cannot be combined with loading into a person's existing setups. Not yet checked:
+whether roughing in a later tilt accounts for the material earlier tilts in the same hold removed,
+and tool orientations on strategies other than facing, scallop and 2D contour.
 
 ## Limits to state in every 3+2 answer
 
