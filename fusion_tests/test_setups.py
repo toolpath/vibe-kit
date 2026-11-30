@@ -62,9 +62,10 @@ def face_pass(setup=0):
     }
 
 
-def export_of(test, body, from_below=False):
+def export_of(test, body, from_below=False, more=()):
     """A planned job facing the block in a setup along +Z, in the part's own WCS, and where
-    `from_below`, then in one along -Z, as a CAM export: the body written as its part."""
+    `from_below`, then in one along -Z, then in each of `more`'s `(setup, pass)`, as a CAM export:
+    the body written as its part."""
     folder = tempfile.mkdtemp(prefix="tp-test-")
     part = os.path.join(folder, "part.step")
     step.export_body(body, part)
@@ -82,6 +83,9 @@ def export_of(test, body, from_below=False):
     if from_below:
         job["setups"].append({"process": "Milling", "direction": [0.0, 0.0, -1.0], "wcs": BOTTOM_WCS})
         job["actions"].append(face_pass(1))
+    for setup, pass_ in more:
+        job["setups"].append(setup)
+        job["actions"].append(pass_)
     path = os.path.join(folder, "job.tp.artifact")
     with zipfile.ZipFile(path, "w") as z:
         z.writestr("manifest.json", json.dumps({"artifact": "cam_export", "format_version": 2}))

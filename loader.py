@@ -53,18 +53,19 @@ def operations() -> list:
     return [c.allOperations.item(i) for i in range(c.allOperations.count)]
 
 
-def import_new(export_zip: str, name: str, result_path: str) -> dict:
-    """A new document named `name` holding the export, its operations made but not generated;
-    the importer's own summary with it."""
+def import_new(export_zip: str, name: str, result_path: str, holds: list | None = None) -> dict:
+    """A new document named `name` holding the export, its operations made but not generated,
+    its setups held as `holds` says (`fusion.populate`); the importer's own summary with it."""
     import adsk.core
 
     from tp_import import fusion
 
     started = time.perf_counter()
-    summary = fusion.materialize(export_zip, generate=False, name=name)
+    summary = fusion.materialize(export_zip, generate=False, name=name, holds=holds)
     return write(result_path, {
         "document": adsk.core.Application.get().activeDocument.name,
         "seconds": round(time.perf_counter() - started, 1),
+        "holds": holds,
         "summary": summary,
     })
 
