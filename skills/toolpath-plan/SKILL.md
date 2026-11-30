@@ -9,9 +9,14 @@ Toolpath analyzes a part (regions, features, candidate directions) and plans it:
 tools, toolpaths and machining time. Planning takes seconds, so the way to answer "what if" is to
 plan again with one thing changed and compare, not to reason about what the planner would do.
 
-Everything here goes through one command-line tool, `engine/toolpath.py`, in the kit root (the
-folder that holds `loader.py`; this file is at `skills/toolpath-plan/SKILL.md` under it). It needs
-Python 3.9+ and nothing else.
+Everything here goes through one command-line tool, `engine/toolpath.py`, in the kit root. It
+needs Python 3.9+ and nothing else.
+
+**The kit root** is `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a plugin. If that text
+shows here unexpanded, you are in a plain clone, and the kit root is two folders above this file
+(the folder that holds `loader.py`). The commands below are written relative to the kit root, so
+either `cd` there or prefix the path. Results go to `./out` in the directory you run from; pass
+`--out <dir>` to keep them with the person's project and not inside the kit.
 
 ## Setup
 
