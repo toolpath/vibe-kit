@@ -88,6 +88,9 @@ A statement the planner cannot honour fails the job.
     ] } }
 ```
 
+- A direction may be stated once. Two entries with the same direction fail the job
+  (`refused_plan_spec: ... direction ... is stated already`). To require a feature from a direction
+  that is already in the list, add `features` to that entry; do not add a second entry.
 - A feature is named by its regions and, to restate one the part lists, its `featureType`.
 - `exclusiveRegions` on a setup means no other setup may machine those regions. It does not make
   this setup machine them. Use it only after a run has shown the feature is machined; otherwise a
