@@ -13,6 +13,7 @@ import json
 import os
 import sys
 import tempfile
+import traceback
 from dataclasses import dataclass
 
 import adsk.cam
@@ -135,14 +136,15 @@ def populate(
             fixed[tool_id] = number
     numbers = plan.tool_numbers(job.job, fixed)
     for tool_id, entry in job.job["tools"].items():
-        if tool_id in library_tools:
-            tools[tool_id] = adsk.cam.Tool.createFromJson(json.dumps(library_tools[tool_id]))
-            continue
         make = turning.fusion_tool if entry["kind"] == "TurningTool" else operations.fusion_tool
         try:
-            tools[tool_id] = adsk.cam.Tool.createFromJson(json.dumps(make(tool_id, entry, numbers[tool_id])))
+            made = library_tools[tool_id] if tool_id in library_tools else make(tool_id, entry, numbers[tool_id])
+            tools[tool_id] = adsk.cam.Tool.createFromJson(json.dumps(made))
         except operations.Unmapped:
             pass
+        except Exception as e:
+            # A tool Fusion refuses costs the passes that cut with it, each noted (`prepare`).
+            print(f"tp-rs: no Fusion tool for {entry['name']}: {refusal(e)}")
 
     # Read first: an export that fails to read must not cost the document its setups.
     lathe = job.lathe_setups()
@@ -917,22 +919,34 @@ def prepare(spec, translate, tools, tool_name, geometry):
     except operations.Unmapped as e:
         return [], str(e)
     drawn = []
+    sketches = geometry.component.sketches
     for fop in fusion_ops:
         restated = operations.restate_heights(fop.optional, spec.get("references", {}))
-        selection = draw(fop.selection, geometry, fop.name, spec.get("arc_fit_tolerance"))
-        drawn.append(Drawn(fop, restated, selection, height_points(restated, geometry, fop.name)))
+        before = sketches.count
+        try:
+            selection = draw(fop.selection, geometry, fop.name, spec.get("arc_fit_tolerance"))
+            points = height_points(restated, geometry, fop.name)
+        except Exception as e:
+            # What it drew goes with it.
+            for i in reversed(range(before, sketches.count)):
+                sketches.item(i).deleteMe()
+            drawn.append(Drawn(fop, restated, None, {}, refusal(e)))
+            continue
+        drawn.append(Drawn(fop, restated, selection, points))
     return drawn, None
 
 
 @dataclass
 class Drawn:
     """A Fusion operation to make, with what `draw` drew for its selection and `height_points`
-    for the heights `operations.restate_heights` restates (`restated`)."""
+    for the heights `operations.restate_heights` restates (`restated`); or why Fusion would not
+    draw them (`refusal`)."""
 
     fop: operations.FusionOp
     restated: dict
     selection: list | None
     points: dict
+    refusal: str | None = None
 
 
 def draw(selection, geometry, name, tolerance=None):
@@ -986,33 +1000,36 @@ def create_operations(setup, spec, prepared, tools, part, sheets, created, row, 
     tool = tools[spec["tool"]]
     for d in drawn:
         fop = d.fop
-        op_input = setup.operations.createInput(fop.strategy)
-        op_input.tool = tool
-        op_input.displayName = fop.name
-        if preset_of is not None:
-            op_input.toolPreset = preset_of(op_input.tool, fop.strategy)
-        for name, value in fop.parameters.items():
-            set_parameter(op_input, name, value)
-        set_present(op_input, fop.optional)
-        restate_on_input(op_input, d.restated)
-        set_shaft_and_holder_mode(op_input, fop.shaft_and_holder_mode)
-        op = setup.operations.add(op_input)
-        op_row = {"name": fop.name, "strategy": fop.strategy}
-        row["operations"].append(op_row)
-        if fop.selection:
-            try:
+        if d.refusal is not None:
+            not_made(setup, fop.name, d.refusal, row)
+            continue
+        op = None
+        try:
+            op_input = setup.operations.createInput(fop.strategy)
+            op_input.tool = tool
+            op_input.displayName = fop.name
+            if preset_of is not None:
+                op_input.toolPreset = preset_of(op_input.tool, fop.strategy)
+            for name, value in fop.parameters.items():
+                set_parameter(op_input, name, value)
+            set_present(op_input, fop.optional)
+            restate_on_input(op_input, d.restated)
+            set_shaft_and_holder_mode(op_input, fop.shaft_and_holder_mode)
+            op = setup.operations.add(op_input)
+            if fop.selection:
                 select(op, fop.selection, d.selection, part, sheets)
-            except ValueError as e:
-                # The operation goes, a note in its place, and the rest of the job stays.
+            for name, value in fop.after_selection.items():
+                set_parameter(op, name, value)
+            heights = check_heights(op, d.restated, d.points, fop.name)
+        except Exception as e:
+            if op is not None:
                 op.deleteMe()
-                row["operations"].remove(op_row)
-                note(setup, fop.name, f"{fop.name} was not made in Fusion: {e}", row)
-                continue
-        for name, value in fop.after_selection.items():
-            set_parameter(op, name, value)
-        heights = check_heights(op, d.restated, d.points, fop.name)
+            not_made(setup, fop.name, refusal(e), row)
+            continue
+        op_row = {"name": fop.name, "strategy": fop.strategy}
         if heights:
             op_row["heights"] = heights
+        row["operations"].append(op_row)
         created.append((op, op_row))
 
 
@@ -1113,6 +1130,20 @@ def note(setup, name, text, row):
     set_parameter(op_input, "comment", operations.text(text))
     setup.operations.add(op_input)
     row["operations"].append({"name": op_input.displayName, "strategy": "manual", "note": text})
+
+
+def not_made(setup, name, reason, row):
+    """The note in the place of the operation `name` Fusion would not make, so that whatever it
+    refuses of one operation, a parameter a Fusion version no longer has among them, costs that
+    operation alone, and the rest of the job stays."""
+    note(setup, name, f"{name} was not made in Fusion: {reason}", row)
+
+
+def refusal(error):
+    """Why Fusion would not make something, as `error` says; its traceback goes to the console,
+    for whoever traces it."""
+    print(f"tp-rs: {traceback.format_exc()}")
+    return str(error.args[0]) if error.args else type(error).__name__
 
 
 def note_failed(setup, spec, row):
