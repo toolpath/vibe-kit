@@ -1,0 +1,4 @@
+# For verify/ and the unit tests, outside Fusion (Python 3.11+).
+numpy
+scipy
+trimesh
