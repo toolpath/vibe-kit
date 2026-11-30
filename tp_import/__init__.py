@@ -7,7 +7,7 @@ all without Fusion; `fusion` is everything that talks to Fusion, imported only w
 """
 
 
-def materialize(export_path, generate=True, editable="on", cld="off", wait=False):
+def materialize(export_path, generate=True, editable="on", cld="off", wait=False, holds=None):
     from . import fusion
 
-    return fusion.materialize(export_path, generate=generate, editable=editable, cld=cld, wait=wait)
+    return fusion.materialize(export_path, generate=generate, editable=editable, cld=cld, wait=wait, holds=holds)

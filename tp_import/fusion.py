@@ -49,7 +49,7 @@ app = adsk.core.Application.get()
 
 def materialize(
     export_path, generate=True, editable="on", cld="off", name=None, stated=None, library_tools=None,
-    progress=None, wait=False,
+    progress=None, wait=False, holds=None,
 ):
     """Open a new document holding the export's part, setups and operations, named `name`; or
     named after the export's file and what it holds, in place of an unsaved document of that
@@ -58,13 +58,14 @@ def materialize(
     `editable` (one of `MODES`) and `cld` (one of `CLD_MODES`) say whether each pass gets its
     editable operations and its imported toolpath, and whether they start suppressed. `stated`
     are the setups the user stated for the calculation, as `populate` takes them, each made
-    anew under its name and WCS. `library_tools`, `generate`, `wait` and `progress` are
+    anew under its name and WCS. `library_tools`, `generate`, `wait`, `progress` and `holds` are
     `populate`'s. Returns a summary: per setup, each pass's operations and whether Fusion created
     them, plus the reason where it did not, after a row for the note a job nothing calculated
     leaves in each setup.
     """
     check_modes(editable, cld)
     job = plan.Plan(export_path)
+    plan.check_holds(holds, job.job["setups"], stated=bool(stated), cld=cld == "on")
     if name is None:
         name = os.path.basename(export_path).split(".")[0]
         # Named for what it holds, so a re-import replaces only the document of the same kind.
@@ -88,13 +89,13 @@ def materialize(
     part = step.import_file(design.rootComponent, path)
     return populate(
         part, job, generate, editable, cld, stated=[dict(s, setup=None) for s in stated or []],
-        library_tools=library_tools, progress=progress, wait=wait,
+        library_tools=library_tools, progress=progress, wait=wait, holds=holds,
     )
 
 
 def populate(
     part, job, generate=True, editable="on", cld="off", delete_setups=False, stated=None, clear_stated=False,
-    library_tools=None, progress=None, wait=False,
+    library_tools=None, progress=None, wait=False, holds=None,
 ):
     """Build the export `job` (a `plan.Plan`) into the design holding `part`, around it:
     the body or occurrence the setups machine, standing where the export's part does, and the
@@ -119,8 +120,15 @@ def populate(
     marked `generating`, and returns without waiting for it unless `wait`. `progress(done, total,
     message)`, where given, hears how far the import is: each pass as its geometry is drawn, where
     it is, and as its operations are made.
+
+    `holds` (`plan.check_holds`) put several export setups into one Fusion setup each
+    (`plan.fusion_setups`): each pass translated in its own setup's WCS as without holds, its
+    operations given a tool orientation of that WCS where the Fusion setup's is another, and
+    their heights left as WCS z there (`orient`). Each summary row, one per export setup in
+    the export's order, names its Fusion setup and its hold, or None.
     """
     check_modes(editable, cld)
+    plan.check_holds(holds, job.job["setups"], stated=bool(stated), cld=cld == "on")
     design = part_design(part)
     if is_part_design(design):
         raise ValueError("a part design takes no components, and the import adds some: make it hybrid first")
@@ -186,15 +194,31 @@ def populate(
             for a in setup_spec["actions"]
         ]
         drawn_lathe.append((setup_spec, geometry, actions))
+    # Each Fusion milling setup, one hidden occurrence for it, and its export setups' passes drawn
+    # there, each in its export setup's WCS; with the lines of that WCS's tool orientation where
+    # it needs one, its heights then left WCS z (`orient`).
+    specs = dict(zip([i for i, s in enumerate(job.job["setups"]) if plan.is_milling(s)], milling))
     drawn_milling = []
-    for setup_spec in milling:
-        setup, setup_spec, elsewhere = place_setup(setup_spec, stated or [])
-        geometry = geometry_component(design, setup_spec["name"])
-        drawn_passes = [
-            drawn(setup_spec, p, lambda: operations.translate(p, setup_spec["wcs"]), p["tool_name"], geometry)
-            for p in setup_spec["passes"]
-        ]
-        drawn_milling.append((setup, setup_spec, elsewhere, geometry, drawn_passes))
+    for group in plan.fusion_setups(job.job["setups"], holds):
+        geometry = None
+        members = []
+        for index in group["members"]:
+            setup, setup_spec, elsewhere = place_setup(specs[index], stated or [])
+            if geometry is None:
+                geometry = geometry_component(design, group["name"] or setup_spec["name"])
+            oriented = index in group["oriented"] and editable != "off"
+            drawn_passes = [
+                drawn(
+                    setup_spec, dict(p, references={}) if oriented else p,
+                    lambda: operations.translate(p, setup_spec["wcs"]), p["tool_name"], geometry,
+                )
+                for p in setup_spec["passes"]
+            ]
+            lines = None
+            if oriented:
+                lines = axis_lines(geometry, setup_spec["wcs"], f"{setup_spec['name']} tool orientation")
+            members.append((index, setup_spec, elsewhere, drawn_passes, lines))
+        drawn_milling.append((setup, group, geometry, members))
 
     app.userInterface.workspaces.itemById("CAMEnvironment").activate()
     cam = cam_of(design)
@@ -222,47 +246,53 @@ def populate(
             elif "failed" in action:
                 note_failed(setup, action, row)
             rows.append(row)
-        summary.append({"setup": setup_spec["name"], "passes": rows})
+        summary.append({"setup": setup_spec["name"], "passes": rows, "fusion_setup": setup.name, "hold": None})
     # tp-rs's own toolpaths are imported first, every milling setup's: once a sheet's STEP is
     # imported for an editable operation, Fusion's CAM import refuses every file for the rest of
     # the job. Each is then moved behind its pass's editable operations, which take their stock
     # as what the operations before them leave, and would find tp-rs's pass already cut.
     built = []
-    for index, (setup, setup_spec, elsewhere, geometry, drawn_passes) in enumerate(drawn_milling):
+    for index, (setup, fusion_setup, geometry, members) in enumerate(drawn_milling):
         if setup is None:
             stock = initial_stock(job) if index == 0 and not lathe else None
-            setup = create_setup(cam, setup_spec, stock, part, geometry)
+            spec = members[0][1] if fusion_setup["wcs"] is None else fusion_setup
+            setup = create_setup(cam, spec, stock, part, geometry)
         setup_previews = previews.setdefault(setup.operationId, [])
-        passes = []
-        heading_rows = []
-        if elsewhere:
-            heading = {"name": "Not in your setup", "kind": None, "operations": []}
-            note(setup, heading["name"], elsewhere, heading)
-            heading_rows.append(heading)
-        # A job nothing calculated says so ahead of what it makes in each setup, which posts alone.
-        if not job.is_calculated:
-            heading = {"name": "Not calculated", "kind": None, "operations": []}
-            note(setup, heading["name"], plan.NOT_CALCULATED, heading)
-            heading_rows.append(heading)
-        for p, prepared in zip(setup_spec["passes"], drawn_passes):
-            before = len(created)
-            row = {"name": p["name"], "kind": p["kind"], "operations": []}
-            if "failed" in p:
-                row["failed"] = p["failed"]
-                if editable == "off":
-                    note_failed(setup, p, row)
-            if cld == "on":
-                import_cld(cam, setup, p, setup_spec["wcs"], tools, row, created)
-            group = preview_toolpath(design.rootComponent, setup, p)
-            setup_previews.append(group)
-            imported = [op for op, _ in created[before:]]
-            for op in imported:
-                previews[op.operationId] = [group]
-            passes.append((p, prepared, row, group, imported))
-        built.append((setup_spec, setup, passes, heading_rows))
+        for export_index, setup_spec, elsewhere, drawn_passes, lines in members:
+            passes = []
+            heading_rows = []
+            if elsewhere:
+                heading = {"name": "Not in your setup", "kind": None, "operations": []}
+                note(setup, heading["name"], elsewhere, heading)
+                heading_rows.append(heading)
+            # A job nothing calculated says so ahead of what it makes in each setup, which posts
+            # alone: in its first export setup's row.
+            if not job.is_calculated and export_index == members[0][0]:
+                heading = {"name": "Not calculated", "kind": None, "operations": []}
+                note(setup, heading["name"], plan.NOT_CALCULATED, heading)
+                heading_rows.append(heading)
+            for p, prepared in zip(setup_spec["passes"], drawn_passes):
+                before = len(created)
+                row = {"name": p["name"], "kind": p["kind"], "operations": []}
+                if "failed" in p:
+                    row["failed"] = p["failed"]
+                    if editable == "off":
+                        note_failed(setup, p, row)
+                if cld == "on":
+                    import_cld(cam, setup, p, setup_spec["wcs"], tools, row, created)
+                group = preview_toolpath(design.rootComponent, setup, p)
+                setup_previews.append(group)
+                imported = [op for op, _ in created[before:]]
+                for op in imported:
+                    previews[op.operationId] = [group]
+                passes.append((p, prepared, row, group, imported))
+            orientation = None if lines is None else (*lines, geometry)
+            built.append((setup_spec, setup, passes, heading_rows, export_index, fusion_setup["hold"], orientation))
     if stated:
-        keep_in_order([setup for _, setup, _, _ in built])
-    for setup_spec, setup, passes, heading_rows in built:
+        keep_in_order([setup for _, setup, *_ in built])
+    # One row per export setup, in the export's order.
+    rows_of = {}
+    for setup_spec, setup, passes, heading_rows, export_index, hold, orientation in built:
         # The setup's last operation in pass order so far: each pass's own, or the note left in
         # their place, go to the end, and its imported ones behind them.
         last = None
@@ -273,7 +303,7 @@ def populate(
             before, count = len(created), setup.operations.count
             create_operations(
                 setup, p, prepared, tools, part, sheets, created, row,
-                preset_of=lambda tool, strategy: preset(tool, p, strategy),
+                preset_of=lambda tool, strategy: preset(tool, p, strategy), orientation=orientation,
             )
             for op, _ in created[before:]:
                 previews[op.operationId] = [group]
@@ -283,7 +313,11 @@ def populate(
                 if last is not None:
                     op.moveAfter(last)
                 last = op
-        summary.append({"setup": setup_spec["name"], "passes": heading_rows + [row for _, _, row, _, _ in passes]})
+        rows_of[export_index] = {
+            "setup": setup_spec["name"], "passes": heading_rows + [row for _, _, row, _, _ in passes],
+            "fusion_setup": setup.name, "hold": hold,
+        }
+    summary += [rows_of[i] for i in sorted(rows_of)]
     follow_selection(previews)
 
     # Fusion refuses to generate all while an imported operation is protected; it needs none.
@@ -884,7 +918,20 @@ def continue_stock(setup):
 def set_wcs(setup, wcs, geometry, origin_param="wcs_origin_mode"):
     """Orient the WCS by construction lines along its axes and place its origin at a sketch
     point. A turning setup chooses its origin by its own parameter, `wcs_origin_turning`."""
-    sketch = Sketcher(geometry.component, "WCS")
+    z_line, x_line = axis_lines(geometry, wcs, "WCS")
+    set_parameter(setup, "wcs_orientation_mode", {"expression": "'axesZX'"})
+    set_parameter(setup, "wcs_orientation_flipX", False)
+    set_parameter(setup, "wcs_orientation_flipZ", False)
+    append_cad_objects(setup, "wcs_orientation_axisZ", in_context([z_line], geometry))
+    append_cad_objects(setup, "wcs_orientation_axisX", in_context([x_line], geometry))
+    set_parameter(setup, origin_param, {"expression": "'point'"})
+    append_cad_objects(setup, "wcs_origin_point", in_context([z_line.startSketchPoint], geometry))
+
+
+def axis_lines(geometry, wcs, name):
+    """Fixed construction lines along a frame's Z and X from its origin, drawn into `geometry` in
+    the sketch `name`: what a WCS or a tool orientation selects."""
+    sketch = Sketcher(geometry.component, name)
     origin = wcs["origin"]
     z_end = [o + 10 * a for o, a in zip(origin, wcs["z_axis"])]
     x_end = [o + 10 * a for o, a in zip(origin, wcs["x_axis"])]
@@ -894,13 +941,52 @@ def set_wcs(setup, wcs, geometry, origin_param="wcs_origin_mode"):
         line.isConstruction = True
         line.isFixed = True
     sketch.done()
-    set_parameter(setup, "wcs_orientation_mode", {"expression": "'axesZX'"})
-    set_parameter(setup, "wcs_orientation_flipX", False)
-    set_parameter(setup, "wcs_orientation_flipZ", False)
-    append_cad_objects(setup, "wcs_orientation_axisZ", in_context([z_line], geometry))
-    append_cad_objects(setup, "wcs_orientation_axisX", in_context([x_line], geometry))
-    set_parameter(setup, origin_param, {"expression": "'point'"})
-    append_cad_objects(setup, "wcs_origin_point", in_context([z_line.startSketchPoint], geometry))
+    return z_line, x_line
+
+
+# An operation's tool orientation by lines along its Z and X, from a point: set on its input, the
+# lines and point selected once it exists (`orient`). The origin's choice, unconfirmed on Fusion,
+# is read back.
+TOOL_ORIENTATION = {
+    "overrideToolView": True,
+    "view_orientation_mode": {"expression": "'axesZX'"},
+    "view_origin_mode": {"expression": "'point'"},
+}
+# What an operation in a tool orientation of its own says of it in the summary.
+ORIENTED = "tool orientation of its export setup's WCS, its heights as WCS z there"
+
+
+def try_set(obj, values, notes):
+    """Set `values` as `set_parameter` does, noting in `notes` each one `obj` lacks or refuses, or,
+    for an expression, leaves otherwise, rather than raising."""
+    for name, value in values.items():
+        try:
+            set_parameter(obj, name, value)
+        except (KeyError, RuntimeError) as e:
+            notes.append(str(e.args[0]))
+            continue
+        kept = obj.parameters.itemByName(name).expression
+        if isinstance(value, dict) and kept != value["expression"]:
+            notes.append(f"{name} stays {kept}, not {value['expression']}")
+
+
+def orient(op, z_line, x_line, geometry, notes):
+    """Select the tool orientation of an operation made with `TOOL_ORIENTATION`: `axis_lines`'
+    lines in `geometry`, unflipped, its origin where they start. Each parameter the operation
+    lacks or refuses is noted in `notes`."""
+    try_set(op, {"view_orientation_flipZ": False, "view_orientation_flipX": False}, notes)
+    for name, entity in (
+        ("view_orientation_axisZ", z_line),
+        ("view_orientation_axisX", x_line),
+        ("view_origin_point", z_line.startSketchPoint),
+    ):
+        if op.parameters.itemByName(name) is None:
+            notes.append(f"no parameter {name!r}")
+            continue
+        try:
+            append_cad_objects(op, name, in_context([entity], geometry))
+        except RuntimeError as e:
+            notes.append(f"selecting {name}: {e}")
 
 
 # --- operations ---------------------------------------------------------------
@@ -984,10 +1070,12 @@ def draw(selection, geometry, name, tolerance=None):
     return None
 
 
-def create_operations(setup, spec, prepared, tools, part, sheets, created, row, preset_of=None):
+def create_operations(setup, spec, prepared, tools, part, sheets, created, row, preset_of=None, orientation=None):
     """Makes the Fusion operations `prepare` drew for one pass or turning action, reporting them in
     its row. `preset_of(tool, strategy)`, where given, makes the preset carrying their feeds; a
-    turning action states them as the operation's own parameters instead."""
+    turning action states them as the operation's own parameters instead. `orientation`, where
+    given, is `orient`'s lines and their geometry, each operation's tool orientation, said in its
+    row's note with whatever of it Fusion would not take."""
     if "failed" in spec:
         note_failed(setup, spec, row)
         if not spec.get("is_planned"):
@@ -1004,6 +1092,7 @@ def create_operations(setup, spec, prepared, tools, part, sheets, created, row, 
             not_made(setup, fop.name, d.refusal, row)
             continue
         op = None
+        notes = []
         try:
             op_input = setup.operations.createInput(fop.strategy)
             op_input.tool = tool
@@ -1015,7 +1104,11 @@ def create_operations(setup, spec, prepared, tools, part, sheets, created, row, 
             set_present(op_input, fop.optional)
             restate_on_input(op_input, d.restated)
             set_shaft_and_holder_mode(op_input, fop.shaft_and_holder_mode)
+            if orientation is not None:
+                try_set(op_input, TOOL_ORIENTATION, notes)
             op = setup.operations.add(op_input)
+            if orientation is not None:
+                orient(op, *orientation, notes)
             if fop.selection:
                 select(op, fop.selection, d.selection, part, sheets)
             for name, value in fop.after_selection.items():
@@ -1029,6 +1122,8 @@ def create_operations(setup, spec, prepared, tools, part, sheets, created, row, 
         op_row = {"name": fop.name, "strategy": fop.strategy}
         if heights:
             op_row["heights"] = heights
+        if orientation is not None:
+            op_row["note"] = "; not set: ".join([ORIENTED, ", ".join(notes)]) if notes else ORIENTED
         row["operations"].append(op_row)
         created.append((op, op_row))
 
