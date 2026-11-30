@@ -10,9 +10,10 @@ A careless script takes Fusion down along with any unsaved work, so this skill h
 the others: **do not write Fusion CAM code. Call the kit's loader**, which wraps a maintained,
 tested importer.
 
-The kit root is the folder holding `loader.py` (this file is `skills/toolpath-fusion/SKILL.md`
-under it). A plan is a run folder made by the `toolpath-plan` skill: `out/<part>/run-N/`, holding
-`cam-export.zip`.
+The kit root is `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a plugin; if that text shows
+here unexpanded, you are in a plain clone and the kit root is two folders above this file (the
+folder holding `loader.py`). Fusion needs it as an absolute path. A plan is a run folder made by
+the `toolpath-plan` skill: `<out>/<part>/run-N/`, holding `cam-export.zip`.
 
 ## Before the first call
 

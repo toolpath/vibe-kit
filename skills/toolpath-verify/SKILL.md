@@ -9,7 +9,9 @@ A plan that reports no issues, and a Fusion operation that generates without a w
 been seen to leave material or cut into the part. This skill checks the motion itself against the
 part's geometry.
 
-It is one command, run from the kit root (the folder holding `loader.py`):
+It is one command, run from the kit root: `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a
+plugin, or, if that text shows here unexpanded, the folder two levels above this file (the one
+holding `loader.py`). Give run folders as absolute paths if they live elsewhere.
 
 ```sh
 python3 engine/toolpath.py mesh <part>            # once per part: the mesh the check runs against
