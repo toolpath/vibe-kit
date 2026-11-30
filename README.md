@@ -1,31 +1,33 @@
 # vibe-kit
 
-Skills and tools that let an AI coding agent work with Toolpath: plan how to machine a part, load
-that plan into Autodesk Fusion as real setups and operations, and check the result for gouges and
-uncut material.
+Skills that teach your AI agent to work with Toolpath: plan how to machine a part, load that plan
+into Autodesk Fusion as real setups and operations, and check the result for gouges and uncut
+material.
 
-You talk to your agent. It does the rest:
+You set your agent up once. After that you just talk to it:
 
 > Plan `bracket.step` with Toolpath and tell me the setups, tools and cycle time.
 >
-> Face that surface in the first operation instead, and show me what changed.
+> Load the plan into Fusion.
 >
-> Load the plan into Fusion, then check it for gouges and anything left unmachined.
+> Check it for gouges and anything left unmachined.
 
-This is an early draft. It has been used on one Mac with Claude Code. Read
-[What works and what doesn't](#what-works-and-what-doesnt) before relying on it.
+This is an early draft, used so far with Claude Code on a Mac. Read
+[What to expect](#what-to-expect) before relying on it.
 
 ## What you need
 
 | | |
 | --- | --- |
-| A Toolpath API key | From your organization's Toolpath Portal. Only an organization admin can create keys. Planning needs Core and Quoting access on the key. API docs: <https://developers.toolpath.com> |
-| An agent that supports skills | These instructions are for [Claude Code](https://claude.com/claude-code) 2.1.275 or later. Notes for other tools are [below](#other-agents). |
-| Python 3.9 or later | Already on macOS. For the verification step, Python 3.11 or later. |
-| Autodesk Fusion | Only for loading plans into Fusion. A version with the built-in MCP server (Preferences > General > API). |
-| Access to this repository | It is private. Your `git` must be able to clone it: run `gh auth login` and then `gh auth setup-git`, or use an SSH key. |
+| An AI agent that supports skills | [Claude Code](https://claude.com/claude-code) 2.1.275 or later is what this has been used with. [Other agents](#other-agents) are covered below. |
+| A Toolpath API key | From your organization's Toolpath Portal. Only an organization admin can create keys, and the key needs Core and Quoting access. API docs: <https://developers.toolpath.com> |
+| Autodesk Fusion | Only if you want plans loaded into Fusion. It needs the built-in MCP server (Preferences > General > API). |
+| Python on your machine | The skills use it behind the scenes; you never run it yourself. macOS already has it. |
+| Access to this repository | It is private, so your `git` must be able to reach it: run `gh auth login`, then `gh auth setup-git`. |
 
-## 1. Install the skills
+## Step 1: Give your agent the skills
+
+### Claude Code
 
 In a terminal:
 
@@ -33,190 +35,159 @@ In a terminal:
 claude plugin install vibe-kit --marketplace toolpath/vibe-kit
 ```
 
-Or inside Claude Code:
+Or, inside Claude Code:
 
 ```
 /plugin marketplace add toolpath/vibe-kit
 /plugin install vibe-kit@vibe-kit
 ```
 
-That downloads this repository and makes its three skills available in every project. To confirm,
-type `/` in Claude Code and look for:
+That is the whole install. It adds three skills, available in every project:
 
-- `/vibe-kit:toolpath-plan`
-- `/vibe-kit:toolpath-fusion`
-- `/vibe-kit:toolpath-verify`
+| Skill | What your agent can now do |
+| --- | --- |
+| `toolpath-plan` | Analyze a part, plan it, change the plan, compare plans, produce 3+2 plans |
+| `toolpath-fusion` | Load a plan into Fusion and report what Fusion made of it |
+| `toolpath-verify` | Check a plan and its Fusion document for gouges and uncut surface |
 
-You don't have to call them by name. Asking for a machining plan, or to load one into Fusion, is
-enough for the agent to pick the right one.
+To confirm, type `/` in Claude Code and look for entries starting with `/vibe-kit:`. You don't
+need to call the skills by name; the agent picks the right one from what you ask.
 
-To update later:
+To get the latest version later:
 
 ```sh
 claude plugin update vibe-kit@vibe-kit
 ```
 
-### Or work from a clone
+### Other agents
 
-If you want to read or change the code:
+The skills are standard [Agent Skills](https://agentskills.io) folders, so agents such as Codex
+CLI, Gemini CLI, Cursor and VS Code Copilot can use them. This has not been tested yet.
 
-```sh
-git clone https://github.com/toolpath/vibe-kit.git
-claude --plugin-dir ./vibe-kit
-```
+1. Clone this repository somewhere permanent.
+2. Tell your agent where the skills are: the `skills/` folder of the clone. Each agent has its own
+   place to register skills (for example `~/.agents/skills/` for Codex CLI, Gemini CLI and
+   Copilot, or `.cursor/skills/` for Cursor). Link the three folders there; don't copy them out of
+   the clone, because the skills rely on the files beside them.
+3. Add Fusion's MCP server in your agent's MCP settings, as in Step 3.
 
-## 2. Set your API key
+## Step 2: Give your agent your API key
 
-In the terminal you start your agent from:
+Your agent reads the key from the environment it runs in. In the terminal you start it from:
 
 ```sh
 export TOOLPATH_API_KEY=tp_...
 ```
 
-Or keep the key in a file only you can read and point to it:
+Add that line to your shell profile so it is always set. If you would rather keep the key in a
+file only you can read, set `TOOLPATH_API_KEY_FILE` to the file's path.
 
-```sh
-export TOOLPATH_API_KEY_FILE=~/.config/toolpath/api-key
-```
+Don't paste the key into the chat, and don't commit it to a repository. The skills never print it.
 
-Add the line to your shell profile to make it permanent. Don't paste the key into a chat or commit
-it to a repository. The tools never print it.
+## Step 3: Connect your agent to Fusion
 
-The API address defaults to `https://api.toolpath.com`. Set `TOOLPATH_API_URL` to use another.
-
-## 3. Set up Fusion's MCP server
-
-Skip this if you only want plans and not Fusion.
+Skip this step if you only want plans.
 
 1. Open Fusion.
-2. Go to **Preferences > General > API** and turn on the MCP server. Fusion then listens at
-   `http://127.0.0.1:27182/mcp`, on your machine only, and only while Fusion is open.
-3. Connect your agent to it. Installing the plugin registers it for you under the name `fusion`.
-   To add it by hand, or to check:
+2. Go to **Preferences > General > API** and turn on the MCP server. Fusion now listens at
+   `http://127.0.0.1:27182/mcp`. It is reachable only from your own machine, and only while Fusion
+   is open.
+3. Connect your agent.
+   - **Claude Code:** installing the plugin already registered the server under the name `fusion`.
+     Run `/mcp` and check that `fusion` shows as connected. If Fusion was closed when you started
+     Claude Code, open Fusion and reconnect from that screen. To register it by hand:
 
-   ```sh
-   claude mcp add --transport http fusion http://127.0.0.1:27182/mcp --scope user
-   claude mcp list
-   ```
+     ```sh
+     claude mcp add --transport http fusion http://127.0.0.1:27182/mcp --scope user
+     ```
+   - **Other agents:** add an HTTP MCP server with that address in the agent's MCP settings.
 
-   `--scope user` makes it available whichever folder you start Claude Code in.
-4. In Claude Code, run `/mcp` and confirm `fusion` is connected. If Fusion was closed when you
-   started, open it and reconnect from that screen.
+Before you let an agent work in Fusion:
 
-Things to know before you let an agent drive Fusion:
-
-- **It creates new documents and never saves them.** Save what you want to keep.
-- **Close any dialog in Fusion first.** A dialog blocks the agent's calls until you dismiss it. If
+- **It creates new documents and does not save them.** Save the ones you want to keep.
+- **Close any dialog in Fusion first.** An open dialog blocks the agent until you dismiss it. If
   the agent seems stuck, look at the Fusion window.
-- **Don't edit an operation while the agent is working.** An open Edit dialog blocks changes.
+- **Don't edit an operation while the agent is working.** An open Edit dialog blocks its changes.
 
-## 4. First run
+## Step 4: Process a part
 
-Start Claude Code in a folder where results can be written, and ask:
+Start your agent in a folder where it can save results, and ask in your own words.
+
+**Plan it**
 
 > Plan ~/parts/bracket.step with Toolpath and summarize it.
 
-The agent analyzes the part, plans it, and reports setups, tools, machining time and anything left
-unmachined. Results are saved under `out/bracket/run-1/`. Every plan is a billed API call.
+The agent uploads the part, has Toolpath analyze and plan it, and reports the setups, tools,
+machining time, and anything the plan leaves unmachined. Each plan is a billed API call.
 
-Then iterate. Each change is a new run, and the agent compares them:
+**Change it**
+
+Each change makes a new plan, and the agent tells you what moved.
 
 > Use a 12,000 rpm machine with 6 second tool changes.
 >
 > Make the first setup from the top and let Toolpath work out the rest.
 >
+> Use the tools in my Kennametal library in Fusion.
+>
 > Machine it in a single 3+2 setup, held from the bottom.
 
-With Fusion open:
+**Load it into Fusion**
 
-> Load run-2 into Fusion.
+> Load that plan into Fusion.
 
-You get a new Fusion document with the part, stock, setups, tools and operations, and Fusion starts
-generating toolpaths. Then:
+You get a new Fusion document with the part, stock, setups, tools and operations, and Fusion
+starts generating toolpaths. The agent reports how many operations came out clean and which have
+warnings.
+
+You can also point at things in Fusion. Select a face or an operation, then:
+
+> Machine the face I have selected as a wall from the −X side.
+
+**Check it**
 
 > Check it for gouges and unmachined material.
 
-The first time, the verification step needs three Python packages:
+The agent compares the tool motion, both Toolpath's and what Fusion generated, against the part and
+tells you where a tool cut into the part or never reached a surface, and whether the cause is the
+plan or the import. The first time, it will ask to install three Python packages it needs for this.
 
-```sh
-pip install numpy scipy trimesh
-```
+## What to expect
 
-## Using the tools without an agent
+Works today:
 
-Everything the skills do is a command you can run yourself from a clone of this repository:
-
-```sh
-python3 engine/toolpath.py analyze bracket.step      # once per part
-python3 engine/toolpath.py plan bracket              # plan with engine/defaults.json
-python3 engine/toolpath.py summary bracket           # setups, time, tools, what is left uncut
-python3 engine/toolpath.py plan bracket --overrides change.json
-python3 engine/toolpath.py diff bracket run-1 run-2  # what changed between two plans
-python3 engine/toolpath.py mesh bracket              # needed once for verification
-python3 -m verify.report out/bracket/run-1           # gouges and uncut surface
-```
-
-What goes in an overrides file (machine, stock, workholding, stated setups, tool libraries, 3+2) is
-in [`skills/toolpath-plan/references/request-recipes.md`](skills/toolpath-plan/references/request-recipes.md)
-and [`three-plus-two.md`](skills/toolpath-plan/references/three-plus-two.md).
-
-Loading into Fusion goes through Fusion's MCP server; the steps are in
-[`skills/toolpath-fusion/SKILL.md`](skills/toolpath-fusion/SKILL.md).
-
-## What works and what doesn't
-
-Works:
-
-- Planning, re-planning with one thing changed, and comparing plans.
+- Planning, changing one thing at a time, and comparing plans.
 - Stating the first setup, forcing how a face is machined, limiting directions, real tool libraries.
-- Loading a plan into a new Fusion document. Ten test parts load; about four in five operations
+- Loading a plan into a new Fusion document. Across ten test parts, about four in five operations
   generate cleanly in Fusion.
-- Checking Toolpath's motion, and Fusion's, against the part for gouges and uncut surface.
+- Checking for gouges and uncut surface.
 
 Know before you rely on it:
 
 - **A loaded Fusion document is a draft for a programmer to review, not a program to run.** Fusion
   computes its own toolpaths from the plan's settings. Nothing is simulated or posted for a real
   machine, and no fixture is modelled.
-- **Some operations come out empty or with warnings in Fusion**, mainly wall finishing passes whose
-  lead-in does not fit and roughing passes that start below the stock top. The causes are listed in
-  [`skills/toolpath-fusion/references/fusion-mcp.md`](skills/toolpath-fusion/references/fusion-mcp.md).
-- **3+2 is approximate.** The API plans each direction as its own setup with no shared fixture, and
-  a 3+2 plan loads into Fusion as one setup per tilt.
-- **A plan can report no issues and still leave material.** Use the verification step.
-- **Machining time does not include tool changes**, and a machine's rpm limit is not applied to
-  tools taken from a Fusion tool library.
+- **Some operations come out empty or with warnings in Fusion**, mainly wall finishing passes and
+  some roughing passes. Your agent will list them.
+- **3+2 is approximate.** Toolpath plans each direction as its own setup with no shared fixture,
+  and a 3+2 plan loads into Fusion as one setup per tilt.
+- **Two requests are less polished than the rest:** acting on what you have selected in Fusion, and
+  planning with a tool library from Fusion. Both work, but the agent has to do more of the work
+  itself, so check its result.
+- **A plan can report no issues and still leave material.** Ask for the check.
+- **Machining time does not include tool changes.** Your agent adds them and says so.
 - Not built yet: quoting, loading into your existing Fusion setups, Windows testing.
 
-## Other agents
+## If something goes wrong
 
-The skills are plain [Agent Skills](https://agentskills.io) folders under `skills/`, so other tools
-can read them. This has not been tested. Clone the repository and keep the skills inside the clone,
-because they call the scripts beside them. Codex CLI, Gemini CLI and VS Code Copilot look for
-skills in `.agents/skills/` in a project or `~/.agents/skills/` for a user; Cursor looks in
-`.cursor/skills/`. Register Fusion's MCP server at `http://127.0.0.1:27182/mcp` in that tool's own
-MCP settings.
-
-## For contributors
-
-| Path | What |
+| What you see | What to do |
 | --- | --- |
-| `skills/` | The three skills and their reference notes |
-| `engine/` | Command-line runner for the Engine API (standard library only) |
-| `loader.py` | The one module a script run inside Fusion imports |
-| `tp_import/` | The importer: CAM export to Fusion setups, tools and operations |
-| `verify/` | Gouge and uncut-surface check |
-| `tests/`, `fusion_tests/` | Unit tests; tests that run inside Fusion |
-| `docs/design-patterns.md` | The patterns this repository uses |
+| The agent says there is no API key | Set `TOOLPATH_API_KEY` in the terminal and start the agent again. |
+| The install cannot reach the repository | Run `gh auth login`, then `gh auth setup-git`, and try again. |
+| `fusion` is not connected | Open Fusion, check the MCP server is on in Preferences, then reconnect from `/mcp`. |
+| The agent's Fusion steps hang or time out | Look at Fusion: dismiss any dialog. Then tell the agent to continue. |
+| Fusion closes unexpectedly | Reopen it and tell the agent. Unsaved documents are lost; the plans are not, and can be loaded again. |
 
-```sh
-pip install -r requirements.txt
-python3 -m unittest discover tests        # Python 3.11 or later
-claude plugin validate .
-```
+## Working on the kit itself
 
-`tp_import/`, `fusion_tests/`, `devtools/` and six files in `tests/` are a copy of
-[toolpath/f360-experiments](https://github.com/toolpath/f360-experiments) at `main`, commit
-`666be90`, plus that repository's unmerged `import-pass-failures` branch. `engine/api.py` started
-from its `toolpath_api.py`. Importer changes that belong upstream should go back there as a pull
-request.
+See [`docs/development.md`](docs/development.md).
