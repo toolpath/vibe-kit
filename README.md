@@ -1,4 +1,4 @@
-# vibe-quoting-kit
+# vibe-kit
 
 Tools for driving Toolpath from an LLM: plan a part with the Engine API, load the plan into
 Fusion, and check the result.
