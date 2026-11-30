@@ -169,8 +169,9 @@ Know before you rely on it:
   machine, and no fixture is modelled.
 - **Some operations come out empty or with warnings in Fusion**, mainly wall finishing passes and
   some roughing passes. Your agent will list them.
-- **3+2 is approximate.** Toolpath plans each direction as its own setup with no shared fixture,
-  and a 3+2 plan loads into Fusion as one setup per tilt.
+- **3+2 is approximate on the planning side.** Toolpath plans each direction as its own setup with
+  no shared fixture. In Fusion the tilts can be loaded as one setup with a tool orientation each;
+  ask for that when you want it.
 - **Two requests are less polished than the rest:** acting on what you have selected in Fusion, and
   planning with a tool library from Fusion. Both work, but the agent has to do more of the work
   itself, so check its result.

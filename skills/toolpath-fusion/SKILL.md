@@ -57,6 +57,25 @@ Steps 1 and 2 can share a call. Then wait before step 3: generation takes from s
 minutes. Wait with a timer outside Fusion and call `status` once; if operations are still
 generating, wait and call once more. Step 4 only after nothing is generating.
 
+## Loading a 3+2 hold
+
+A plan made for 3+2 has one plan setup per tilt (see `three-plus-two.md` in the `toolpath-plan`
+skill). To load the tilts as one Fusion setup with a tool orientation each, pass `holds` to step 1:
+
+```python
+    r = loader.import_new(RUN + '/cam-export.zip', '<part> run-N', RUN + '/fusion/import.json',
+                          holds=[{'setups': [1, 2, 3, 4], 'direction': [0, 1, 0]}])
+```
+
+`setups` lists the plan setup indices (from 0) in the hold. `direction` is the way the Fusion setup
+faces, away from the side the part is held on; ask the person, or state what you assumed. Plan
+setups you leave out stay separate. The import summary gains a `fusion_setup` name on each row, and
+each tilted operation carries a note; if a note says "not set", Fusion refused part of the tool
+orientation and that operation needs checking.
+
+Without `holds`, every plan setup becomes its own Fusion setup, which is correct for toolpaths but
+not how a 3+2 job is run. Use holds when the person asked for 3+2 or a single setup.
+
 ## Rules that keep Fusion alive
 
 These come from crashes and hangs, each of which cost a restart. The reasons are in
@@ -105,8 +124,6 @@ review.
 
 Say so plainly when one of these comes up, and offer what is possible instead.
 
-- **Several tool orientations in one setup (3+2).** The importer makes one Fusion setup per plan
-  setup. A 3+2 plan loads as separate setups. See `three-plus-two.md` in the `toolpath-plan` skill.
 - **Loading into a person's existing setups.** The importer can do this (`populate` with stated
   setups) but the loader does not expose it yet. Import as a new document.
 - **Real tool-library tools.** For a plan made with a Fusion tool library, tools are currently
