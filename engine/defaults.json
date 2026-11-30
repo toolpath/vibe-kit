@@ -1,0 +1,86 @@
+{
+  "material": "Aluminum",
+  "toolCrib": [
+    {
+      "kind": "implicit",
+      "name": "Default tools",
+      "faceMill": {
+        "enabled": true,
+        "inch": {
+          "enabled": true
+        }
+      },
+      "flatEndmill": {
+        "enabled": true,
+        "inch": {
+          "enabled": true,
+          "minDiameter": 0.794,
+          "maxDiameter": 12.7
+        }
+      },
+      "bullNose": {
+        "enabled": true,
+        "inch": {
+          "enabled": true,
+          "minDiameter": 0.794,
+          "maxDiameter": 12.7
+        }
+      },
+      "ballEndmill": {
+        "enabled": true,
+        "inch": {
+          "enabled": true,
+          "minDiameter": 0.794,
+          "maxDiameter": 12.7
+        }
+      },
+      "drill": {
+        "enabled": true,
+        "inch": {
+          "enabled": true,
+          "minDiameter": 0.343
+        },
+        "metric": {
+          "enabled": true,
+          "minDiameter": 1
+        }
+      },
+      "chamfer": {
+        "enabled": true,
+        "inch": {
+          "enabled": true,
+          "minDiameter": 0.794
+        }
+      },
+      "keyseat": {
+        "enabled": true,
+        "inch": {
+          "enabled": true,
+          "minDiameter": 0.794
+        }
+      },
+      "tap": {
+        "enabled": true,
+        "inch": {
+          "enabled": true
+        },
+        "metric": {
+          "enabled": true
+        }
+      },
+      "cornerRounding": {
+        "enabled": false
+      }
+    }
+  ],
+  "machine": {
+    "name": "Default machine",
+    "maxRpm": 10000,
+    "toolChangeSeconds": 0
+  },
+  "stock": {
+    "mode": "automaticFlatBar"
+  },
+  "fallbackTools": true,
+  "workholding": "syntheticVise"
+}

@@ -1,0 +1,127 @@
+"""The runner's offline commands (summary, diff, regions) over small hand-built runs.
+
+    python3 -m unittest discover tests
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "engine"))
+
+import toolpath  # noqa: E402
+
+PART = {
+    "partId": "p",
+    "regions": [
+        {"idx": 0, "shapeKind": "Plane", "area": 100.0},
+        {"idx": 1, "shapeKind": "Cylinder", "area": 30.0},
+        {"idx": 2, "shapeKind": "Plane", "area": 12.5},
+        {"idx": 3, "shapeKind": "Plane", "area": 990.0},
+    ],
+    "features": [
+        {"featureTag": "abc", "featureType": "face", "regionIdxs": [0], "machiningDirection": {"x": 0, "y": 0, "z": 1}},
+        {"featureTag": "1f", "featureType": "through_hole", "regionIdxs": [1], "machiningDirection": {"x": 0, "y": 0, "z": -1}},
+        {"featureTag": "2e", "featureType": "wall", "regionIdxs": [2, 3], "machiningDirection": {"x": 1, "y": 0, "z": 0}},
+    ],
+}
+
+PLAN = {
+    "setups": [
+        {"idx": 0, "direction": {"x": 0, "y": 0, "z": 1}, "unmachined": []},
+        {"idx": 1, "direction": {"x": 0, "y": 0, "z": -1}, "unmachined": ["2e"]},
+    ],
+    "issues": [
+        {"kind": "OutOfPlay", "area": 12.5, "regionCount": 1, "features": [{"featureTag": "2e", "cause": "ToolsRefused", "rejections": ["DiameterTooSmall"]}]}
+    ],
+}
+
+
+def action(idx: int, tool: str, tags: list, seconds: float, empty: bool = False) -> dict:
+    return {"idx": idx, "intent": "Rough", "toolName": tool, "featureTags": tags, "machiningTime": seconds, "empty": empty}
+
+
+MACHINING = {
+    "totalMachiningTimeSeconds": 16.0,
+    "setupCount": 2,
+    "actionCount": 4,
+    "refusedCount": 0,
+    "stock": {"resolved": {"lower": {"x": -1, "y": -1, "z": -2}, "upper": {"x": 9, "y": 4, "z": 3}}},
+    "setups": [
+        # Zero-padded as in the CAM export; the part writes it "abc".
+        {"idx": 0, "actions": [action(0, "T1", ["0000000000000abc"], 5.0), action(1, "T1", ["abc"], 1.0)]},
+        # Same tool across the setup change still counts as a change; "dead" is in no part feature.
+        {"idx": 1, "actions": [action(0, "T1", ["1F"], 8.0), action(1, "T2", ["dead"], 2.0, empty=True)]},
+    ],
+}
+
+
+class SummaryTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.s = toolpath.summarize(PART, PLAN, MACHINING)
+
+    def test_totals_and_setups(self) -> None:
+        self.assertEqual(self.s["machiningSeconds"], 16.0)
+        self.assertEqual(self.s["actionCount"], 4)
+        self.assertEqual(
+            self.s["setups"],
+            [{"index": 0, "direction": "+Z", "actions": 2, "seconds": 6.0}, {"index": 1, "direction": "-Z", "actions": 2, "seconds": 10.0}],
+        )
+        self.assertEqual(self.s["stock"], {"x": 10, "y": 5, "z": 5})
+
+    def test_tag_normalisation(self) -> None:
+        self.assertEqual(toolpath.tag("0000000000000ABC"), "abc")
+        self.assertEqual(toolpath.tag("0000"), "0")
+
+    def test_tool_changes_count_setup_changes(self) -> None:
+        self.assertEqual(self.s["tools"], ["T1", "T2"])
+        self.assertEqual(self.s["toolChanges"], 2)
+
+    def test_untouched_regions(self) -> None:
+        untouched = self.s["untouchedRegions"]
+        self.assertEqual([r["idx"] for r in untouched["regions"]], [2, 3])
+        self.assertEqual(untouched["totalArea"], 1002.5)
+
+    def test_unknown_tag_is_counted_not_fatal(self) -> None:
+        self.assertEqual(self.s["unknownFeatureTags"], 1)
+
+    def test_issues_unmachined_empty_longest(self) -> None:
+        self.assertEqual(
+            self.s["issues"][0]["features"],
+            [{"featureTag": "2e", "type": "wall", "direction": "+X", "cause": "ToolsRefused", "rejections": ["DiameterTooSmall"]}],
+        )
+        self.assertEqual(self.s["unmachined"], [{"setup": 1, "features": [{"type": "wall", "regions": [2, 3]}]}])
+        self.assertEqual(self.s["emptyActions"], [{"setup": 1, "idx": 1, "intent": "Rough", "tool": "T2"}])
+        self.assertEqual([a["seconds"] for a in self.s["longestActions"]], [8.0, 5.0, 2.0, 1.0])
+
+
+class DiffTest(unittest.TestCase):
+    def test_diff(self) -> None:
+        a = toolpath.summarize(PART, PLAN, MACHINING)
+        faster = dict(MACHINING, totalMachiningTimeSeconds=12.0, setups=[{"idx": 0, "actions": [action(0, "T3", ["abc", "1f", "2e"], 12.0)]}], setupCount=1, actionCount=1)
+        b = toolpath.summarize(PART, dict(PLAN, setups=PLAN["setups"][:1], issues=[]), faster)
+        d = toolpath.diff({"material": "Aluminum", "machine": {"maxRpm": 10000}}, {"material": "Aluminum", "machine": {"maxRpm": 12000}}, a, b)
+        self.assertEqual(d["request"], {"machine": {"old": {"maxRpm": 10000}, "new": {"maxRpm": 12000}}})
+        self.assertEqual(d["machiningSeconds"], {"old": 16.0, "new": 12.0, "delta": -4.0})
+        self.assertEqual(d["setups"], {"old": ["+Z", "-Z"], "new": ["+Z"]})
+        self.assertEqual(d["tools"], {"added": ["T3"], "removed": ["T1", "T2"]})
+        self.assertEqual(d["untouchedArea"], {"old": 1002.5, "new": 0})
+        self.assertNotIn("toolChanges", toolpath.diff({}, {}, a, a))
+        self.assertEqual(toolpath.diff({}, {}, a, a), {})
+
+
+class RegionsTest(unittest.TestCase):
+    def test_kind_and_near_area(self) -> None:
+        found = toolpath.regions(PART, kind="plane", near_area=20)
+        self.assertEqual([r["idx"] for r in found], [2, 0, 3])
+
+    def test_features_on_region(self) -> None:
+        found = toolpath.regions(PART, region=3)
+        self.assertEqual([f["featureTag"] for f in found], ["2e"])
+        self.assertEqual(found[0]["regionIdxs"], [2, 3])
+
+
+if __name__ == "__main__":
+    unittest.main()
