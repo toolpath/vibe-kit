@@ -26,10 +26,17 @@ from a few seconds to about a minute. It writes `out/<part>/run-N/report.json` a
 It sweeps each operation's tool along its path and measures, for points sampled over the part's
 surface, how close the tool came.
 
-- **Gouge:** the surface was inside a tool, deeper than that operation's own stock allowance and
-  tolerance. Reported with depth, the operation responsible and the region.
+- **Gouge:** a tool went into the part deeper than that operation's own stock allowance and
+  tolerance. Measured two ways (the surface inside the tool, and the tool's tip and lowest edge
+  inside the part); the report says which found it, with depth, operation and region.
 - **Unmachined:** no tool came within tolerance of the surface over the whole job. Reported with
   the region and how much of its area.
+- **Left at roughing stock:** a pass that leaves stock came close, but no finishing pass did. The
+  face still carries that stock (typically 0.127 mm). Reported with the stock and the pass.
+- **No toolpath:** an operation in the plan that has no motion at all. Where an uncut face belongs
+  to such an operation, the report names it.
+- **Not checked:** regions too small to sample, tools it cannot model, and Fusion operations it
+  could not match to the plan.
 - **Fusion status:** operations Fusion left empty, or warned about, if the loader's status file is
   present.
 
@@ -58,15 +65,20 @@ cases worth telling apart when you report:
 
 The check runs on a faceted mesh, so use judgement at the margins:
 
-- **Round faces just over the tolerance are probably mesh error.** Cylinders reading 0.16 to
-  0.17 mm uncut against a 0.15 mm tolerance, over part of their area, are the facets standing off
-  the true surface. Say "within mesh error" unless the depth or area is clearly more.
+- **Do not wave a small reading away as mesh error.** An earlier version of this skill said round
+  faces reading just over tolerance were probably faceting. That was wrong: on the part where it
+  was first seen, the faces were fillets a finishing pass never reached. Mesh error on these parts
+  is a few thousandths of a millimetre, far below any finding the report lists. A steady reading
+  near 0.127 mm is roughing stock.
+- **A gouge barely over the threshold on a cone or other curved face** (0.05 mm over a fraction of
+  a square millimetre) may be the mesh. Report it as marginal and say so; do not drop it.
 - **A reading of 2.00 mm means "2 mm or more".** Measurement stops there.
 - **Tiny areas on large faces** (a square millimetre on a 300 mm² face) are usually edges and
   corners a round tool cannot reach. Mention them once, grouped.
-- **Fusion "unmachined" only means something if every operation posted.** If some operations were
-  empty or failed to post, their material shows as unmachined; report the missing operations as
-  the finding, not the surface.
+- **Fusion coverage is only judged when every operation posted and matched.** If any Fusion
+  operation was empty, failed to post or could not be matched to the plan, the report says
+  "coverage not judged" and lists them. Report those operations as the finding.
+- **"No gouges" means none deeper than about 0.08 mm beyond the stock allowance.**
 
 ## What it does not check
 
