@@ -1,0 +1,118 @@
+---
+name: toolpath-plan
+description: Plan how to machine a part with the Toolpath Engine API and iterate on that plan. Use this whenever someone has a STEP file or CAD part and wants a machining plan, cycle time, setup count, tool list, or a quote basis from Toolpath, or wants to change an existing Toolpath plan (different machine, stock, workholding, tool library, a forced or forbidden setup direction, "machine this face from that side"), and for any 3+2, 3+1 or 5-axis positional request, such as a single-setup plan or "hold this face and machine the rest". Also use it to compare two plans or to find out why a face is not machined.
+---
+
+# Planning a part with Toolpath
+
+Toolpath analyzes a part (regions, features, candidate directions) and plans it: setups, operations,
+tools, toolpaths and machining time. Planning takes seconds, so the way to answer "what if" is to
+plan again with one thing changed and compare, not to reason about what the planner would do.
+
+Everything here goes through one command-line tool, `engine/toolpath.py`, in the kit root (the
+folder that holds `loader.py`; this file is at `skills/toolpath-plan/SKILL.md` under it). It needs
+Python 3.9+ and nothing else.
+
+## Setup
+
+```sh
+export TOOLPATH_API_KEY=tp_...            # or TOOLPATH_API_KEY_FILE=/path/to/file
+export TOOLPATH_API_URL=https://api.toolpath.com   # the default; set it for another environment
+```
+
+Keys come from the Toolpath Portal, and only an organization admin can create one. Never write a
+key into a file, a command you echo back, or your reply.
+
+## The loop
+
+```sh
+python3 engine/toolpath.py analyze part.step            # once per part
+python3 engine/toolpath.py plan part                    # run-1, with engine/defaults.json
+python3 engine/toolpath.py summary part                 # read the plan
+python3 engine/toolpath.py plan part --overrides change.json   # run-2: one thing changed
+python3 engine/toolpath.py diff part run-1 run-2        # what moved
+```
+
+Each plan is saved under `out/<part>/run-N/` with the request that produced it, so runs are the
+history. Planning again never re-uploads or re-analyzes. Every plan is billed.
+
+Change one input per run. On the first day of using this, three inputs were changed at once, the
+plan got worse, and it took two more runs to find which one did it.
+
+## Reading a plan
+
+`summary` prints one JSON object. What to look at, in this order:
+
+1. **`refusedCount`, `issues`, `unmachined`, `untouchedRegions`, `emptyActions`.** A short machining
+   time means nothing if material is left. A plan can report no issues and still leave faces uncut;
+   `untouchedRegions` is computed from which regions any operation touches, and it is the honest
+   number. For proof against the geometry, use the `toolpath-verify` skill.
+2. **`setupCount` and the setup directions.** Each setup is another workholding arrangement. On
+   small parts that, not cycle time, drives cost. Report setups and holding separately from time.
+3. **`machiningSeconds`, `toolChanges`, `longestActions`.** Tool-change time is not included in the
+   machining time even when the request states it, so add `toolChanges × seconds per change`
+   yourself and say that you did.
+
+## Changing a plan
+
+An overrides file is a JSON object merged over `engine/defaults.json`. The full set of recipes,
+with the exact JSON for each, is in `references/request-recipes.md`. Read it before writing an
+overrides file. In brief:
+
+| To change | Field |
+| --- | --- |
+| Spindle limit, tool-change time | `machine` |
+| Stock size or grip allowance | `stock` |
+| Vise, vacuum table, or nothing | `workholding` |
+| The first setup's direction, or features it must machine | `setupPlan` or `planSpec` |
+| Which directions the planner may add | `planSpec.additionalDirections` |
+| Real tools from a Fusion library | `toolCrib` after `library` upload |
+
+## 3+2 and other multi-axis requests
+
+When someone asks for a 3+2 plan, a single-setup plan on a 5-axis machine, or "hold it here and
+machine the rest", read `references/three-plus-two.md` and follow it. It covers the two request
+shapes, how to regroup the result into holds, the four checks to make (above all, how the held face
+gets machined), and the limits that belong in every 3+2 answer.
+
+## "This face" requests
+
+People point at geometry; the API speaks in region indices. To map a face to Toolpath:
+
+```sh
+python3 engine/toolpath.py regions part --kind Plane --near-area 264   # candidates by area
+python3 engine/toolpath.py regions part --region 15                    # every feature on it
+```
+
+Match on kind and area, and treat a match as a candidate, not a fact: symmetric parts have faces of
+equal area, and one CAD face can be split into several regions. If two regions fit, say so and ask,
+or check which features make sense for the request. The feature list for a region shows every way
+the planner can read that face (a wall from −X, the floor of an open pocket from +Y, and so on),
+and that list is the menu of what can be asked for.
+
+## Things that are true and not obvious
+
+Read `references/api-notes.md` when a result surprises you. The ones that bite most often:
+
+- **Less grip stock makes plans worse, not better.** The default leaves 1/4 in under the part for
+  the vise. Halving it slowed one part and gave another an extra setup and four uncut features.
+- **A feature you pin can come back unmachined with no reason given**, and if you also reserved
+  its regions for that setup, nothing else cuts them. State the feature first, confirm it is
+  machined, and only then reserve regions.
+- **The machine's rpm limit does not apply to tools from a Fusion library.** Their presets are
+  used as written, so a plan can run at 20,000 rpm on a machine you stated as 12,000. Say so when
+  comparing times.
+- **The API has no 3+2 process.** Each setup is one direction with its own workholding. A 3+2 plan
+  is produced by constraining directions and reading the result as holds.
+- **Material is a class** (`Aluminum`, `LowCarbonSteel`, `StainlessSteel`), not a grade.
+
+## Reporting to the person
+
+Lead with what they asked. Then, without being asked, say what is left uncut, how many setups, and
+anything in the result you did not verify. Give times as the plan's machining time plus tool
+changes, and name the inputs you chose for them (machine, stock, workholding, tools) the first time.
+
+## Next
+
+- To load a plan into Fusion: the `toolpath-fusion` skill.
+- To check a plan for gouges and uncut surface: the `toolpath-verify` skill.

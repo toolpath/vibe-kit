@@ -1,0 +1,115 @@
+---
+name: toolpath-fusion
+description: Load a Toolpath machining plan into Autodesk Fusion as real setups, tools and operations, through Fusion's built-in MCP server, and report what Fusion made of it. Use this whenever someone wants a Toolpath plan in Fusion, wants a part "programmed in Fusion", asks to open, import or load a plan or CAM export into Fusion, or wants to see, generate, post or check Toolpath operations in a Fusion document. Use it for any scripting of Fusion's Manufacture workspace on a Toolpath plan, and read it before running any script in Fusion.
+---
+
+# Loading a Toolpath plan into Fusion
+
+Fusion's MCP server has no CAM tools. Its one way to act is to run a Python script inside Fusion.
+A careless script takes Fusion down along with any unsaved work, so this skill has one rule above
+the others: **do not write Fusion CAM code. Call the kit's loader**, which wraps a maintained,
+tested importer.
+
+The kit root is the folder holding `loader.py` (this file is `skills/toolpath-fusion/SKILL.md`
+under it). A plan is a run folder made by the `toolpath-plan` skill: `out/<part>/run-N/`, holding
+`cam-export.zip`.
+
+## Before the first call
+
+1. Fusion is open, with its MCP server enabled (Preferences > General > API) and registered with
+   your harness at `http://127.0.0.1:27182/mcp`. Setup details and troubleshooting are in
+   `references/fusion-mcp.md`.
+2. No dialog is open in Fusion. A modal dialog blocks every call; a command dialog (an operation
+   being edited) blocks any script that changes the document.
+3. The person knows a new document will be created and that documents are not saved for them.
+
+## The four steps
+
+Every step is one MCP `fusion_mcp_execute` call with `featureType: "script"`. Use this script and
+change only the last lines. `KIT` and `RUN` are absolute paths.
+
+```python
+import importlib.util
+
+KIT = '/abs/path/to/vibe-kit'
+RUN = '/abs/path/to/out/<part>/run-N'
+
+def run(_context: str):
+    spec = importlib.util.spec_from_file_location('loader', KIT + '/loader.py')
+    loader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(loader)
+    r = loader.import_new(RUN + '/cam-export.zip', '<part> run-N', RUN + '/fusion/import.json')
+    print(r['document'], r['seconds'])
+```
+
+| Step | Last lines | What it does |
+| --- | --- | --- |
+| 1 | `loader.import_new(zip, name, RUN + '/fusion/import.json')` | New document with the part, stock, setups, tools and operations. Seconds, not minutes. |
+| 2 | `loader.start_generation()` | Starts toolpath generation and returns at once. |
+| 3 | `loader.status(RUN + '/fusion/status.json')` | Reads every operation's state once. |
+| 4 | `loader.post_motion(RUN + '/fusion/nc', RUN + '/fusion/post.json')` | Posts each operation's motion to a file, for the `toolpath-verify` skill. |
+
+Each step writes its result to the file given, so nothing is lost if the call times out on your
+side while Fusion keeps working. Read the file; do not rerun the step to see what happened.
+
+Steps 1 and 2 can share a call. Then wait before step 3: generation takes from seconds to several
+minutes. Wait with a timer outside Fusion and call `status` once; if operations are still
+generating, wait and call once more. Step 4 only after nothing is generating.
+
+## Rules that keep Fusion alive
+
+These come from crashes and hangs, each of which cost a restart. The reasons are in
+`references/fusion-mcp.md`; read it if you are tempted to break one.
+
+- **One call at a time.** Never send a call while another is running or may still be running.
+- **Never wait inside a script** for generation, and never poll in a loop. Start, return, check later.
+- **Never rebuild in place.** To load a changed plan, import it as a new document. Deleting
+  geometry that operations select crashes Fusion.
+- **If calls time out while Fusion is idle, stop.** A dialog is open in Fusion. Ask the person to
+  look at the window. Queued calls run when it closes, so sending more makes things worse.
+- **Check the active document's name** before any call that changes it. The person may have
+  switched documents.
+- **Never save, close or delete a document** unless asked. They hold the person's work.
+- **Use a read-only script** (`"readOnly": true`) for anything that only inspects.
+
+## Reading what Fusion made
+
+`import.json` holds the importer's summary: per setup, each pass and the operations made for it.
+Look for:
+
+- `failed` on a pass. Usually this is Toolpath's own refusal, carried through (for example a
+  chamfer whose tool shaft would touch leftover material). The document gets a note operation
+  saying so. Report it as a Toolpath-side gap, not an import error.
+- `unmapped` on a pass: the importer has no translation for it. Report it.
+- A message that a height "stays WCS z": Fusion's stock and Toolpath's disagree for that setup.
+
+`status.json` gives, per operation, whether it has a valid toolpath and any warning text. Group by
+message before reporting; a fleet of ten parts produced six distinct messages across 70 operations.
+The known ones, and what they mean, are in `references/fusion-mcp.md`.
+
+## What to tell the person
+
+- How many operations were made, how many have clean toolpaths, how many have warnings or none,
+  grouped by cause.
+- That Fusion computed its own toolpaths from the plan's parameters. They resemble Toolpath's; they
+  are not identical, and Fusion's machining time will differ. Quote Toolpath's time.
+- That nothing has been simulated or posted for a machine, no fixture is modelled, and the document
+  is unsaved.
+- For a gouge and coverage check of what Fusion generated, run the `toolpath-verify` skill.
+
+Do not describe a loaded document as ready to run. It is a programmed draft for a programmer to
+review.
+
+## Requests this skill does not cover yet
+
+Say so plainly when one of these comes up, and offer what is possible instead.
+
+- **Several tool orientations in one setup (3+2).** The importer makes one Fusion setup per plan
+  setup. A 3+2 plan loads as separate setups. See `three-plus-two.md` in the `toolpath-plan` skill.
+- **Loading into a person's existing setups.** The importer can do this (`populate` with stated
+  setups) but the loader does not expose it yet. Import as a new document.
+- **Real tool-library tools.** For a plan made with a Fusion tool library, tools are currently
+  rebuilt from the plan's dimensions, not taken from the library entry.
+- **Reading the selection.** A read-only script can read `app.userInterface.activeSelections` to
+  learn which face or operation the person picked; map a face to a Toolpath region with the
+  `toolpath-plan` skill (`regions`). There is no helper for this yet.
