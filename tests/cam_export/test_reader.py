@@ -7,6 +7,7 @@ import io
 import json
 import zipfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 from toolpath.generated.models import PlanResponse
@@ -374,6 +375,27 @@ def test_another_setup_direction_refuses_the_join() -> None:
     )
     joins = join_plan(export, plan)
     assert all(j.action_id is None and j.problem for j in joins)
+
+
+def test_a_tag_the_export_pads_with_zeros_joins_the_plans() -> None:
+    """The export writes tags as 16 hex digits; the API serves them without
+    leading zeros. A pocket tag with one leading zero joins all the same."""
+    old, padded, served = "8d551bf6db7931e8", "0d551bf6db7931e8", "d551bf6db7931e8"
+
+    def pad(job: dict[str, Any]) -> None:
+        job["features"][padded] = job["features"].pop(old)
+        for a in job["actions"]:
+            a["features"] = [padded if t == old else t for t in a["features"]]
+
+    export = read(_job_edit(pad))
+    assert served in export.features
+    milling = [a for a in export.actions if isinstance(a, MillingAction)]
+    assert served in {t for a in milling for t in a.features}
+    body = json.loads((FIXTURES / "plate_a_top_plan.json").read_text())
+    for a in body["setups"][0]["actions"]:
+        a["featureTags"] = [served if t == old else t for t in a["featureTags"]]
+    plan = _decode.plan(PlanResponse.from_dict(body), report=report(Vec3(0, 0, 1)))
+    assert [j.problem for j in join_plan(export, plan)] == [None] * 7
 
 
 def test_a_toolpath_point_that_is_not_finite_is_refused() -> None:

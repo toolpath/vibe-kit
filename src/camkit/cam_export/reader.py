@@ -236,6 +236,13 @@ class CamExport:
         )
 
 
+def _tag(text: str) -> FeatureTag:
+    """A feature tag as the API serves it. The export writes 16 hex digits
+    (``0044f9…``), the API drops the leading zeros (``44f9…``): plans, reports
+    and the export join on this one form."""
+    return FeatureTag(text.lower().lstrip("0") or "0")
+
+
 def decode_columns(
     data: bytes, sidecar: ToolpathSidecar
 ) -> dict[str, list[tuple[float, ...]]]:
@@ -361,8 +368,8 @@ def _job(
         for k, v in field(job, "tools", p, obj).items()
     }
     features = {
-        FeatureTag(k): ExportFeature(
-            tag=FeatureTag(k),
+        _tag(k): ExportFeature(
+            tag=_tag(k),
             type=field(
                 obj(v, f"{p}.features.{k}"), "type", f"{p}.features.{k}", string
             ),
@@ -643,7 +650,7 @@ def _action(index: int, value: object, path: str) -> ExportAction:
             d,
             "features",
             path,
-            lambda v, q: items(v, q, lambda t, r: FeatureTag(string(t, r))),
+            lambda v, q: items(v, q, lambda t, r: _tag(string(t, r))),
         ),
         tool=tool,
         axial_stock_to_leave=field(d, "axial_stock_to_leave", path, number),
