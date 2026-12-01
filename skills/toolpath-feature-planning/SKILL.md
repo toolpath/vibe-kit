@@ -83,6 +83,10 @@ Every load (`loader.load`) also builds it for the loaded run, coloured by featur
     loader.show_overlay(True)        # False hides it again
 ```
 
+- Showing the overlay (or colouring faces) brings up Fusion's **Design** workspace, because that
+  is where a click picks one body or one face. In Manufacture a click takes the whole overlay as
+  one component. A load of toolpaths leaves the person in Manufacture; showing the plan again
+  brings Design back. Say so if they ask why the workspace changed.
 - A body's name says what it is and which regions it holds: `region 212 pocket 3`,
   `face 17 regions 4, 6 pocket 3`, `pocket 3 regions 0, 3, 4`. Past six regions the name gives a
   count (`face 0 29 regions 5 features`), and `overlay.json` lists them under that body. When the
