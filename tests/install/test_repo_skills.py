@@ -20,7 +20,7 @@ SUBS = sk.Substitutions(
 
 def test_every_shipped_skill_renders_without_placeholders() -> None:
     names = sk.skill_names(SKILLS)
-    assert "toolpath-fusion-python" in names
+    assert "toolpath-fusion-python" in names and "toolpath-cam-apply" in names
     for name in names:
         rendered = sk.render(SKILLS / name, SUBS)
         assert all(b"{{CAMKIT" not in data for data in rendered.values()), name
@@ -43,7 +43,8 @@ def test_the_cookbook_hazard_table_is_the_preflight_registry() -> None:
     assert block == hazard_table()
 
 
-def test_the_plan_skill_points_to_fusion_python() -> None:
-    text = (SKILLS / "toolpath-cam-plan" / "SKILL.md").read_text()
-    assert "toolpath-fusion-python" in text
-    assert "never tell the user it cannot be done" in text.lower()
+def test_the_plan_and_apply_skills_point_to_fusion_python() -> None:
+    for name in ("toolpath-cam-plan", "toolpath-cam-apply"):
+        text = (SKILLS / name / "SKILL.md").read_text()
+        assert "toolpath-fusion-python" in text, name
+        assert "never tell the user it cannot be done" in text.lower(), name

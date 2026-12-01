@@ -63,6 +63,7 @@ files = [
   "tests",
   "examples",
   "skills/toolpath-cam-plan",
+  "skills/toolpath-cam-apply",
   "skills/toolpath-fusion-python",
   "packaging",
   "fusion-addin",
@@ -85,7 +86,7 @@ ignore_missing_imports = true
 testpaths = ["tests"]
 # A test stuck for 5 minutes dumps every thread's stack.
 faulthandler_timeout = 300
-# The older unit tests import top-level packages (verify, tp_import) whose names
+# The older unit tests import top-level packages (verify, engine) whose names
 # clash with test packages here, so CI runs them in a session of their own.
 addopts = [
   "--ignore=tests/test_cld.py",

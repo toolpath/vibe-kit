@@ -256,7 +256,8 @@ tools (`UPSTREAM_TOOLS`: `doc_get`, `doc_save`, `view_switch_workspace`, `sys_ge
 faces, probe (nearest face to points), two tool library reads, operation read and list, setup read,
 owned-object listing, ownership marking, tool library import, setup create, post (`kit_post`), and
 the executor: `kit_exec_prepare` (which also completes an adopted setup by id),
-`kit_exec_operation`, `kit_exec_toolpath_stats` and `kit_exec_cleanup`, and `kit_python` (agent Python
+`kit_exec_operation`, `kit_exec_notes` (the kit's Manual NC notes in a setup),
+`kit_exec_toolpath_stats` and `kit_exec_cleanup`, and `kit_python` (agent Python
 with the `kit` helpers of `camkit_host/kit_helpers.py`).
 
 ## Packaging and installation layout

@@ -97,8 +97,22 @@ the whole plan after a change like this, not just the face you asked about.
 
 ## Taking a 3+2 plan into Fusion
 
-The kit's apply makes one Fusion setup per plan setup. It does not yet load a hold as one Fusion
-setup with a tool orientation per tilt; say so, and offer the plan setups as separate Fusion setups.
+By default apply makes one Fusion setup per plan setup. To make a hold one Fusion setup with a tool
+orientation per tilt, name the plan setups it holds (`toolpath-cam-apply`, "Applying a 3+2 hold"):
+`apply_setup.py --hold 1,2,3,4:0,1,0`, or `job.preview(..., holds=[Hold((1, 2, 3, 4), Vec3(0, 1,
+0))])`.
+
+- The setups are plan setup indices (from 0), in order. The direction is the way the Fusion setup
+  faces: the side opposite the one the part is held on. It need not be a plan direction; leave it
+  out to use the first member's.
+- Plan setups no hold names stay their own Fusion setups.
+- Each operation from a tilt gets a tool orientation along its own plan setup's WCS, with its
+  heights as WCS z in that frame. Where Fusion refuses the orientation, the operation is not made
+  (`orientation_refused`): built in the setup's orientation it would cut from the wrong side.
+
+On vibe-kit's pyramid test part, the hold's nine operations generated with the same feed distance,
+rapid distance and time as when each tilt was its own setup. Not yet checked: tool orientations on
+strategies other than facing, scallop and 2D contour.
 
 ## Limits to state in every 3+2 answer
 
