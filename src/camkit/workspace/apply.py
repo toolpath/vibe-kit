@@ -458,9 +458,10 @@ def setup_changes(
 ) -> dict[str, JSONValue]:
     """Where the setup a mutation recorded differs from the one proposed now:
     name, WCS, stock (box bounds, or the setup it continues from) and the
-    plan setups it holds. ``[recorded, proposed]`` per difference."""
+    plan setups it holds. ``[recorded, proposed]`` per difference. A hold is
+    its members, frame and name, not its place in the list of holds."""
     delta = wcs_changes(recorded, proposed)
-    for name in ("name", "stock", "previous_setup_idx", "members", "hold"):
+    for name in ("name", "stock", "previous_setup_idx", "members"):
         a = recorded.get(name, "box" if name == "stock" else None)
         b = proposed.get(name, "box" if name == "stock" else None)
         if a != b:
@@ -806,7 +807,7 @@ def _apply_locked(
             return block_all(
                 "conflict",
                 "later_setup_exists",
-                f"plan setup {later} continues from this setup's stock and is "
+                f"plan setup {later} comes after this setup in the plan and is "
                 "applied; this setup would be created after it in the CAM tree "
                 "and cut after it. Delete the later setups in Fusion, "
                 "job.release_missing(), and apply the setups in order",
@@ -1337,6 +1338,20 @@ def _existing_setup(run: _Run, row: MutationRow) -> ApplyOutcome:
             mutation_id=row.mutation_id,
         )
     prop = run.ctx.setup
+    if ours[0].name != prop.name:
+        # Upstream CAM tools (generate, edit) find operations by their setup's
+        # name: under another name they would not be found, or another's be.
+        return _outcome(
+            None,
+            "conflict",
+            "setup_renamed",
+            f"kit setup {native} is named {ours[0].name!r} in Fusion, not "
+            f"{prop.name!r}; the kit finds its operations by the setup name. "
+            f"Rename it back to {prop.name!r} in Fusion and apply again",
+            native_id=native,
+            mutation_id=row.mutation_id,
+            delta={"name": [prop.name, ours[0].name]},
+        )
     recorded = _dict(_dict(row.snapshot).get("setup"))
     if run.target is not None and recorded:
         changed = setup_changes(recorded, proposed_setup(prop, run.target))
@@ -1681,17 +1696,16 @@ def _grouping_conflict(
 
 
 def _later_setup(rows: Iterable[MutationRow], prop: SetupProposal) -> int | None:
-    """An applied setup recorded as continuing from this proposal's stock."""
-    for r in rows:
-        if not r.key.is_setup or r.state != "applied":
-            continue
-        setup = _dict(_dict(r.snapshot).get("setup"))
-        if (
-            setup.get("stock") == "continue"
-            and setup.get("previous_setup_idx") == prop.setup_idx
-        ):
-            return r.key.setup_idx
-    return None
+    """The first applied setup of the plan after this proposal's members: one
+    created now would land after it in the CAM tree (every later setup
+    continues the stock chain)."""
+    last = max(prop.member_idxs)
+    later = sorted(
+        r.key.setup_idx
+        for r in rows
+        if r.key.is_setup and r.state == "applied" and r.key.setup_idx > last
+    )
+    return later[0] if later else None
 
 
 def _chain_break(run: _Run, native: int) -> tuple[dict[str, JSONValue], list[str]]:

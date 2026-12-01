@@ -590,3 +590,63 @@ def test_a_holds_shop_frame_note_names_the_members_it_does_not_reframe(
     pv = preview(host, state, holds=[HOLD], frame=shop)
     assert not any("this setup's tool axis" in n for n in pv.notes)
     assert any("tool axis of setups [1]" in n for n in pv.notes)
+
+
+def test_an_applied_hold_listed_with_others_in_another_order_is_the_same_setup(
+    state: WorkspaceState,
+) -> None:
+    # Review r2: the recorded hold index made a reordered --hold list a
+    # setup_changed conflict on an identical setup.
+    host = ExecHost()
+    the_plan, the_export = three_setup_plan(), three_setup_export()
+
+    def pv(holds: list[Hold]) -> preview_module.Preview:
+        return make_preview(
+            host, state, the_plan=the_plan, the_export=the_export, holds=holds
+        )
+
+    first = apply_proposals(host, state, pv([Hold((0, 1), Vec3(0, 0, 1))]))
+    assert first.setup.status == "applied"
+    again = apply_proposals(host, state, pv([Hold((2,)), Hold((0, 1), Vec3(0, 0, 1))]))
+    assert again.setup.code != "setup_changed", again.setup.delta
+    assert again.setup.status in ("already_applied", "applied")
+
+
+def test_an_earlier_setup_is_not_recreated_after_any_later_one(
+    state: WorkspaceState,
+) -> None:
+    # Review r2: only the direct successor was checked, so setup 0 was made
+    # after setup 2 once setups 0 and 1 were deleted.
+    host = ExecHost()
+    the_plan, the_export = three_setup_plan(), three_setup_export()
+
+    def pv(setup: int) -> preview_module.Preview:
+        return make_preview(
+            host, state, the_plan=the_plan, the_export=the_export, setup=setup
+        )
+
+    ids = [
+        int(apply_proposals(host, state, pv(i)).setup.native_id or 0) for i in range(3)
+    ]
+    for setup_id in ids[:2]:
+        _delete_setup(host, setup_id)
+    release_missing(host, state, workspace_id=WS, document=host.context().handle)
+    res = apply_proposals(host, state, pv(0))
+    assert res.setup.status == "conflict" and res.setup.code == "later_setup_exists"
+    assert res.setup.delta == {"later_setup_idx": 2}
+    assert list(host.setups) == [ids[2]]
+
+
+def test_a_setup_renamed_in_fusion_is_reported_before_anything_runs(
+    state: WorkspaceState,
+) -> None:
+    # Review r2: apply said already_applied, then generation and every edit
+    # failed to find "<setup name> / <operation>".
+    host = ExecHost()
+    first = apply_proposals(host, state, preview(host, state))
+    setup_id = int(first.setup.native_id or 0)
+    host.setups[setup_id].name = "Op 10 top"
+    again = apply_proposals(host, state, preview(host, state))
+    assert again.setup.status == "conflict" and again.setup.code == "setup_renamed"
+    assert again.setup.delta["name"][1] == "Op 10 top"  # type: ignore[index]
+    assert {o.code for o in again} == {"setup_conflict"}
