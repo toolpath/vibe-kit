@@ -104,7 +104,7 @@ From ten test parts (373 operations: 303 clean, 55 with warnings, 15 with no too
 | Ramp clearance height, lead-out dropped, vertical lead-out radius | 2D contours | Milder forms of the same lead and ramp gap. |
 | "Some contours were not machined" | 2D contour | Not yet diagnosed. |
 
-The fixes for these are in the skill's "After generating: fix what Fusion flags".
+`fusion_run.py check` applies the fixes known for these; see the skill's "After generating".
 
 An operation with no toolpath in Fusion leaves material that Toolpath's plan removes. Name those
 operations when reporting; the `toolpath-verify` skill will show the affected faces.
