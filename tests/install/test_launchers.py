@@ -305,6 +305,7 @@ def test_setup_cmd_checks_target_flags_before_any_download() -> None:
     for flag in ("--addins-dir", "--claude-skills-dir", "--codex-skills-dir"):
         assert f'if "%~1"=="{flag}" set' in text
     assert (
-        "error [targets_required]: CAMKIT_HOME is set (%ROOT%), so setup won't write "
-        "to the default Fusion add-ins or skills folders. Pass %MISSING%." in text
+        "error [targets_required]: The kit root %ROOT% is not the default one "
+        "(CAMKIT_HOME), so setup won't write to the default Fusion add-ins or "
+        "skills folders. Pass %MISSING%." in text
     )

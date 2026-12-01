@@ -44,7 +44,7 @@ if [ -n "${CAMKIT_HOME:-}" ]; then
     [ "$found" -eq 1 ] || missing="${missing:+$missing, }$flag"
   done
   if [ -n "$missing" ]; then
-    echo "error [targets_required]: CAMKIT_HOME is set ($root), so setup won't write to the default Fusion add-ins or skills folders. Pass $missing." >&2
+    echo "error [targets_required]: The kit root $root is not the default one (CAMKIT_HOME), so setup won't write to the default Fusion add-ins or skills folders. Pass $missing." >&2
     exit 2
   fi
 fi

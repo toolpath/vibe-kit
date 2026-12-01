@@ -37,7 +37,7 @@ if not defined HAS_CLAUDE if not defined MISSING set "MISSING=--claude-skills-di
 if not defined HAS_CODEX if defined MISSING set "MISSING=%MISSING%, --codex-skills-dir"
 if not defined HAS_CODEX if not defined MISSING set "MISSING=--codex-skills-dir"
 if not defined MISSING goto :targets_ok
-echo error [targets_required]: CAMKIT_HOME is set (%ROOT%), so setup won't write to the default Fusion add-ins or skills folders. Pass %MISSING%. 1>&2
+echo error [targets_required]: The kit root %ROOT% is not the default one (CAMKIT_HOME), so setup won't write to the default Fusion add-ins or skills folders. Pass %MISSING%. 1>&2
 goto :fail
 :targets_ok
 
