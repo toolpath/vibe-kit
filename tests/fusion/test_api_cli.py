@@ -89,12 +89,22 @@ def test_installed_defs_are_found_newest_first(tmp_path: Path) -> None:
     assert [p.parts[-9] for p in found] == ["new", "old"]
 
 
-@pytest.mark.skipif(not apidefs.installed_defs(), reason="Fusion is not installed here")
-def test_the_installed_build_answers(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(ENV_DEFS, raising=False)
-    index = apidefs.load(
-        apidefs.DefsSource(apidefs.installed_defs()[0], "b", "installed")
-    )
+def test_a_build_label_is_never_empty(tmp_path: Path) -> None:
+    shallow = Path("/tmp/pytest-of-ci/pytest-0/case/defs/adsk")
+    assert apidefs._build_label(shallow) == str(shallow)
+    assert apidefs._build_label(Path("/defs")) == "/defs"
+    deployed = tmp_path.joinpath("2604.1", *apidefs.DEFS_TAIL)
+    assert apidefs._build_label(deployed) == "2604.1"
+
+
+# Found at import, before the tests hide the home folder: this one test reads
+# the Fusion on the machine (never its kit) and is skipped where there is none.
+installed = apidefs.installed_defs()
+
+
+@pytest.mark.skipif(not installed, reason="Fusion is not installed here")
+def test_the_installed_build_answers() -> None:
+    index = apidefs.load(apidefs.DefsSource(installed[0], "b", "installed"))
     assert index.show("CAMManager.get") is not None
     assert index.search("CAMManager")[0].qualname == "adsk.cam.CAMManager"
 

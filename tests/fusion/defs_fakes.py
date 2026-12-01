@@ -1,5 +1,5 @@
 """A small fake of Fusion's API definition files (``defs/adsk/*.py``), in
-the generated shape the real ones have."""
+the generated shape the real ones have, and of the add-in's ``kit_helpers.py``."""
 
 from __future__ import annotations
 
@@ -242,3 +242,55 @@ def write_defs(root: Path) -> Path:
     ):
         (folder / f"{name}.py").write_text(text.lstrip(), encoding="utf-8")
     return folder
+
+
+HELPERS = '''
+from __future__ import annotations
+from collections.abc import Sequence
+import adsk.cam
+
+
+class Kit:
+    """Helpers for Fusion code run through ``kit_python``."""
+
+    def remaining(self) -> float:
+        """Seconds left before this call's ``timeout_s`` stops it."""
+        return 0.0
+
+    def pump(self, timeout_s: float = 0.1) -> None:
+        """Let Fusion process pending UI and background events."""
+
+    def wait(
+        self, future: adsk.cam.GenerateToolpathFuture, timeout_s: float | None = None
+    ) -> dict[str, object]:
+        """Wait on ``future.isGenerationCompleted`` for a toolpath generation
+        started with ``cam.generateToolpath(...)``."""
+        return {}
+
+    def generate(
+        self,
+        operations: Sequence[adsk.cam.Operation] | adsk.cam.Setup | None = None,
+        timeout_s: float | None = None,
+    ) -> dict[str, object]:
+        """Generate toolpaths one operation at a time and judge each."""
+        return {}
+
+    def status(self, op: adsk.cam.Operation) -> dict[str, object]:
+        """One operation's toolpath verdict without generating."""
+        return {}
+
+    def mm(self, cm: float) -> float:
+        """Centimetres to millimetres."""
+        return cm * 10.0
+
+    def _private(self) -> None:
+        pass
+'''
+
+
+def write_helpers(root: Path) -> Path:
+    """Write the fake ``kit_helpers.py`` under ``root`` and return its path."""
+    path = root / "camkit_host" / "kit_helpers.py"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(HELPERS.lstrip(), encoding="utf-8")
+    return path

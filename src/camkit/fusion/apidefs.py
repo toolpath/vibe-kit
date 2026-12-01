@@ -134,7 +134,7 @@ def defs_in_app(app: Path) -> Path:
 
 def _build_label(defs: Path) -> str:
     """``CFBundleShortVersionString`` of the owning ``.app``, else the build
-    folder name."""
+    folder name, else (a path that is not a Fusion install) the path."""
     for parent in defs.parents:
         if parent.suffix == ".app":
             plist = parent / "Contents" / "Info.plist"
@@ -149,10 +149,11 @@ def _build_label(defs: Path) -> str:
             return parent.parent.name
         if parent.name == "production":
             break
-    try:
-        return defs.parents[len(DEFS_TAIL) - 1].name
-    except IndexError:
-        return defs.name
+    if defs.parts[-len(DEFS_TAIL) :] == DEFS_TAIL:
+        build = defs.parents[len(DEFS_TAIL) - 1].name
+        if build:
+            return build
+    return str(defs)
 
 
 def _valid(path: Path) -> bool:
