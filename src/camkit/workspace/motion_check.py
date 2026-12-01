@@ -41,6 +41,7 @@ from camkit.verify.gcode import parse, posted_motion
 from camkit.verify.surface import SPACING_MM
 
 from .passes import ExportSetup, export_setups
+from .verify import classify
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,14 +89,21 @@ def fusion_motions(
     part_from_world: RigidTransform | None = None,
 ) -> tuple[list[OperationMotion], list[NotCheckedItem]]:
     """Each posted operation as motion in part coordinates, matched to its
-    export action; and those that could not be, with why."""
+    export action; and those that could not be, with why. An operation whose
+    path is empty (current, with no toolpath: nothing to post) is checked as
+    motion with no moves, so Fusion's coverage is still judged."""
     setups = export_setups(export, plan)
     to_part = part_from_world or RigidTransform.identity()
     motions: list[OperationMotion] = []
     skipped: list[NotCheckedItem] = []
     for row in posted.operations:
         label = row.name or f"operation {row.operation_id}"
-        if row.status != "posted":
+        empty = (
+            row.status == "no_toolpath"
+            and row.state is not None
+            and classify(row.state) == "empty"
+        )
+        if row.status != "posted" and not empty:
             why = row.status + (f": {row.error}" if row.error else "")
             skipped.append(NotCheckedItem(label, "fusion", f"not posted ({why})"))
             continue
@@ -107,6 +115,23 @@ def fusion_motions(
         if not isinstance(action, MillingAction) or row.wcs_world is None:
             skipped.append(
                 NotCheckedItem(label, "fusion", "no milling action or setup WCS")
+            )
+            continue
+        if empty:
+            motions.append(
+                OperationMotion(
+                    name=label,
+                    source="fusion",
+                    action=action.index,
+                    setup=action.setup,
+                    tool=str(action.tool),
+                    axial_stock=action.axial_stock_to_leave,
+                    radial_stock=action.radial_stock_to_leave,
+                    tolerance=0.0 if action.plan is None else action.plan.tolerance,
+                    paths=(),
+                    operation_id=row.operation_id,
+                    notes=("Fusion generated an empty path",),
+                )
             )
             continue
         program = parse(row.gcode())

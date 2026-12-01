@@ -337,8 +337,7 @@ def check(
             skipped.append(SkippedOperation(k, str(e)))
             continue
         if not motion.paths:
-            skipped.append(SkippedOperation(k, "no motion"))
-            continue
+            continue  # checked: it moves nowhere (its no_motion finding says so)
         if shape.shank_assumed:
             assumed.append(k)
         if not shape.pieces("holder"):

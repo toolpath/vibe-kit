@@ -160,3 +160,56 @@ def test_findings_name_their_fusion_faces_through_the_maps() -> None:
     assert [(f.index, f.confidence) for f in wall.faces] == [(11, "high")]
     assert wall.features == ("3c3886665135981c",)
     assert "face 11:high" in wall.line()
+
+
+class EmptyAdaptiveHost(RecordedHost):
+    """The adaptive came back empty: Fusion has no path for it, so it is not
+    posted (the add-in's ``no_toolpath``, with the state facts it read)."""
+
+    def call(
+        self,
+        tool: str,
+        arguments: Mapping[str, JSONValue] | None = None,
+        *,
+        document: str | None = None,
+        timeout_s: float | None = None,
+    ) -> JSONValue:
+        payload = super().call(tool, arguments, document=document)
+        assert isinstance(payload, dict)
+        rows = payload["operations"]
+        assert isinstance(rows, list)
+        for row in rows:
+            assert isinstance(row, dict)
+            if row["operation_id"] == 4:
+                for key in ("file", "sha256", "bytes"):
+                    row.pop(key, None)
+                row["status"] = "no_toolpath"
+                row["state"] = {
+                    "operation_state": 0,
+                    "is_toolpath_valid": True,
+                    "has_toolpath": False,
+                }
+        return payload
+
+
+def test_an_empty_fusion_path_is_checked_as_no_motion() -> None:
+    # Review r1: an empty path posted as no_toolpath went to not_checked, so a
+    # rough Fusion found already cleared left Fusion's coverage unjudged.
+    r = plate.report()
+    run = post_operations(
+        EmptyAdaptiveHost(),
+        [3, 4, 5, 6, 7, 8, 9],
+        workspace_id="executor-live-plate-x",
+        artifacts_dir=Path("/unused/artifacts"),
+        target="",
+        revision="e2636301-fcd2-4ae9-93ab-11623110bfdb",
+    )
+    got = check_motion(plate.export(), r, plate.plan(r), plate.mesh(), posted=run)
+    assert got.not_checked == ()
+    fusion = [o for o in got.operations if o.source == "fusion"]
+    assert [o.action for o in fusion] == [0, 1, 2, 3, 4, 5, 6]
+    assert all(o.checked for o in fusion)
+    [empty] = [
+        f for f in got.findings if f.kind == "no_motion" and f.source == "fusion"
+    ]
+    assert (empty.operation_id, empty.action) == (4, 1)

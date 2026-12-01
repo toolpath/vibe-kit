@@ -20,8 +20,8 @@ budget's leftovers are posted in further calls.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final, Literal
 
@@ -75,6 +75,8 @@ class PostedOperation:
     sha256: str | None
     size: int | None
     error: str | None
+    state: Mapping[str, JSONValue] | None = field(default=None, repr=False)
+    """The operation's state facts where it has no toolpath to post."""
 
     def gcode(self) -> str:
         """The posted text, after checking the file is the one posted."""
@@ -148,6 +150,7 @@ def _row(value: object, path: str) -> PostedOperation:
         sha256=opt(d, "sha256", path, string),
         size=opt(d, "bytes", path, integer),
         error=opt(d, "error", path, string),
+        state=dict(state) if isinstance(state := d.get("state"), dict) else None,
     )
 
 

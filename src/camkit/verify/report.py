@@ -765,7 +765,13 @@ def verify_motion(
                 usable.append(m)
         fu_result = check(surface, usable, tools, stock_box=box, parameters=p)
         fu_found, _, _ = _surface_findings(
-            fu_result, usable, "fusion", expected, report, maps
+            fu_result,
+            usable,
+            "fusion",
+            expected,
+            report,
+            maps,
+            _empty_action_regions(export, report, plan, usable),
         )
         for s in fu_result.skipped:
             not_checked.append(
@@ -799,7 +805,8 @@ def verify_motion(
                         operation=m.name,
                         action=m.action,
                         operation_id=m.operation_id,
-                        detail="the posted operation has no cutting move",
+                        detail="the posted operation has no cutting move"
+                        + (f" ({'; '.join(m.notes)})" if m.notes else ""),
                     )
                 )
         by_action: dict[int, list[OperationMotion]] = {}
