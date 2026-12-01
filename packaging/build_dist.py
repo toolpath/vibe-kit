@@ -1,9 +1,9 @@
 """Build the customer download for one platform.
 
 The ZIP holds the double-click setup launcher, the official uv binary, the
-locked project source (git-tracked files only), the kit wheel built once from
-those files (its sha256 is in ``bundle.json``), the assembled Fusion add-in and
-the license files. Run from a clean checkout; a ``cam-kit-v<version>`` tag on
+locked project's lock inputs, skills and job template (git-tracked files only),
+the kit wheel built once from the tracked source (its sha256 is in
+``bundle.json``), the assembled Fusion add-in and the license files. Run from a clean checkout; a ``cam-kit-v<version>`` tag on
 HEAD must match the project version.
 
     uv run --locked python packaging/build_dist.py --platform macos-arm64 \\
@@ -48,9 +48,12 @@ PROJECT_PATHS = (
     "README.md",
     "src",
     "skills",
-    "examples",
     "job-template",
 )
+"""What the wheel is built from. Tests, dev fixtures, CI and docs never ship."""
+SHIPPED_PATHS = tuple(p for p in PROJECT_PATHS if p != "src")
+"""The project folder in the ZIP: what setup installs from (``uv sync`` reads only
+the lock inputs) and the skills and job template. The source is in the wheel."""
 REQUIRED_FILES = ("pyproject.toml", "uv.lock", ".python-version", "README.md")
 ADDIN_NOTICES = ("LICENSE-MIT", "LICENSE-APACHE", "THIRD_PARTY_NOTICES.md")
 LAUNCHERS = {
@@ -491,7 +494,8 @@ def build(
     add("VERSION", f"{version}\n".encode())
     add(f"wheel/{wheel_name}", wheel)
     for rel in source.files:
-        add(f"project/{rel}", (project / rel).read_bytes())
+        if rel.split("/")[0] in SHIPPED_PATHS:
+            add(f"project/{rel}", (project / rel).read_bytes())
     for path in _tree(addin):
         add(
             f"addin/{ADDIN_NAME}/{path.relative_to(addin).as_posix()}",

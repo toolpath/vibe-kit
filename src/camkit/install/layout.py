@@ -5,7 +5,7 @@ Kit root (``camkit.paths.kit_root()``)::
     active.json            {"version": "<v>"}: the one file the launcher reads
     installed.json         kit-owned files with SHA-256, and upgrade state
     bin/camkit[.cmd]       stable launcher
-    releases/<v>/project   installed locked source (skills, add-in source)
+    releases/<v>/project   lock inputs, skills and job template of the release
     releases/<v>/venv      the release's Python environment
     releases/<v>/addin     copy of the release's Fusion add-in, for repair
     python/ python-bin/ uv-cache/   uv-managed CPython and uv's cache

@@ -11,8 +11,8 @@ setup, survive a failed upgrade and never touch customer jobs.
 ## Decision
 
 - One ZIP per platform (`macos-arm64`, `windows-x64`). It holds a double-click setup launcher, the
-  official uv binary, the locked project source, the kit wheel, the assembled add-in and the
-  licenses.
+  official uv binary, the project's lock inputs, skills and job template, the kit wheel, the
+  assembled add-in and the licenses.
 - uv is pinned (0.13.1) with per-platform SHA-256 digests in `packaging/uv-release.toml`. The file
   is not called `uv.toml` because uv would read that as its own configuration.
 - Setup sets uv's Python, cache and environment folders under the kit root and uses managed

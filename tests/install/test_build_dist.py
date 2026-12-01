@@ -71,6 +71,12 @@ def project(tmp_path: Path) -> Path:
     (proj / "job-template" / "shop.example.toml").write_text("schema_version = 1\n")
     (proj / "tests").mkdir()
     (proj / "tests" / "test_x.py").write_text("")  # tracked, but not shipped
+    (proj / "examples" / "fixture").mkdir(parents=True)
+    (proj / "examples" / "fixture" / "create_plate.py").write_text("")  # dev only
+    (proj / ".github").mkdir()
+    (proj / ".github" / "ci.yml").write_text("")
+    (proj / "docs").mkdir()
+    (proj / "docs" / "architecture.md").write_text("")
     (proj / ".venv").mkdir()
     (proj / ".venv" / "junk").write_text("")  # ignored
     _git(proj, "init", "-q")
@@ -165,6 +171,7 @@ def fake_wheel(staged: Path, out_dir: Path, epoch: int) -> Path:
     """Stands in for ``uv build --wheel``: packs the staged camkit sources."""
     assert (staged / "pyproject.toml").is_file()
     assert not (staged / "tests").exists()  # only shipped files are staged
+    assert not (staged / "examples").exists()
     out_dir.mkdir(parents=True)
     wheel = out_dir / "toolpath_cam_kit-0.1.0-py3-none-any.whl"
     with zipfile.ZipFile(wheel, "w") as z:
@@ -224,7 +231,6 @@ def test_build_produces_zip_and_checksum(
         "project/uv.lock",
         "project/.python-version",
         "project/README.md",
-        "project/src/camkit/__init__.py",
         "project/skills/toolpath-cam-plan/SKILL.md",
         "project/job-template/shop.example.toml",
         "wheel/toolpath_cam_kit-0.1.0-py3-none-any.whl",
@@ -242,7 +248,11 @@ def test_build_produces_zip_and_checksum(
         "LICENSES/fusion-essentials-LICENSE-APACHE",
         "LICENSES/fusion-essentials-THIRD_PARTY_NOTICES.md",
     }
+    # Review r1: only what setup and the runtime use. The kit's source is in the
+    # wheel; tests, dev fixtures, CI and internal docs stay in the repository.
     assert names == {top + n for n in expected}
+    with zipfile.ZipFile(io.BytesIO(wheel)) as w:
+        assert "camkit/__init__.py" in w.namelist()
     assert modes[top + "uv/uv"] == 0o755
     assert modes[top + "Set up Toolpath CAM Kit.command"] == 0o755
     assert modes[top + "project/uv.lock"] == 0o644
@@ -295,11 +305,13 @@ def test_windows_build_uses_crlf_launcher_and_uv_exe(
 def test_dirty_tree_needs_allow_dirty(
     project: Path, addin: Path, tmp_path: Path
 ) -> None:
-    (project / "src" / "camkit" / "new.py").write_text("")
+    (project / "skills" / "toolpath-cam-plan" / "new.md").write_text("")
     with pytest.raises(bd.BuildError, match="--allow-dirty"):
         _build(project, addin, tmp_path, FakeNet())
     built = _build(project, addin, tmp_path, FakeNet(), allow_dirty=True)
-    assert "Toolpath CAM Kit 0.1.0/project/src/camkit/new.py" in built.entries
+    assert "Toolpath CAM Kit 0.1.0/project/skills/toolpath-cam-plan/new.md" in (
+        built.entries
+    )
     assert not any(".venv" in e for e in built.entries)
 
 
