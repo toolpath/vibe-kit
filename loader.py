@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 # This repo's importer, not a copy an add-in or an earlier load left in the session.
-for _name in [n for n in sys.modules if n == "tp_import" or n.startswith("tp_import.")]:
+for _name in [n for n in sys.modules if n.split(".")[0] in ("tp_import", "engine")]:
     del sys.modules[_name]
 importlib.invalidate_caches()
 
@@ -132,29 +132,41 @@ FEATURE_COLORS = [
 ON_REGION_MM = 0.5
 
 
-def color_features(part_dir: str, run_dir: str, result_path: str) -> dict:
-    """Each face of the open part in the colour of the feature type the run machines it as, by
-    the region the face lies on (`engine/region_mesh.py`; needs the part's mesh.stl). Faces the
-    run leaves uncut, and faces off the mesh, keep their own appearance. The legend is in the
-    result. `clear_colors` undoes it."""
+def color_features(part_dir: str, run_dir: str, result_path: str, by: str = "feature") -> dict:
+    """Each face of the open part coloured by how the run machines it, through the region the face
+    lies on (`engine/region_mesh.py`; needs the part's mesh.stl). `by` "feature" gives every
+    machined feature its own colour, so two pockets can be told apart; "type" gives every feature
+    of one type the same. Faces the run leaves uncut, and faces off the mesh, keep their own
+    appearance. The legend is in the result: per colour its name, type, faces and, by feature, the
+    tag, direction, setup and regions a plan spec names it by. `clear_colors` undoes it."""
     import adsk.core
-    import adsk.fusion
 
     from engine import region_mesh
     from tp_import import fusion
 
+    if by not in ("feature", "type"):
+        raise ValueError("by is 'feature' or 'type'")
     part = open_part()
     if part is None:
         raise RuntimeError("the active document does not hold exactly one part")
     with open(os.path.join(part_dir, "part.json"), encoding="utf-8") as f:
         report = json.load(f)
     with open(os.path.join(run_dir, "machining-time.json"), encoding="utf-8") as f:
-        types = region_mesh.machined_as(report, json.load(f))
+        machined = region_mesh.machined_by(report, json.load(f))
     locator = region_mesh.Locator(report, region_mesh.read_stl(os.path.join(part_dir, "mesh.stl")))
     design = fusion.part_design(part)
-    colors = {t: FEATURE_COLORS[i % len(FEATURE_COLORS)] for i, t in enumerate(sorted(set(types.values())))}
+    names = region_mesh.feature_names(machined)
+    legend = {}
+    if by == "type":
+        for i, kind in enumerate(sorted({f["type"] for f in machined.values()})):
+            name, rgb = FEATURE_COLORS[i % len(FEATURE_COLORS)]
+            legend[kind] = {"name": kind, "type": kind, "color": name, "rgb": rgb, "faces": 0}
+    else:
+        features = {f["tag"]: f for _, f in sorted(machined.items())}
+        for (key, f), rgb in zip(features.items(), region_mesh.distinct_colors(len(features))):
+            legend[key] = {"name": names[key], "type": f["type"], "color": "#%02x%02x%02x" % rgb, "rgb": rgb, "faces": 0,
+                           "tag": key, "direction": f["direction"], "setup": f["setup"], "regions": f["regions"]}
     clear_colors()
-    legend = {t: {"color": name, "faces": 0} for t, (name, _) in colors.items()}
     uncut = off_mesh = 0
     made = {}
     for body in fusion.part_bodies(part):
@@ -163,38 +175,52 @@ def color_features(part_dir: str, run_dir: str, result_path: str) -> dict:
             region, distance = locator.nearest((p.x * 10, p.y * 10, p.z * 10))
             if region is None or distance > ON_REGION_MM:
                 off_mesh += 1
-            elif region not in types:
+            elif region not in machined:
                 uncut += 1
             else:
-                kind = types[region]
-                if kind not in made:
-                    made[kind] = feature_appearance(design, kind, colors[kind][1])
-                face.appearance = made[kind]
-                legend[kind]["faces"] += 1
+                key = machined[region]["type" if by == "type" else "tag"]
+                if key not in made:
+                    made[key] = feature_appearance(design, legend[key]["name"], legend[key]["rgb"])
+                face.appearance = made[key]
+                legend[key]["faces"] += 1
+    counts = {}
+    for entry in legend.values():
+        counts[entry["type"]] = counts.get(entry["type"], 0) + 1
     return write(result_path, {
         "document": adsk.core.Application.get().activeDocument.name,
-        "legend": legend,
+        "by": by,
+        "colors": len(made),
+        "features_by_type": counts,
+        "legend": [{k: v for k, v in entry.items() if k != "rgb"} for entry in legend.values() if entry["faces"]],
         "uncut_faces": uncut,
         "faces_off_the_mesh": off_mesh,
     })
 
 
 def clear_colors() -> int:
-    """Takes `color_features`' colours off the open part's faces; how many faces it cleared."""
+    """Takes `color_features`' colours off the open part's faces, and its appearances out of the
+    design; how many faces it cleared."""
     from tp_import import fusion
 
     part = open_part()
+    if part is None:
+        return 0
     cleared = 0
-    for body in fusion.part_bodies(part) if part is not None else []:
+    for body in fusion.part_bodies(part):
         for face in body.faces:
             if face.appearance is not None and face.appearance.name.startswith(FEATURE_APPEARANCE):
                 face.appearance = None
                 cleared += 1
+    appearances = fusion.part_design(part).appearances
+    for appearance in [appearances.item(i) for i in range(appearances.count)]:
+        if appearance.name.startswith(FEATURE_APPEARANCE) and not appearance.isUsed:
+            appearance.deleteMe()
     return cleared
 
 
 def feature_appearance(design, kind: str, rgb: tuple):
-    """The design's appearance for feature type `kind`, made from a library paint on first use."""
+    """The design's appearance named for `kind` (a feature or a feature type), made from a library
+    paint on first use."""
     import adsk.core
 
     name = FEATURE_APPEARANCE + kind

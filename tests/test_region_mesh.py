@@ -66,6 +66,18 @@ class RegionMesh(unittest.TestCase):
         machining = {"setups": [{"actions": [{"featureTags": ["00B2"]}, {"featureTags": ["c3", "zz"]}]}]}
         self.assertEqual(region_mesh.machined_as(PART, machining), {2: "profile", 3: "profile", 4: "profile", 5: "chamfer"})
 
+    def test_each_machined_feature_has_a_name_and_a_colour_of_its_own(self):
+        machining = {"setups": [{"idx": 0, "actions": [{"featureTags": ["a1"]}]},
+                                {"idx": 1, "actions": [{"featureTags": ["b2", "c3"]}]}]}
+        by = region_mesh.machined_by(PART, machining)
+        self.assertEqual((by[1]["tag"], by[1]["setup"], by[5]["type"], by[2]["regions"]), ("a1", 0, "chamfer", [2, 3, 4, 5]))
+        self.assertEqual(region_mesh.feature_names(by), {"a1": "face 1", "b2": "profile 1", "c3": "chamfer 1"})
+        colors = region_mesh.distinct_colors(120)
+        self.assertEqual(len(set(colors)), 120)
+        self.assertTrue(all(0 <= c <= 255 for rgb in colors for c in rgb))
+        # neighbours in the list are far apart
+        self.assertGreater(min(sum(abs(a - b) for a, b in zip(colors[i], colors[i + 1])) for i in range(119)), 90)
+
     def test_regions_lists_those_nearest_a_face_centroid(self):
         where = region_mesh.geometries(PART, TRIANGLES)
         found = toolpath.regions(PART, where=where, at=[5.0, 5.2, 10.0])
