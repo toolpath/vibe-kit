@@ -15,6 +15,7 @@ import pytest
 
 from camkit.install import ADDIN_ID, ADDIN_NAME, Env, Layout, SetupOptions, setup
 from camkit.install.installer import InstallError
+from camkit.paths import default_kit_root
 
 PACKAGING = Path(__file__).resolve().parents[2] / "packaging"
 if str(PACKAGING) not in sys.path:
@@ -40,14 +41,21 @@ class Kit:
     crash_at: str | None = None
     raise_at: str | None = None
     answers: list[str] | None = None
+    root: Path | None = None
+    """A scratch kit root (as ``CAMKIT_HOME`` makes); else the platform default."""
 
     @property
     def home(self) -> Path:
         return self.tmp / "home dir"
 
     @property
+    def environ(self) -> dict[str, str]:
+        return {"CLAUDE_CONFIG_DIR": str(self.tmp / "claude config")}
+
+    @property
     def layout(self) -> Layout:
-        return Layout(self.tmp / "Kit Root's Home", self.platform)
+        root = self.root or default_kit_root(self.platform, self.home, self.environ)
+        return Layout(root, self.platform)
 
     @property
     def addins(self) -> Path:
@@ -88,7 +96,7 @@ class Kit:
         return Env(
             layout=self.layout,
             home=self.home,
-            environ={"CLAUDE_CONFIG_DIR": str(self.tmp / "claude config")},
+            environ=self.environ,
             out=self.lines.append,
             self_check=self._check,
             ask=self._ask if self.answers is not None else None,
@@ -124,6 +132,14 @@ class Kit:
         bundle = self.stage(version)
         options = SetupOptions(bundle=bundle, version=version, addins_dir=addins_dir)
         setup(self.env(), options)
+
+
+@pytest.fixture
+def scratch(tmp_path: Path) -> Kit:
+    """A kit whose root ``CAMKIT_HOME`` moved away from the default."""
+    k = Kit(tmp_path, root=tmp_path / "Kit Root's Home")
+    k.addins.mkdir(parents=True)
+    return k
 
 
 @pytest.fixture

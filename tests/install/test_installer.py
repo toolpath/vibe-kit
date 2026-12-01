@@ -400,7 +400,10 @@ def _scratch_env(kit: Kit, **environ: str) -> inst.Env:
     return replace(kit.env(), environ={"CAMKIT_HOME": str(kit.layout.root), **environ})
 
 
-def test_a_scratch_kit_root_never_falls_back_to_the_real_folders(kit: Kit) -> None:
+def test_a_scratch_kit_root_never_falls_back_to_the_real_folders(
+    scratch: Kit,
+) -> None:
+    kit = scratch
     # Review 2026-11-30: a scratch CAMKIT_HOME install wrote the skills into the
     # real ~/.claude/skills, because the default folders still applied.
     bundle = kit.stage("0.1.0")
@@ -500,7 +503,8 @@ def test_a_restore_interrupted_part_way_is_finished_without_loss(
     assert _snapshot(kit) == before
 
 
-def test_uninstall_from_a_scratch_root_leaves_the_real_addin(kit: Kit) -> None:
+def test_uninstall_from_a_scratch_root_leaves_the_real_addin(scratch: Kit) -> None:
+    kit = scratch
     real = kit.addins / ADDIN_NAME
     real.mkdir()
     manifest = {"id": ADDIN_ID, "version": "0.1.0"}
@@ -509,3 +513,14 @@ def test_uninstall_from_a_scratch_root_leaves_the_real_addin(kit: Kit) -> None:
     kit.layout.root.mkdir(parents=True)
     inst.uninstall(_scratch_env(kit), remove_credentials=False)
     assert (real / f"{ADDIN_NAME}.manifest").is_file()
+
+
+def test_uninstall_without_its_record_still_removes_the_addin(kit: Kit) -> None:
+    # Review r1: the launcher exports CAMKIT_HOME, so a damaged installed.json
+    # made uninstall treat the real root as a scratch one and keep the add-in.
+    kit.setup("0.1.0")
+    kit.layout.installed_file.unlink()
+    env = replace(kit.env(), environ={"CAMKIT_HOME": str(kit.layout.root)})
+    assert inst.uninstall(env, remove_credentials=False) == []
+    assert not (kit.addins / ADDIN_NAME).exists()
+    assert f"Removed {kit.addins / ADDIN_NAME}" in kit.lines

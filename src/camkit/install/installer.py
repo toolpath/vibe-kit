@@ -10,6 +10,7 @@ rolled back (or, once ``active.json`` switched, finished) on the next run.
 from __future__ import annotations
 
 import contextlib
+import os
 import shutil
 import subprocess
 from collections.abc import Callable, Mapping
@@ -58,6 +59,7 @@ from camkit.install.state import (
     write_installed,
     write_journal,
 )
+from camkit.paths import default_kit_root
 
 SELF_CHECK_TIMEOUT_S = 300.0
 FINISH_LINE = "Open a part in Fusion and ask Claude Code or Codex what's open."
@@ -157,8 +159,20 @@ def check_addin(folder: Path, version: str) -> None:
 
 
 def custom_root(env: Env) -> bool:
-    """``CAMKIT_HOME`` moved the kit root (tests, development, scratch installs)."""
-    return bool(env.environ.get("CAMKIT_HOME"))
+    """The kit root is not the platform's per-user default (``CAMKIT_HOME``
+    moved it: tests, development, scratch installs).
+
+    The installed launcher always exports ``CAMKIT_HOME``, so its presence
+    alone says nothing.
+    """
+    root = env.layout.root
+    default = default_kit_root(env.layout.platform, env.home, env.environ)
+    if root == default:
+        return False
+    try:
+        return not os.path.samefile(root, default)
+    except OSError:  # either one does not exist
+        return True
 
 
 def _resolve_addins(
@@ -461,7 +475,7 @@ def _skill_dir(
 
 
 def _require_explicit_targets(env: Env, opts: SetupOptions) -> None:
-    """With ``CAMKIT_HOME`` set, never fall back to the real per-user folders.
+    """With a moved kit root, never fall back to the real per-user folders.
 
     A scratch kit root with the default add-in and skills folders would
     overwrite the user's real Fusion add-in and agent skills.
@@ -473,8 +487,9 @@ def _require_explicit_targets(env: Env, opts: SetupOptions) -> None:
     if missing:
         raise InvalidInput(
             "targets_required",
-            f"CAMKIT_HOME is set ({env.layout.root}), so setup won't write to the "
-            f"default Fusion add-ins or skills folders. Pass {', '.join(missing)}.",
+            f"The kit root {env.layout.root} is not the default one (CAMKIT_HOME), "
+            "so setup won't write to the default Fusion add-ins or skills folders. "
+            f"Pass {', '.join(missing)}.",
         )
 
 
@@ -505,8 +520,9 @@ def skill_targets(
         if missing:
             raise InvalidInput(
                 "targets_required",
-                f"CAMKIT_HOME is set ({layout.root}), so install-skills won't write "
-                f"to the default skills folders. Pass {', '.join(missing)}.",
+                f"The kit root {layout.root} is not the default one (CAMKIT_HOME), "
+                "so install-skills won't write to the default skills folders. "
+                f"Pass {', '.join(missing)}.",
             )
     names = sk.skill_names(layout.skills_source(version))
     if not names:
