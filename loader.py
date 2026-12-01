@@ -1,6 +1,6 @@
 """The one module a script run inside Fusion imports: load a CAM export into the open document
 (`load`; a new one where the open document does not hold the one part, or with `import_new`), start
-generation, read each operation's status, and post each operation's motion. Each step writes its
+generation and read each operation's status. Each step writes its
 result as JSON (UTF-8) to the path it is given and returns it, so a step can be rerun alone and a
 timed-out call loses nothing.
 
@@ -9,13 +9,11 @@ timed-out call loses nothing.
     loader.load("<run>/cam-export.zip", "cron run-11", "<run>/fusion/import.json")
     loader.start_generation()
     loader.status("<run>/fusion/status.json")             # once per call: never poll in a loop
-    loader.post_motion("<run>/fusion/nc", "<run>/fusion/post.json")
-    loader.color_features("<part dir>", "<run>", "<run>/fusion/colors.json")   # loader.clear_colors() undoes it
 
-`verify.report` reads them from those paths.
+Posting motion and colouring faces by feature moved to the kit (`camkit.fusion.post_operations`,
+`colour_features.py`).
 """
 
-import glob
 import importlib
 import json
 import os
@@ -29,9 +27,6 @@ if HERE not in sys.path:
 for _name in [n for n in sys.modules if n == "tp_import" or n.startswith("tp_import.")]:
     del sys.modules[_name]
 importlib.invalidate_caches()
-
-# Fusion's bundled FANUC post, below the application's `Contents` (macOS) or install folder.
-POST_IN_APP = ("Libraries", "Applications", "CAM360", "Data", "Posts", "fanuc.cps")
 
 
 def write(path: str, result: dict) -> dict:
@@ -118,104 +113,6 @@ def open_part():
     return parts[0]
 
 
-FEATURE_APPEARANCE = "Toolpath feature: "
-# A colour per feature type, in the order the types sort.
-FEATURE_COLORS = [
-    ("blue", (31, 119, 180)), ("orange", (255, 127, 14)), ("green", (44, 160, 44)), ("red", (214, 39, 40)),
-    ("purple", (148, 103, 189)), ("brown", (140, 86, 75)), ("pink", (227, 119, 194)), ("olive", (188, 189, 34)),
-    ("cyan", (23, 190, 207)), ("navy", (0, 32, 128)), ("yellow", (255, 221, 0)), ("lime", (150, 230, 60)),
-    ("maroon", (128, 0, 32)), ("teal", (0, 128, 128)), ("magenta", (230, 0, 230)), ("tan", (210, 180, 140)),
-    ("light blue", (150, 200, 255)), ("dark green", (0, 90, 40)),
-]
-# How far, in mm, a point of a face may lie from the mesh of the region it is on.
-ON_REGION_MM = 0.5
-
-
-def color_features(part_dir: str, run_dir: str, result_path: str) -> dict:
-    """Each face of the open part in the colour of the feature type the run machines it as, by
-    the region the face lies on (`engine/region_mesh.py`; needs the part's mesh.stl). Faces the
-    run leaves uncut, and faces off the mesh, keep their own appearance. The legend is in the
-    result. `clear_colors` undoes it."""
-    import adsk.core
-    import adsk.fusion
-
-    from engine import region_mesh
-    from tp_import import fusion
-
-    part = open_part()
-    if part is None:
-        raise RuntimeError("the active document does not hold exactly one part")
-    with open(os.path.join(part_dir, "part.json"), encoding="utf-8") as f:
-        report = json.load(f)
-    with open(os.path.join(run_dir, "machining-time.json"), encoding="utf-8") as f:
-        types = region_mesh.machined_as(report, json.load(f))
-    locator = region_mesh.Locator(report, region_mesh.read_stl(os.path.join(part_dir, "mesh.stl")))
-    design = fusion.part_design(part)
-    colors = {t: FEATURE_COLORS[i % len(FEATURE_COLORS)] for i, t in enumerate(sorted(set(types.values())))}
-    clear_colors()
-    legend = {t: {"color": name, "faces": 0} for t, (name, _) in colors.items()}
-    uncut = off_mesh = 0
-    made = {}
-    for body in fusion.part_bodies(part):
-        for face in body.faces:
-            p = face.pointOnFace
-            region, distance = locator.nearest((p.x * 10, p.y * 10, p.z * 10))
-            if region is None or distance > ON_REGION_MM:
-                off_mesh += 1
-            elif region not in types:
-                uncut += 1
-            else:
-                kind = types[region]
-                if kind not in made:
-                    made[kind] = feature_appearance(design, kind, colors[kind][1])
-                face.appearance = made[kind]
-                legend[kind]["faces"] += 1
-    return write(result_path, {
-        "document": adsk.core.Application.get().activeDocument.name,
-        "legend": legend,
-        "uncut_faces": uncut,
-        "faces_off_the_mesh": off_mesh,
-    })
-
-
-def clear_colors() -> int:
-    """Takes `color_features`' colours off the open part's faces; how many faces it cleared."""
-    from tp_import import fusion
-
-    part = open_part()
-    cleared = 0
-    for body in fusion.part_bodies(part) if part is not None else []:
-        for face in body.faces:
-            if face.appearance is not None and face.appearance.name.startswith(FEATURE_APPEARANCE):
-                face.appearance = None
-                cleared += 1
-    return cleared
-
-
-def feature_appearance(design, kind: str, rgb: tuple):
-    """The design's appearance for feature type `kind`, made from a library paint on first use."""
-    import adsk.core
-
-    name = FEATURE_APPEARANCE + kind
-    appearance = design.appearances.itemByName(name)
-    if appearance is None:
-        libraries = adsk.core.Application.get().materialLibraries
-        base = None
-        for i in range(libraries.count):
-            try:  # itemByName raises, not returns None, in a library without the name
-                base = libraries.item(i).appearances.itemByName("Paint - Enamel Glossy (Yellow)")
-            except RuntimeError:
-                continue
-            if base is not None:
-                break
-        if base is None:
-            raise RuntimeError("no appearance library holds the paint the colours are made from")
-        appearance = design.appearances.addByCopy(base, name)
-    color = adsk.core.ColorProperty.cast(appearance.appearanceProperties.itemByName("Color"))
-    color.value = adsk.core.Color.create(*rgb, 255)
-    return appearance
-
-
 def start_generation() -> dict:
     """Start generating the active document's operations, at once, without waiting. As the importer
     does (`fusion.populate`): Fusion refuses to generate a collection holding a protected operation,
@@ -261,67 +158,3 @@ def tool_description(op) -> str | None:
         param = tool.parameters.itemByName("tool_description")
         text = param.value.value if param is not None else None
     return text
-
-
-def find_post() -> str:
-    """Fusion's bundled `fanuc.cps`: beside the running application, else the newest of the macOS
-    installs, else the Windows cache `devtools/compare.py` posts from."""
-    import adsk.core
-
-    # `adsk` itself is a namespace package with no file; `adsk.core` has one.
-    d = os.path.dirname(os.path.abspath(adsk.core.__file__))
-    while d != os.path.dirname(d):
-        for tail in (POST_IN_APP, POST_IN_APP[1:]):
-            path = os.path.join(d, *tail)
-            if os.path.isfile(path):
-                return path
-        d = os.path.dirname(d)
-    pattern = os.path.expanduser(
-        "~/Library/Application Support/Autodesk/webdeploy/production/*/Autodesk Fusion.app/Contents"
-    )
-    found = sorted(glob.glob(os.path.join(pattern, *POST_IN_APP)), key=os.path.getmtime)
-    if found:
-        return found[-1]
-    windows = os.path.join(
-        os.environ.get("LOCALAPPDATA", ""), "Autodesk", "Autodesk Fusion 360", "CAM", "cache", "posts", "fanuc.cps"
-    )
-    if os.path.isfile(windows):
-        return windows
-    raise FileNotFoundError("Fusion's fanuc.cps was not found")
-
-
-def post_motion(out_dir: str, result_path: str) -> dict:
-    """Post each operation with a valid toolpath to its own file in `out_dir` through Fusion's FANUC
-    post, as `devtools/compare.py` does; one that fails to post costs only its own file."""
-    import adsk.cam
-
-    c = cam()
-    try:
-        # On Windows, querying the library caches the post where the cache path finds it.
-        lib = adsk.cam.CAMManager.get().libraryManager.postLibrary
-        q = lib.createQuery(adsk.cam.LibraryLocations.Fusion360LibraryLocation)
-        q.vendor = "Fanuc"
-        q.capability = adsk.cam.PostCapabilities.Milling
-        q.execute()
-    except Exception:
-        pass
-    post = find_post()
-    os.makedirs(out_dir, exist_ok=True)
-    rows = []
-    for index, op in enumerate(operations()):
-        row = {"setup": op.parentSetup.name, "name": op.name, "strategy": op.strategy, "file": None}
-        rows.append(row)
-        if not (op.hasToolpath and op.isToolpathValid):
-            continue
-        name = str(1000 + index)
-        try:
-            inp = adsk.cam.PostProcessInput.create(name, post, out_dir, adsk.cam.PostOutputUnitOptions.MillimetersOutput)
-            inp.isOpenInEditor = False
-            c.postProcess(op, inp)
-            if os.path.isfile(os.path.join(out_dir, name + ".nc")):
-                row["file"] = name + ".nc"
-            else:
-                row["error"] = "the post wrote no file"
-        except Exception as e:
-            row["error"] = str(e)
-    return write(result_path, {"post": post, "out_dir": out_dir, "operations": rows})

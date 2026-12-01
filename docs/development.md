@@ -13,10 +13,8 @@ kit.
 | `fusion-addin/stubs/adsk/` | Checked stubs of the Fusion API members the add-in uses |
 | `packaging/` | `assemble_addin.py`, `build_dist.py`, the pinned upstream (`upstream.toml`) and uv (`uv-release.toml`), the setup launchers |
 | `job-template/` | `shop.example.toml` and notes, installed with the kit and never loaded |
-| `engine/region_mesh.py` | Where each region lies, from the analysis mesh (used by `loader.py`) |
 | `loader.py` | The one module a script run inside Fusion's MCP server imports |
 | `tp_import/` | The importer: CAM export to Fusion setups, tools and operations |
-| `verify/` | Gouge and uncut-surface check of tool motion against the part |
 | `tests/`, `fusion_tests/` | Unit tests (pytest); tests that run inside Fusion |
 | `docs/design-patterns.md` | The patterns this repository uses |
 
@@ -40,12 +38,12 @@ uv run --locked pytest -q
 The add-in artifact tests import the add-in `assemble_addin.py` built and skip when the upstream
 archive is not cached in `build/cache`.
 
-The older code (`tp_import/`, `verify/`, `devtools/`, `loader.py`, `engine/region_mesh.py` and
-their unit tests in `tests/test_*.py`) is outside ruff and mypy. Its unit tests run in a pytest
-session of their own, listed in `pyproject.toml` and the CI workflow, because its top-level package
-names clash with test packages.
+The older importer (`tp_import/`, `loader.py` and their unit tests in `tests/test_*.py`) is outside
+ruff and mypy. Its unit tests run in a pytest session of their own, listed in `pyproject.toml` and
+the CI workflow.
 
-`fusion_tests/` run inside Fusion.
+`fusion_tests/` run inside Fusion; their runner went with `devtools/` and comes back on the kit's
+add-in.
 
 ## Rebuild the add-in and the download
 
@@ -129,19 +127,16 @@ The add-in has `runOnStartup` set and starts with Fusion. Check it with
 Planning goes through `uv run camkit` and the recipes in `skills/toolpath-cam-plan/recipes/`. Set
 `TOOLPATH_API_KEY` (or run `camkit auth set`) and, for an environment other than production,
 `TOOLPATH_API_URL`. Anything else in Fusion goes through `kit_python` and the
-`toolpath-fusion-python` skill. The `toolpath-fusion` and `toolpath-verify` skills still name the
-removed `engine/toolpath.py` runner.
-
-```sh
-uv run --locked python -m verify.report out/part/run-1
-```
+`toolpath-fusion-python` skill. The `toolpath-fusion` skill still names the removed
+`engine/toolpath.py` runner. Checking motion goes through
+`skills/toolpath-cam-verify/recipes/check_motion.py` (`Workspace.check_motion`).
 
 Loading a plan into Fusion still goes through Fusion's built-in MCP server, registered by hand, and
 `loader.py`; see `skills/toolpath-fusion/SKILL.md`.
 
 ## Where the importer came from
 
-`tp_import/`, `fusion_tests/`, `devtools/` and six files in `tests/` are a copy of
+`tp_import/`, `fusion_tests/` and six files in `tests/` are a copy of
 [toolpath/f360-experiments](https://github.com/toolpath/f360-experiments) at `main`, commit
 `666be90e3523b7da92be563e76a20e56f05c09e7` (2026-11-17), plus that repository's unmerged branch
 `import-pass-failures`.
