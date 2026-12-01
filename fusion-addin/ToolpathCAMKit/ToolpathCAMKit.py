@@ -56,23 +56,45 @@ def _record(event: str, detail: str = "", *, create: bool = True) -> None:
         pass
 
 
-def _package() -> str:
+_PRIVATE_PACKAGE = "toolpath_camkit_addin"
+
+
+def _forget_private_package() -> None:
+    """Drop the private package and every module under it from ``sys.modules``.
+
+    Fusion's interpreter lives for the whole session and cannot purge a
+    package name it does not know about, so after an upgrade "stop and run"
+    would keep serving the old host code.
+    """
+    prefix = _PRIVATE_PACKAGE + "."
+    for key in [
+        k for k in sys.modules if k == _PRIVATE_PACKAGE or k.startswith(prefix)
+    ]:
+        del sys.modules[key]
+
+
+def _package(*, fresh: bool) -> str:
     """The add-in's package name, registering one if Fusion gave none.
 
     Fusion 2706.1.17 on macOS loads this file as a top-level module with no
     ``__package__``, so the host package and upstream's relative imports have
     no parent. Register the add-in folder as a package under a private name
     (Fusion may already hold this file as ``sys.modules["ToolpathCAMKit"]``).
+    ``fresh`` drops an earlier registration and its modules first, so ``run``
+    imports the code on disk; ``stop`` reuses the running one.
     """
     if __package__:
         return __package__
     folder = Path(__file__).resolve().parent
-    name = "toolpath_camkit_addin"
+    name = _PRIVATE_PACKAGE
     existing = sys.modules.get(name)
-    if existing is not None and list(getattr(existing, "__path__", [])) == [
-        str(folder)
-    ]:
+    if (
+        not fresh
+        and existing is not None
+        and list(getattr(existing, "__path__", [])) == [str(folder)]
+    ):
         return name
+    _forget_private_package()
     spec = importlib.machinery.ModuleSpec(name, None, is_package=True)
     spec.submodule_search_locations = [str(folder)]
     package = importlib.util.module_from_spec(spec)
@@ -80,13 +102,13 @@ def _package() -> str:
     return name
 
 
-def _lifecycle() -> ModuleType:
-    return importlib.import_module(f"{_package()}.camkit_host.lifecycle")
+def _lifecycle(*, fresh: bool) -> ModuleType:
+    return importlib.import_module(f"{_package(fresh=fresh)}.camkit_host.lifecycle")
 
 
 def run(context: object) -> None:
     try:
-        started = _lifecycle().start()
+        started = _lifecycle(fresh=True).start()
         _record("start ok" if started else "start refused (see Text Commands)")
     except Exception:
         context_note = f"__name__={__name__!r} __package__={__package__!r}\n"
@@ -95,7 +117,10 @@ def run(context: object) -> None:
 
 def stop(context: object) -> None:
     try:
-        _lifecycle().stop()
+        _lifecycle(fresh=False).stop()
         _record("stop ok", create=False)
     except Exception:
         _record("stop failed", traceback.format_exc(), create=False)
+    finally:
+        if not __package__:
+            _forget_private_package()

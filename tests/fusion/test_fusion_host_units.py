@@ -8,6 +8,7 @@ import json
 import os
 import socket
 import stat
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -260,3 +261,70 @@ def test_kit_capture_writes_only_new_files_inside_the_kit_workspaces(
     for why, raw in refused.items():
         assert isinstance(capture_path(raw), str), why
     assert not (outside / "missing.step").exists()
+
+
+_FAKE_LIFECYCLE = """\
+VERSION = {version!r}
+started = []
+
+
+def start():
+    started.append(VERSION)
+    return True
+
+
+def stop():
+    started.clear()
+"""
+
+
+def _load_entry(folder: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    """The entry file as Fusion 2706 on macOS loads it: top level, no package."""
+    spec = importlib.util.spec_from_file_location(
+        "ToolpathCAMKit", folder / "ToolpathCAMKit.py"
+    )
+    assert spec is not None and spec.loader is not None
+    entry = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, "ToolpathCAMKit", entry)
+    spec.loader.exec_module(entry)
+    assert not entry.__package__
+    return entry
+
+
+def test_stop_and_run_after_an_upgrade_loads_the_new_host(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Review r1: the private package stayed in sys.modules, so "stop and run
+    # ToolpathCAMKit" after an upgrade kept serving the old host code.
+    monkeypatch.setenv("CAMKIT_HOME", str(tmp_path / "kit"))
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    folder = tmp_path / "ToolpathCAMKit"
+    host = folder / "camkit_host"
+    host.mkdir(parents=True)
+    (folder / "ToolpathCAMKit.py").write_bytes(
+        (ADDIN_SOURCE / "ToolpathCAMKit.py").read_bytes()
+    )
+    (host / "__init__.py").write_text("")
+    (host / "lifecycle.py").write_text(_FAKE_LIFECYCLE.format(version="old"))
+    private = "toolpath_camkit_addin"
+    try:
+        entry = _load_entry(folder, monkeypatch)
+        entry.run({})
+        old = sys.modules[f"{private}.camkit_host.lifecycle"]
+        assert old.started == ["old"]
+        entry.stop({})
+        assert old.started == []
+        assert not [k for k in sys.modules if k.split(".")[0] == private]
+
+        (host / "lifecycle.py").write_text(_FAKE_LIFECYCLE.format(version="new"))
+        entry = _load_entry(folder, monkeypatch)
+        entry.run({})
+        assert sys.modules[f"{private}.camkit_host.lifecycle"].started == ["new"]
+
+        # A run without a stop in between (stop failed) still loads fresh code.
+        (host / "lifecycle.py").write_text(_FAKE_LIFECYCLE.format(version="newer"))
+        entry.run({})
+        assert sys.modules[f"{private}.camkit_host.lifecycle"].started == ["newer"]
+    finally:
+        for key in [k for k in sys.modules if k.split(".")[0] == private]:
+            del sys.modules[key]
