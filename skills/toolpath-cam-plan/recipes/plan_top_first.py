@@ -9,9 +9,10 @@ Without --go nothing metered is sent: recorded results are reused and printed,
 and the first analysis or plan that would spend stops the run with what it
 costs (exit 0). With --go (after the user agreed) it spends: one analysis and
 one or two plans, each reused on later runs with the same capture and shop
-inputs. Stops before any Engine call if shop inputs are missing. The tool crib
-is shop.toml's [library] when set, else the document's own tool library.
-Planning only: nothing is written to Fusion.
+inputs. The second plan is made when the top-only plan has shortfalls or
+untouched regions (regions no action names). Stops before any Engine call if
+shop inputs are missing. The tool crib is shop.toml's [library] when set, else
+the document's own tool library. Planning only: nothing is written to Fusion.
 """
 
 from __future__ import annotations
@@ -52,6 +53,14 @@ def show_plan(name: str, plan: Plan, shop: JobShop, limit: int) -> None:
     print(f"crib library: {', '.join(plan.tool_library_ids)}")
     print(plan.setups.summary(limit))
     print(plan.shortfalls.summary(limit))
+    print(plan.untouched_regions.summary(limit))
+    seconds = shop.machine.tool_change_seconds if shop.machine is not None else None
+    extra = (
+        ""
+        if seconds is None
+        else f", {plan.tool_changes * seconds:.0f} s at {seconds:g} s each"
+    )
+    print(f"tool changes: {plan.tool_changes} (not in the Engine's time{extra})")
     if plan.trimmed_features:
         print(plan.trimmed_features.summary(limit))
     if plan.unreadable_tool_keys:
@@ -92,7 +101,7 @@ def main(argv: list[str]) -> int:
                 )
                 return 2
 
-            plans = "1 plan, plus 1 more if the top-only plan has shortfalls"
+            plans = "1 plan, plus 1 more if the top-only plan leaves regions"
             if not go and needs_go(job.analysis_status(source), f"1 analysis, {plans}"):
                 return 0
             report = job.engine.analyze(source.step)
@@ -105,7 +114,7 @@ def main(argv: list[str]) -> int:
             first = job.plan(report, shop=shop, only_directions=[top])
             show_plan("top only", first, shop, limit)
 
-            if first.shortfalls:
+            if first.shortfalls or first.untouched_regions:
                 status = job.plan_status(report, shop=shop, start_directions=[top])
                 if not go and needs_go(status, "1 plan (top first)"):
                     return 0
@@ -114,7 +123,10 @@ def main(argv: list[str]) -> int:
                 print("\n== comparison (top only -> with added setups)")
                 print(first.compare(alternative).summary(limit))
             else:
-                print("\nTop-only plan reports no shortfalls; no alternative planned.")
+                print(
+                    "\nTop-only plan reports no shortfalls and every region is "
+                    "named by an action; no alternative planned."
+                )
     except CamKitError as e:
         return report_error(e)
 

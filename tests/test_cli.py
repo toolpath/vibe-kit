@@ -654,7 +654,9 @@ def test_plan_recipe_spends_nothing_without_go(
     assert [engine.count(r) for r in spent] == [0, 0, 0]
 
     assert recipe.main(["--go"]) == 0
-    assert "METERED next" not in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "METERED next" not in out
+    assert "untouched region" in out and "tool changes: " in out
     paid = [engine.count(r) for r in spent]
     assert paid[0] == 1 and paid[1] >= 1
 

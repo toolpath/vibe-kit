@@ -60,6 +60,7 @@ from .records import (
     ToolFrame,
     ToolpathResult,
     TrimmedFeature,
+    UntouchedRegions,
 )
 from .status import CacheState, CacheStatus
 
@@ -117,6 +118,7 @@ __all__ = [
     "ToolFrame",
     "ToolpathResult",
     "TrimmedFeature",
+    "UntouchedRegions",
     "Workholding",
     "resolve_api_key",
     "resolve_base_url",

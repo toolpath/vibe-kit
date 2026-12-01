@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Iterable, Iterator
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import Literal, Protocol
 
 from camkit.errors import EngineError, InvalidInput
@@ -657,6 +658,43 @@ class Shortfalls(Records[str, Shortfall]):
         return tuple(s.issue for s in self if s.issue is not None)
 
 
+@dataclass(frozen=True, slots=True)
+class UntouchedRegions:
+    """Report regions that no action of a plan names through its features.
+
+    A region is touched when an action lists a feature that holds it, which
+    does not prove it is cut (see ``NO_CUT_PROOF``). A plan can report no
+    issue and still leave regions untouched, so read this beside the
+    shortfalls. Regions that an unresolved action tag holds cannot be known
+    and may show here as untouched.
+    """
+
+    regions: Records[RegionIndex, Region]
+    unresolved_tags: tuple[FeatureTag, ...]
+
+    def __bool__(self) -> bool:
+        return bool(self.regions)
+
+    def __len__(self) -> int:
+        return len(self.regions)
+
+    @property
+    def area_mm2(self) -> float:
+        return sum(r.area_mm2 for r in self.regions)
+
+    def summary(self, limit: int = 10) -> str:
+        """Count, total area, up to ``limit`` regions and unresolved tags."""
+        lines = self.regions.summary(limit).splitlines()
+        lines[0] += f" ({self.area_mm2:.4g} mm² no action names)"
+        if self.unresolved_tags:
+            lines.append(
+                f"  {len(self.unresolved_tags)} action tag(s) unresolved; the "
+                "regions they hold may be listed: "
+                + ", ".join(self.unresolved_tags[:limit])
+            )
+        return "\n".join(lines)
+
+
 type DirKey = tuple[float, float, float]
 
 
@@ -728,6 +766,15 @@ class PlanComparison:
     base_skipped_regions: tuple[RegionIndex, ...]
     other_skipped_regions: tuple[RegionIndex, ...]
     unresolved_tags: tuple[FeatureTag, ...]
+    base_untouched: tuple[RegionIndex, ...]
+    other_untouched: tuple[RegionIndex, ...]
+    base_untouched_area_mm2: float
+    other_untouched_area_mm2: float
+    base_tool_changes: int
+    other_tool_changes: int
+    tools_added: tuple[str, ...]
+    """Tool names ``other``'s actions use and ``base``'s do not."""
+    tools_removed: tuple[str, ...]
     caveat: str = NO_CUT_PROOF
 
     @property
@@ -768,6 +815,19 @@ class PlanComparison:
             f"  skipped regions: {len(self.base_skipped_regions)} -> "
             f"{len(self.other_skipped_regions)}"
         )
+        lines.append(
+            f"  untouched regions: {len(self.base_untouched)} "
+            f"({self.base_untouched_area_mm2:.4g} mm²) -> "
+            f"{len(self.other_untouched)} ({self.other_untouched_area_mm2:.4g} mm²)"
+        )
+        lines.append(
+            f"  tool changes: {self.base_tool_changes} -> {self.other_tool_changes}"
+        )
+        if self.tools_added or self.tools_removed:
+            lines.append(
+                f"  tools added: {', '.join(self.tools_added) or 'none'}; "
+                f"removed: {', '.join(self.tools_removed) or 'none'}"
+            )
         if self.unresolved_tags:
             lines.append(
                 f"  {len(self.unresolved_tags)} action tag(s) unresolved: "
@@ -866,14 +926,17 @@ class Plan:
             )
         return found
 
-    def feature(self, tag: FeatureTag) -> Feature | TrimmedFeature:
-        """Join a plan feature tag to the report, else to trimmed features."""
+    def _require_same_kernel(self) -> None:
         if self.kernel_version != self.report.kernel_version:
             raise EngineError(
                 "kernel_mismatch",
                 f"Plan kernel {self.kernel_version} differs from report kernel "
                 f"{self.report.kernel_version}; feature tags do not join.",
             )
+
+    def feature(self, tag: FeatureTag) -> Feature | TrimmedFeature:
+        """Join a plan feature tag to the report, else to trimmed features."""
+        self._require_same_kernel()
         found = self.report.features.with_tag(tag)
         if len(found) == 1:
             return found[0]
@@ -881,6 +944,41 @@ class Plan:
         if trimmed is not None:
             return trimmed
         raise KeyError(f"feature tag {tag!r} is not in the report or trimmed features")
+
+    @property
+    def untouched_regions(self) -> UntouchedRegions:
+        """Report regions that no action names through its features.
+
+        Raises ``EngineError("kernel_mismatch")`` when the plan's feature tags
+        do not join the report.
+        """
+        self._require_same_kernel()
+        by_dir, unresolved = self._membership()
+        touched: set[RegionIndex] = set().union(*by_dir.values())
+        return UntouchedRegions(
+            regions=Records(
+                (r for r in self.report.regions if r.idx not in touched),
+                key=lambda r: r.idx,
+                label="untouched region",
+            ),
+            unresolved_tags=tuple(sorted(unresolved)),
+        )
+
+    @property
+    def tool_changes(self) -> int:
+        """Tool changes in action order.
+
+        Each action after the first counts when it starts another setup or
+        uses another tool than the action before it. A tool is its plan key
+        (its name where the action has no key), so tools that differ only in
+        stickout count as different tools. The Engine's machining time does
+        not include tool changes.
+        """
+        tools = [(a.setup_idx, a.tool_key or a.tool_name) for a in self.actions]
+        return sum(1 for a, b in pairwise(tools) if a != b)
+
+    def _tool_names(self) -> set[str]:
+        return {a.tool_name for a in self.actions}
 
     def _membership(self) -> tuple[dict[DirKey, set[RegionIndex]], set[FeatureTag]]:
         by_dir: dict[DirKey, set[RegionIndex]] = {}
@@ -962,6 +1060,11 @@ class Plan:
             on, oa, ou = ot.get(kind, (0, 0.0, 0))
             kinds.append(IssueKindDelta(kind, bn, on, ba, oa, bu, ou))
 
+        base_untouched, other_untouched = (
+            self.untouched_regions,
+            other.untouched_regions,
+        )
+        base_tools, other_tools = self._tool_names(), other._tool_names()
         return PlanComparison(
             base_plan_id=self.plan_id,
             other_plan_id=other.plan_id,
@@ -979,6 +1082,14 @@ class Plan:
             base_skipped_regions=self.skipped_regions,
             other_skipped_regions=other.skipped_regions,
             unresolved_tags=tuple(sorted(base_unres | other_unres)),
+            base_untouched=base_untouched.regions.ids(),
+            other_untouched=other_untouched.regions.ids(),
+            base_untouched_area_mm2=base_untouched.area_mm2,
+            other_untouched_area_mm2=other_untouched.area_mm2,
+            base_tool_changes=self.tool_changes,
+            other_tool_changes=other.tool_changes,
+            tools_added=tuple(sorted(other_tools - base_tools)),
+            tools_removed=tuple(sorted(base_tools - other_tools)),
         )
 
 
@@ -1032,9 +1143,56 @@ class ToolpathResult:
     cam_export_available: bool
 
     def __repr__(self) -> str:
-        refused = sum(1 for a in self.actions if a.refused_reason is not None)
         return (
             f"ToolpathResult({self.plan_id} job={self.job_id} "
-            f"actions={len(self.actions)} refused={refused} "
+            f"actions={len(self.actions)} refused={len(self.refused)} "
             f"cam_export={self.cam_export_available})"
         )
+
+    @property
+    def machining_time_s(self) -> float:
+        """The actions' machining time, seconds. Tool changes, setups and
+        refused actions are not in it."""
+        return sum(a.machining_time_s or 0.0 for a in self.actions)
+
+    @property
+    def refused(self) -> tuple[CalculatedAction, ...]:
+        """Actions the Engine refused to calculate: they cut nothing, and the
+        plan's issues do not list them."""
+        return tuple(a for a in self.actions if a.refused_reason is not None)
+
+    @property
+    def empty(self) -> tuple[CalculatedAction, ...]:
+        """Calculated actions without a cutting move."""
+        return tuple(a for a in self.actions if a.empty and a.refused_reason is None)
+
+    def longest(self, n: int = 5) -> tuple[CalculatedAction, ...]:
+        """Up to ``n`` timed actions, longest first (ties in plan order)."""
+        timed = [a for a in self.actions if a.machining_time_s is not None]
+        return tuple(sorted(timed, key=lambda a: -(a.machining_time_s or 0.0))[:n])
+
+    def setup_times_s(self) -> dict[int, float]:
+        """Machining time per setup index, seconds, in setup order."""
+        out: dict[int, float] = {}
+        for a in self.actions:
+            out[a.setup_idx] = out.get(a.setup_idx, 0.0) + (a.machining_time_s or 0.0)
+        return out
+
+    def summary(self, limit: int = 10) -> str:
+        """Time per setup, then refused, empty and the longest actions."""
+        lines = [
+            f"{len(self.actions)} actions, {self.machining_time_s:.0f} s machining "
+            "(tool changes and setups not included)"
+        ]
+        lines += [f"  setup {i}: {t:.0f} s" for i, t in self.setup_times_s().items()]
+        n = max(0, limit)
+        for title, items in (
+            ("refused", self.refused),
+            ("empty (no cutting move)", self.empty),
+            ("longest", self.longest(min(5, n))),
+        ):
+            lines.append(f"{title}: {len(items)}")
+            lines += [f"  {a.line()}" for a in items[:n]]
+            if len(items) > n:
+                lines.append(f"  ... {len(items) - n} more")
+        return "\n".join(lines)
