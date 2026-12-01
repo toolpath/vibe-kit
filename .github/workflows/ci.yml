@@ -38,5 +38,6 @@ jobs:
       - name: Install the wheel and check py.typed
         run: |
           uv venv --python 3.13.16 /tmp/wheel-check
-          uv pip install --python /tmp/wheel-check/bin/python dist/*.whl
+          uv export --locked --no-dev --no-hashes --no-emit-project > /tmp/wheel-check/requirements.txt
+          uv pip install --python /tmp/wheel-check/bin/python -r /tmp/wheel-check/requirements.txt dist/*.whl
           /tmp/wheel-check/bin/python -I -c "import importlib.resources as r, camkit; assert r.files('camkit').joinpath('py.typed').is_file(); print(camkit.__version__)"
