@@ -24,8 +24,10 @@ Ask, or state your assumption, for each hold: which face is it held on, and whic
 the machine reach from there? With the part held on its −Y side on a trunnion, the reachable
 directions are +Y and the four sides (+X, −X, +Z, −Z); −Y is not.
 
-Only the part's `candidateDirections` can be used (see `part.json`). Many parts serve just the six
-axis directions, which limits tilts to 90°.
+A tilt must be one of the part's `candidateDirections` (see `part.json`), but any direction can be
+made one: `python3 engine/toolpath.py directions <part> --add X Y Z` adds it to the part (see
+"A direction the part does not list" in `request-recipes.md`). Add the tilts the hold needs, such
+as a face's normal, or the hold's own direction for a zero-tilt cut.
 
 ## Step 2: write the request
 
@@ -157,5 +159,5 @@ and tool orientations on strategies other than facing, scallop and 2D contour.
   part can be held where you assumed.
 - The planner does not know the orientations share a hold, so it does not minimise re-orientations
   or tool changes across them.
-- Only the part's candidate directions are available as tilts.
+- A tilt outside the part's candidate directions has to be added to the part first.
 - Machining time per hold is the sum of its orientations; tilt and positioning time is not counted.

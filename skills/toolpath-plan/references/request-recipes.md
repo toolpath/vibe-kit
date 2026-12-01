@@ -4,8 +4,9 @@ Each recipe is an overrides file for `python3 engine/toolpath.py plan <part> --o
 The file is merged over `engine/defaults.json` at the top level, so an object you include replaces
 the default object whole: when you change `machine`, give all of its fields.
 
-All lengths are millimetres. Directions are unit vectors in the part's coordinates and must be
-ones the part serves in `part.json` `candidateDirections`, written exactly as served.
+All lengths are millimetres. Directions are unit vectors in the part's coordinates, written
+exactly as `part.json` `candidateDirections` serves them. A direction that is not in that list can
+be added to the part first (see "A direction the part does not list"); any direction can be.
 
 ## Contents
 
@@ -16,6 +17,7 @@ ones the part serves in `part.json` `candidateDirections`, written exactly as se
 - State setups and features by region (planSpec)
 - Limit the directions the planner may add
 - Machine a face a particular way
+- A direction the part does not list
 - Real tools from a Fusion library
 - 3+2 plans (pointer to `three-plus-two.md`)
 
@@ -126,6 +128,28 @@ Not every listed feature can be cut. A wall that meets another face in a sharp i
 the tool axis cannot be finished with a round tool, and a wall the full depth of the part may be
 beyond any tool in the crib. The plan will leave it unmachined without saying why. Try the opposite
 direction, another reading of the same face, or a longer tool before concluding it is impossible.
+
+## A direction the part does not list
+
+`candidateDirections` are only the directions the first analysis chose to look from. Toolpath will
+plan from any direction once the part has been analyzed from it:
+
+```sh
+python3 engine/toolpath.py directions <part>                 # candidates, and others found on the part (canAdd)
+python3 engine/toolpath.py directions <part> --add 0 1 0     # add one (any length; repeat --add for more)
+```
+
+`--add` analyzes the part again, rewrites `part.json`, and prints the new lists. Then:
+
+- Copy the direction from `candidates` as printed. One added as the opposite of an existing
+  direction is stored as the exact opposite, and one whose analysis fails, or that lies within
+  0.1° of a direction the part has, adds nothing.
+- Read `preparationId` and the features again before writing a `planSpec`: the new direction
+  brings features of its own (`regions <part> --region N` lists them per region).
+- A face normal is the usual thing to add: "cut this face square on" is that face's normal, which
+  Fusion gives for a picked face and `regions --at` gives for a region.
+- The part keeps an added direction for good, and takes a limited number. Add what the request
+  needs, not every direction in `canAdd`.
 
 ## Real tools from a Fusion library
 

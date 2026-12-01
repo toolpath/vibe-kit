@@ -1,6 +1,7 @@
 """Command-line runner for the Toolpath Engine API, standard library only (Python 3.9+).
 
     python3 engine/toolpath.py analyze <step-file> [--name NAME]
+    python3 engine/toolpath.py directions <part> [--add X Y Z ...]
     python3 engine/toolpath.py plan <part> [--overrides FILE.json]
     python3 engine/toolpath.py mesh <part>
     python3 engine/toolpath.py library <tool-library.json>
@@ -283,8 +284,15 @@ def analyze(client: api.Client, out: str, step_file: str, name: Optional[str]) -
     name = name or os.path.splitext(os.path.basename(step_file))[0]
     part_dir = os.path.join(out, name)
     os.makedirs(part_dir, exist_ok=True)
-    pid = client.upload_part(step_file)
-    queued = client.analyze(pid, feature_details=True, idempotency_key=str(uuid.uuid4()))
+    read_analysis(client, part_dir, client.upload_part(step_file))
+    print(f"{name}: analyzed", file=sys.stderr)
+    print(part_dir)
+
+
+def read_analysis(client: api.Client, part_dir: str, pid: str, directions: Optional[List[Json]] = None) -> Json:
+    """Analyze part `pid`, from `directions` too where given, and save what the analysis made:
+    part.json, features.json, the thumbnail, and the mesh again where one was saved."""
+    queued = client.analyze(pid, feature_details=True, idempotency_key=str(uuid.uuid4()), directions=directions)
     job = wait(client, queued["jobId"], os.path.join(part_dir, "error.json"))
     write_json(os.path.join(part_dir, "analysis-job.json"), job)
 
@@ -300,8 +308,40 @@ def analyze(client: api.Client, out: str, step_file: str, name: Optional[str]) -
     write_json(os.path.join(part_dir, "features.json"), sheets)
     with open(os.path.join(part_dir, "thumbnail.png"), "wb") as f:
         f.write(client.thumbnail(pid, queued["jobId"]))
-    print(f"{name}: part {pid} analyzed", file=sys.stderr)
-    print(part_dir)
+    if os.path.exists(os.path.join(part_dir, "mesh.stl")) and part.get("meshStlUrl"):
+        api.download(part["meshStlUrl"], os.path.join(part_dir, "mesh.stl"))
+    return part
+
+
+def unit(v: List[float]) -> Json:
+    length = math.sqrt(sum(c * c for c in v))
+    if length < 1e-9:
+        raise SystemExit("a direction cannot be zero")
+    return dict(zip("xyz", (c / length for c in v)))
+
+
+def directions(part: Json) -> Json:
+    """The directions a plan can state (`candidates`, to copy exactly), those of them that were
+    added, and the others found on the part (`canAdd`), which `directions --add` makes candidates.
+    Any other direction can be added too."""
+    candidates = part.get("candidateDirections") or []
+
+    def known(d: Json) -> bool:
+        return any(math.dist(list(d.values()), list(c.values())) < 1e-6 for c in candidates)
+
+    return {
+        "preparationId": part.get("preparationId"),
+        "candidates": candidates,
+        "added": part.get("addedDirections") or [],
+        "canAdd": [d for d in part.get("discoveredDirections") or [] if not known(d)],
+    }
+
+
+def add_directions(client: api.Client, out: str, name: str, vectors: List[List[float]]) -> None:
+    """Add directions to the part and analyze it again. The part keeps them for good; its
+    `preparationId` may change, so a plan spec is written from the part.json this leaves."""
+    part_dir = os.path.join(out, name)
+    emit(directions(read_analysis(client, part_dir, part_id(part_dir), [unit(v) for v in vectors])))
 
 
 def plan(client: api.Client, out: str, name: str, overrides_file: Optional[str]) -> None:
@@ -371,6 +411,10 @@ def parser() -> argparse.ArgumentParser:
     c = sub.add_parser("plan", parents=[common], help="calculate toolpaths into the next run-N")
     c.add_argument("part")
     c.add_argument("--overrides", help="JSON merged over engine/defaults.json (top-level keys)")
+    c = sub.add_parser("directions", parents=[common], help="list the part's directions, or add some")
+    c.add_argument("part")
+    c.add_argument("--add", type=float, nargs=3, action="append", metavar=("X", "Y", "Z"),
+                   help="a direction to add (any length); repeat for more")
     c = sub.add_parser("mesh", parents=[common], help="save the analysis mesh")
     c.add_argument("part")
     c = sub.add_parser("library", parents=[common], help="upload a Fusion tool library")
@@ -408,6 +452,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 load_summary(part_dir, args.run_b),
             )
         )
+    elif args.command == "directions" and not args.add:
+        emit(directions(read_json(os.path.join(part_dir, "part.json"))))
     elif args.command == "regions":
         part = read_json(os.path.join(part_dir, "part.json"))
         where = region_geometries(part_dir, part)
@@ -426,6 +472,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 analyze(client, out, args.step_file, args.name)
             elif args.command == "plan":
                 plan(client, out, args.part, args.overrides)
+            elif args.command == "directions":
+                add_directions(client, out, args.part, args.add)
             elif args.command == "mesh":
                 mesh(client, out, args.part)
             elif args.command == "library":

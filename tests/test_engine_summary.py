@@ -123,5 +123,21 @@ class RegionsTest(unittest.TestCase):
         self.assertEqual(found[0]["regionIdxs"], [2, 3])
 
 
+
+class Directions(unittest.TestCase):
+    def test_what_a_plan_can_state_and_what_can_be_added(self):
+        up, down, side = {"x": 0, "y": 1, "z": 0}, {"x": 0, "y": -1, "z": 0}, {"x": 1, "y": 0, "z": 0}
+        part = {"preparationId": "ab", "candidateDirections": [down, up], "addedDirections": [up],
+                "discoveredDirections": [down, side, up]}
+        self.assertEqual(toolpath.directions(part),
+                         {"preparationId": "ab", "candidates": [down, up], "added": [up], "canAdd": [side]})
+        self.assertEqual(toolpath.directions({})["canAdd"], [])
+
+    def test_a_direction_of_any_length_is_made_unit(self):
+        self.assertEqual(toolpath.unit([0, 2, 0]), {"x": 0.0, "y": 1.0, "z": 0.0})
+        with self.assertRaises(SystemExit):
+            toolpath.unit([0, 0, 0])
+
+
 if __name__ == "__main__":
     unittest.main()
