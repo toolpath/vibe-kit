@@ -1,8 +1,12 @@
 """Translate a CAM export's turning into Fusion's: a turning setup per lathe
 setup and, per turning action, the turning operations Fusion builds it with.
-Pure: no Fusion here. UNTESTED: no lathe plan has been applied live, and the
-reader decodes lathe setups and turning actions by identity only, so nothing
-calls this yet (the records below are what a reader will fill).
+Pure: no Fusion here.
+
+UNWIRED AND UNTESTED. Nothing in the kit imports this module: the reader
+decodes lathe setups and turning actions by identity only (the records below
+are what a reader will fill), preview reports turning as
+``unsupported_strategy``, and no lathe plan has been applied live. Only the
+unit tests of this port exercise it. Kept to be wired in a later change.
 
 The export states turning in its frame's ``(z, r)``: z along the axis from the
 frame's location, r out from it. A lathe setup's WCS stands on that location,
