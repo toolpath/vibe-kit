@@ -92,7 +92,8 @@ lists and says which became candidates. In a script it is
   `job.engine.datasheets(report, ids)`); `list_features.py` and `plan_top_first.py` read the
   analysis without added directions.
 - A face normal is the usual thing to add: "cut this face square on" is that face's normal, which
-  Fusion gives for a picked face (world: `--world`).
+  Fusion gives for a picked face (world: `--world`) and `query_maps.py --at X Y Z` gives for the
+  region at a point (its `normal`, part space; flat regions only, flatness near 1).
 - The part keeps an added direction for good (every later analysis and plan looks from it too),
   and takes at most 12. Add what the request needs, not every direction under "can add".
 
