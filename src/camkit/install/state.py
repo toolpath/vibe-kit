@@ -137,12 +137,18 @@ SWITCHED = "switched"
 class Backup:
     target: Path
     copy: Path | None
-    """None when the target did not exist before setup."""
+    """None when the target did not exist before setup, or is a link."""
+    link: str | None = None
+    """A link's own text (``os.readlink``): it is put back as that link."""
+    junction: bool = False
+    """The link is a Windows directory junction, not a symlink."""
 
     def encode(self) -> dict[str, object]:
         return {
             "target": str(self.target),
             "copy": None if self.copy is None else str(self.copy),
+            "link": self.link,
+            "junction": self.junction,
         }
 
     @staticmethod
@@ -152,6 +158,8 @@ class Backup:
         return Backup(
             Path(j.field(d, "target", path, j.string)),
             None if copy is None else Path(copy),
+            j.opt(d, "link", path, j.string),
+            bool(j.opt(d, "junction", path, j.boolean) or False),
         )
 
 

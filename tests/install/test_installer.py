@@ -16,7 +16,7 @@ from camkit.install import installer as inst
 from camkit.install import skills as sk
 from camkit.install.installer import FINISH_LINE, FIRST_ADDIN_LINE, InstallError
 from camkit.install.launchers import invocation
-from camkit.install.state import read_installed, read_journal
+from camkit.install.state import Backup, read_installed, read_journal
 
 from .conftest import SKILLS, Crash, Kit
 
@@ -580,3 +580,33 @@ def test_a_failed_setup_puts_a_linked_skill_folder_back_as_a_link(kit: Kit) -> N
     with pytest.raises(RuntimeError):
         kit.setup("0.2.0")
     assert target.is_symlink()
+
+
+def test_a_link_is_recorded_not_copied_and_a_junction_counts_as_a_link(
+    kit: Kit, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Review r2: copying a link needs the symlink privilege on Windows, and a
+    # junction is not is_symlink(), so it was adopted and written through.
+    kit.setup("0.1.0")
+    target = _skill(kit, "codex").parent
+    checkout = _link_to_checkout(kit, target)
+    (backup,) = inst._take_backups(kit.layout, [target])
+    assert backup.copy is None and backup.link == str(checkout)
+    assert not any(kit.layout.backup_dir.iterdir())
+    assert Backup.decode(backup.encode(), "b") == backup
+
+    junction = kit.tmp / "junction"
+    junction.mkdir()
+    real = Path.is_junction
+    monkeypatch.setattr(
+        Path, "is_junction", lambda p: p == junction or real(p), raising=True
+    )
+    assert sk.through_link(junction, [])
+    made: list[tuple[Path, str, bool]] = []
+    monkeypatch.setattr(
+        inst, "make_link", lambda p, text, junction: made.append((p, text, junction))
+    )
+    monkeypatch.setattr(inst, "remove", lambda p: None)
+    gone = kit.tmp / "replaced"
+    inst._restore((Backup(gone, None, "C:\\\\checkout\\\\skill", True),))
+    assert made == [(gone, "C:\\\\checkout\\\\skill", True)]

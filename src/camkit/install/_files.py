@@ -66,9 +66,28 @@ def atomic_write(path: Path, data: bytes, *, mode: int | None = None) -> None:
         tmp.unlink(missing_ok=True)
 
 
+def is_link(path: Path) -> bool:
+    """A symlink, or a Windows directory junction (``mklink /J``), which
+    ``is_symlink`` does not report."""
+    return path.is_symlink() or path.is_junction()
+
+
+def make_link(path: Path, text: str, *, junction: bool) -> None:
+    """Recreate a link read with ``os.readlink``. A junction needs no symlink
+    privilege; a symlink on Windows does (admin or Developer Mode)."""
+    if junction:
+        import _winapi  # Windows only, like junctions
+
+        _winapi.CreateJunction(text, str(path))  # type: ignore[attr-defined,unused-ignore]
+    else:
+        path.symlink_to(text, target_is_directory=Path(text).is_dir())
+
+
 def remove(path: Path) -> None:
-    """Remove a file, symlink or directory tree if present."""
-    if path.is_symlink() or path.is_file():
+    """Remove a file, link (only the link) or directory tree if present."""
+    if path.is_junction():
+        os.rmdir(path)  # removes the junction, not what it points at
+    elif path.is_symlink() or path.is_file():
         path.unlink()
     elif path.is_dir():
         shutil.rmtree(path)

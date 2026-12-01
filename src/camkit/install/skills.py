@@ -15,6 +15,7 @@ from pathlib import Path
 
 from camkit.install._files import (
     atomic_write,
+    is_link,
     matches,
     prune_empty_dirs,
     sha256_bytes,
@@ -77,18 +78,19 @@ def render(source: Path, subs: Substitutions) -> dict[str, bytes]:
 
 
 def through_link(target: Path, rels: Iterable[str]) -> bool:
-    """``target``, or a folder or file under it named in ``rels``, is a symlink.
+    """``target``, or a folder or file under it named in ``rels``, is a symlink
+    or a Windows junction.
 
     The kit never adopts, writes or deletes through a link: it may point into
     a checkout or another tool's folder.
     """
-    if target.is_symlink():
+    if is_link(target):
         return True
     for rel in rels:
         path = target
         for part in Path(rel).parts:
             path = path / part
-            if path.is_symlink():
+            if is_link(path):
                 return True
     return False
 

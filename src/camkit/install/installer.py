@@ -26,6 +26,8 @@ from camkit.install._files import (
     atomic_write,
     copy_tree,
     install_tree,
+    is_link,
+    make_link,
     matches,
     remove,
     sha256_bytes,
@@ -222,13 +224,17 @@ def _take_backups(layout: Layout, targets: list[Path]) -> tuple[Backup, ...]:
     layout.backup_dir.mkdir(parents=True)
     backups: list[Backup] = []
     for i, target in enumerate(targets):
-        if not (target.exists() or target.is_symlink()):
+        if is_link(target):
+            # Recorded, not copied: making a link needs a privilege on Windows,
+            # and the kit never writes through one, so it is usually untouched.
+            junction = target.is_junction()
+            backups.append(Backup(target, None, os.readlink(target), junction))
+            continue
+        if not target.exists():
             backups.append(Backup(target, None))
             continue
         copy = layout.backup_dir / str(i)
-        if target.is_symlink():  # a link goes back as the same link, not a copy
-            copy.symlink_to(os.readlink(target), target_is_directory=target.is_dir())
-        elif target.is_dir():
+        if target.is_dir():
             copy_tree(target, copy)
         else:
             shutil.copy2(target, copy)
@@ -240,12 +246,26 @@ def _restore(backups: tuple[Backup, ...]) -> None:
     for b in reversed(backups):
         for sibling in (".incoming", ".previous"):
             remove(b.target.with_name(f".{b.target.name}{sibling}"))
+        if b.link is not None:
+            _restore_link(b)
+            continue
         if b.copy is not None and not (b.copy.exists() or b.copy.is_symlink()):
             continue  # an interrupted earlier restore already moved it back
         remove(b.target)
         if b.copy is not None and (b.copy.exists() or b.copy.is_symlink()):
             b.target.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(b.copy), str(b.target))
+
+
+def _restore_link(b: Backup) -> None:
+    """Put a recorded link back. One still in place was never written."""
+    assert b.link is not None
+    with contextlib.suppress(OSError):
+        if is_link(b.target) and os.readlink(b.target) == b.link:
+            return
+    remove(b.target)
+    b.target.parent.mkdir(parents=True, exist_ok=True)
+    make_link(b.target, b.link, junction=b.junction)
 
 
 def _finish(layout: Layout, journal: Journal) -> None:
@@ -506,7 +526,7 @@ _LINK_NOTE = (
 def _skill_note(outcome: sk.Outcome, target: Path, source: Path) -> list[str]:
     if outcome is sk.Outcome.KEPT_EDITED:
         return [f"Kept your edited skill {target}. The kit's copy is in {source}."]
-    if outcome is sk.Outcome.KEPT_UNMANAGED and target.is_symlink():
+    if outcome is sk.Outcome.KEPT_UNMANAGED and is_link(target):
         return [f"{_LINK_NOTE.format(path=target)} The kit's copy is in {source}."]
     if outcome is sk.Outcome.KEPT_UNMANAGED:
         return [
