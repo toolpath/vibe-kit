@@ -246,3 +246,78 @@ def test_every_operation_of_a_fixed_pass_is_reported(
     assert flagged.outcome == "cleared"
     assert sibling.outcome == "also_changed" and sibling.fix == "short_leads"
     assert {c.name for c in sibling.changes} == {n for n, _ in LEADS.items()}
+
+
+def _doubled_wall(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The wall pass as two contour operations (an open wall in height bands)."""
+    real = ops.translate_pass
+
+    def doubled(
+        p: PassSpec, wcs: Frame, refit_curves: bool = True
+    ) -> tuple[OperationSpec, ...]:
+        specs = real(p, wcs, refit_curves=refit_curves)
+        if specs and specs[0].strategy == "contour2d":
+            return (*specs, passes_module.renamed(specs[0], "5b FinishWall"))
+        return specs
+
+    monkeypatch.setattr(passes_module, "translate_pass", doubled)
+
+
+def test_a_fix_that_clears_one_operation_of_a_pass_is_kept(
+    state: WorkspaceState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Review r2: one operation cleared, the other stayed flagged, so the pass
+    # was reverted and the cleared one got its colliding leads back while its
+    # row still said cleared.
+    _doubled_wall(monkeypatch)
+    host = ExecHost()
+    host.flags["5 FinishWall"] = _leads_clear
+    host.flags["5b FinishWall"] = lambda op: (False, COLLISION)
+    pv = make_preview(host, state)
+    res = apply_proposals(host, state, pv)
+    for name in ("5 FinishWall", "5b FinishWall"):
+        for p, value in LEADS.items():
+            host.op_named(name).params[p] = _reading(value)
+    report = generate_and_verify(host, state, res, poll_s=0)
+    out = fix_flagged(host, state, report, make_preview(host, state), poll_s=0)
+    rows = {r.name: r for r in out if r.pass_key.startswith(WALL)}
+    cleared = next(r for n, r in rows.items() if n.startswith("5 FinishWall"))
+    stayed = next(r for n, r in rows.items() if n.startswith("5b FinishWall"))
+    assert cleared.outcome == "cleared"
+    assert host.op_named("5 FinishWall").params["entry_radius"]["expression"] == (
+        "0.1 mm"
+    )
+    assert stayed.outcome == "not_fixed" and "kept" in stayed.detail
+    assert stayed.changes  # it holds the fix too
+
+
+def test_a_reverted_pass_is_generated_again(state: WorkspaceState) -> None:
+    host = ExecHost()
+    host.flags["5 FinishWall"] = lambda op: (False, COLLISION)
+    report = _applied(host, state)
+    out = fix_flagged(host, state, report, make_preview(host, state), poll_s=0)
+    [row] = [r for r in out if r.pass_key.startswith(WALL)]
+    assert row.outcome == "reverted" and "generated again" in row.detail
+    assert out.regenerated is not None
+    assert [g.pass_key for g in out.regenerated] == [row.pass_key]
+
+
+def test_a_fix_never_creates_an_operation_that_was_not_made(
+    state: WorkspaceState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Review r2: the fix applied every operation of the pass, so one refused
+    # at apply was created by the fix and reported as also_changed.
+    _doubled_wall(monkeypatch)
+    host = ExecHost()
+    host.flags["5 FinishWall"] = _leads_clear
+    pv = make_preview(host, state)
+    [sibling] = [o for o in pv.ready if o.name.startswith("5b FinishWall")]
+    host.refusals[sibling.name] = "parameter_refused"
+    res = apply_proposals(host, state, pv)
+    host.refusals.clear()
+    for p, value in LEADS.items():
+        host.op_named("5 FinishWall").params[p] = _reading(value)
+    report = generate_and_verify(host, state, res, poll_s=0)
+    out = fix_flagged(host, state, report, make_preview(host, state), poll_s=0)
+    assert not [o for o in host.ops.values() if o.name.startswith("5b FinishWall")]
+    assert not [r for r in out if r.name.startswith("5b FinishWall")]

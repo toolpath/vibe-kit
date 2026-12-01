@@ -3,10 +3,12 @@
 ``Workspace.fix_flagged(report, preview)`` takes the operations a generation
 left empty or warned about, writes the known parameter fix for each message
 through the authorized edit path (``preview.edit`` then ``apply``), generates
-them once more, and writes the values they had back where the message stays.
-Every change is reported with its old and new value; a message with no known
-fix is reported, not fixed. A fix edits every operation of its pass (an edit
-is per pass) and is never written on an undercut, whose run-on takes the disc
+them once more, and writes the values they had back where the message stays
+(then generates those again, so the report says what Fusion holds). Every
+change is reported with its old and new value; a message with no known fix is
+reported, not fixed. A fix edits every operation of its pass that apply made
+(an edit is per pass; it never creates one), and is kept when it cleared any
+of them, the others reported ``not_fixed``. It is never written on an undercut, whose run-on takes the disc
 clear of the groove (``quirks.LEAD_COLLISION``). Nothing a fix writes has been
 simulated.
 
@@ -24,7 +26,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from camkit.engine import Records
-from camkit.errors import InvalidInput
+from camkit.errors import CamKitError, InvalidInput
 
 from .apply import ApplyResult, Host, apply_proposals, expression
 from .preview import Override, Preview, ProposedOperation
@@ -143,16 +145,22 @@ class FixRow:
 class FixReport:
     """One row per flagged operation; ``fixed`` the rows whose message cleared."""
 
-    __slots__ = ("generation", "rows")
+    __slots__ = ("generation", "regenerated", "rows")
 
     def __init__(
-        self, rows: Iterable[FixRow], generation: GenerationReport | None
+        self,
+        rows: Iterable[FixRow],
+        generation: GenerationReport | None,
+        regenerated: GenerationReport | None = None,
     ) -> None:
         self.rows: Records[str, FixRow] = Records(
             rows, key=lambda r: r.pass_key, label="fix"
         )
         self.generation = generation
         """The one generation after the fixes, None where nothing was fixed."""
+        self.regenerated = regenerated
+        """The generation of the operations whose old values were written back
+        (what Fusion holds for them now), None where none were."""
 
     def __iter__(self) -> Iterator[FixRow]:
         return iter(self.rows)
@@ -271,7 +279,8 @@ def fix_flagged(
     edited = preview
     for sig, (fix, _ops, _keys) in todo.items():
         edited = edited.edit(sig, **dict(fix.writes))
-    fixed_ops = [o for o in edited.ready if o.signature in todo]
+    # Only operations that exist: a fix never makes one apply did not.
+    fixed_ops = [o for o in edited.ready if o.signature in todo and _made(state, o)]
     # These operations exist already: their kind was allowed when applied.
     kinds = {o.kind for _f, ops, _k in todo.values() for o in ops}
     applied = apply_proposals(host, state, fixed_ops, owner=owner, allow_untested=kinds)
@@ -299,6 +308,12 @@ def fix_flagged(
                 for n, v in fix.writes
             )
 
+        stayed = {
+            k
+            for k in keys
+            if k in landed and _still_flagged(rows[k].message, after.get(k))
+        }
+        cleared = [rows[k].name for k in keys if k in landed and k not in stayed]
         for key in keys:
             old = rows[key]
             if key not in landed:
@@ -309,7 +324,19 @@ def fix_flagged(
                     key, old.name, old.message, "failed", fix.name, (), why
                 )
                 continue
-            if _still_flagged(old.message, after.get(key)):
+            if key in stayed and cleared:
+                # Reverting the pass would undo the operations it cleared.
+                rows[key] = FixRow(
+                    key,
+                    old.name,
+                    old.message,
+                    "not_fixed",
+                    fix.name,
+                    changes_of(key),
+                    f"the message stayed; the fix is kept for {', '.join(cleared)} "
+                    "of the same pass, which it cleared (an edit is per pass)",
+                )
+            elif key in stayed:
                 values = before.get(key, {})
                 restore = {
                     n: values[n] for n, _ in fix.writes if values.get(n) is not None
@@ -327,7 +354,7 @@ def fix_flagged(
                 )
                 if restore:
                     revert.setdefault(sig, {}).update(restore)
-                reverted.add(sig)
+                    reverted.add(sig)
             else:
                 rows[key] = FixRow(
                     key, old.name, old.message, "cleared", fix.name, changes_of(key)
@@ -345,6 +372,7 @@ def fix_flagged(
                 "not flagged; an edit is per pass, so it took its pass's fix"
                 + ("; written back with it" if sig in reverted else ""),
             )
+    regenerated: GenerationReport | None = None
     if revert:
         back = preview
         for sig, old_values in revert.items():
@@ -352,7 +380,7 @@ def fix_flagged(
         undone = apply_proposals(
             host,
             state,
-            [o for o in back.ready if o.signature in revert],
+            [o for o in back.ready if o.signature in revert and _made(state, o)],
             owner=owner,
             allow_untested=kinds,
         )
@@ -371,7 +399,44 @@ def fix_flagged(
                 kept.changes,
                 "the message stayed and writing the old values back did not apply",
             )
-    return FixReport(rows.values(), generation)
+        # Written back, the paths are out of date: generate them once more so
+        # the report says what Fusion holds.
+        rewritten = {o.pass_key: o for o in undone if o.status == "applied"}
+        note = "generated again"
+        if rewritten:
+            try:
+                regenerated = generate_and_verify(
+                    host,
+                    state,
+                    _only(undone, rewritten),
+                    timeout_s=timeout_s,
+                    poll_s=poll_s,
+                    owner=owner or "camkit",
+                    clock=clock,
+                    sleep=sleep,
+                )
+            except CamKitError as e:
+                note = f"out of date in Fusion until generated again ({e.code})"
+        for key in set(rewritten) & set(rows):
+            kept = rows[key]
+            state_now = None if regenerated is None else regenerated.results.get(key)
+            done = note if state_now is None else f"{note}: path {state_now.state}"
+            rows[key] = FixRow(
+                kept.pass_key,
+                kept.name,
+                kept.message,
+                kept.outcome,
+                kept.fix,
+                kept.changes,
+                f"{kept.detail}; {done}" if kept.detail else done,
+            )
+    return FixReport(rows.values(), generation, regenerated)
+
+
+def _made(state: WorkspaceState, o: ProposedOperation) -> bool:
+    """Apply made this operation (its record is applied)."""
+    row = state.mutation(o.key)
+    return row is not None and row.state == "applied"
 
 
 def _read_values(
