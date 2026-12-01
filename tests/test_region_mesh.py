@@ -85,6 +85,27 @@ class RegionMesh(unittest.TestCase):
         # neighbours in the list are far apart
         self.assertGreater(min(sum(abs(a - b) for a, b in zip(colors[i], colors[i + 1])) for i in range(119)), 90)
 
+    def test_an_overlay_body_is_a_region_a_face_or_a_feature(self):
+        part = {"regions": [{"idx": i, "splitOrigin": o, "triangleStart": i, "triangleEnd": i + 1}
+                            for i, o in enumerate([0, 0, 1, 2])] + [{"idx": 4, "splitOrigin": 3, "triangleStart": 4, "triangleEnd": 4}],
+                "features": [{"featureTag": "a1", "featureType": "pocket", "regionIdxs": [0, 2]},
+                             {"featureTag": "b2", "featureType": "face", "regionIdxs": [1]}]}
+        found = region_mesh.machined_by(part, {"setups": [{"idx": 0, "actions": [{"featureTags": ["a1", "b2"]}]}]})
+
+        def names(unit, cut=found):
+            return [(g["name"], g["regions"]) for g in region_mesh.overlay_groups(part, cut, unit)]
+
+        self.assertEqual(names("region"), [("region 0 pocket 1", [0]), ("region 1 face 1", [1]),
+                                           ("region 2 pocket 1", [2]), ("region 3 uncut", [3])])
+        self.assertEqual(names("face"), [("face 0 regions 0, 1 2 features", [0, 1]), ("face 1 region 2 pocket 1", [2]),
+                                         ("face 2 region 3 uncut", [3])])
+        self.assertEqual(names("feature"), [("pocket 1 regions 0, 2", [0, 2]), ("face 1 region 1", [1]),
+                                            ("region 3 uncut", [3])])
+        self.assertEqual(names("face", {})[0], ("face 0 regions 0, 1", [0, 1]))   # no run: no feature names
+        self.assertEqual(region_mesh.regions_words(list(range(9))), "9 regions")
+        with self.assertRaises(ValueError):
+            region_mesh.overlay_groups(part, found, "body")
+
     def test_regions_lists_those_nearest_a_face_centroid(self):
         where = region_mesh.geometries(PART, TRIANGLES)
         found = toolpath.regions(PART, where=where, at=[5.0, 5.2, 10.0])

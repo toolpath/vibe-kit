@@ -63,14 +63,31 @@ only the run's `plan.json` and the part's `mesh.stl`:
 `'direction'` (one per setup, so one per direction the part is cut from; the legend names each
 setup and its direction). Making it again replaces it, so changing `by` is the same call.
 
+`unit` is what one pickable body is, the same three the quoting planner offers:
+
+| `unit` | One body is | A pick gives | Use it when |
+| --- | --- | --- | --- |
+| `'region'` (default) | One region. A face Toolpath split shows as its pieces. | That region. | The person wants part of a face, or asks to see regions or how a face is split. |
+| `'face'` | Every region split from one face of the part, together. It looks like the part's own faces. | All of that face's regions. | The person thinks in faces, or the regions look too broken up. |
+| `'feature'` | Every region one feature machines. Regions nothing machines stay on their own. | All of that feature's regions. | The person wants to move or change whole features (the planner's default). |
+
+```python
+    r = loader.region_overlay(PART, RUN + '/fusion/overlay.json', RUN, by='direction', unit='feature')
+```
+
+A body that holds regions of different colours takes the colour most of its area has.
+
 Every load (`loader.load`) also builds it for the loaded run, coloured by feature and hidden:
 
 ```python
     loader.show_overlay(True)        # False hides it again
 ```
 
-- Each body is named `region N <feature name>`, for example `region 212 pocket 3`. When the
-  person picks one, the selection gives that name: N is the region index a plan spec uses.
+- A body's name says what it is and which regions it holds: `region 212 pocket 3`,
+  `face 17 regions 4, 6 pocket 3`, `pocket 3 regions 0, 3, 4`. Past six regions the name gives a
+  count (`face 0 29 regions 5 features`), and `overlay.json` lists them under that body. When the
+  person picks one, the selection gives the name: those regions are what a plan spec or
+  `doneRegions` takes.
 - It shows what colours on faces cannot: a face Toolpath split appears as its several regions.
   Prefer it whenever the person wants to point at part of a face, or asks to see regions.
 - It stands 0.05 mm off the surface so a click lands on it. It is display geometry: nothing
