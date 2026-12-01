@@ -46,12 +46,12 @@ from camkit.ids import ActionId, FeatureTag, RegionIndex, ToolKey
 
 MAPPING_VERSION: Final = 3
 """Bump when the same export could translate to a different native operation
-(2: translated from the CAM export through the executor; 3: curve selections
-refitted to lines and arcs within the pass's arc fit)."""
+(2: translated from the CAM export through the executor; 3: boundary curve
+selections refitted to lines and arcs within a quarter of the pass's arc fit)."""
 NOTE_SUFFIX: Final = "#note"
 """A kit note's pass key and logical id end so (``Workspace.apply`` notes)."""
 REFIT_VERSION: Final = 3
-"""The first mapping version whose curve selections are refitted."""
+"""The first mapping version whose boundary curve selections are refitted."""
 
 TESTED_KINDS: Final[frozenset[PassKind]] = frozenset(
     {"facing", "adaptive", "floor", "wall", "drill"}

@@ -956,13 +956,26 @@ def translate_pass(
     return tuple(out)
 
 
+REFIT_PARAMS = frozenset({"machiningBoundarySel", "stockContours"})
+"""Selections that only bound where a tool goes, refitted to fewer sketch
+entities. The chains a tool machines (``contours``, slot ``pockets``) are
+drawn as tp-rs gave them: a refit moves the curve by up to its tolerance,
+before Fusion's own tolerance and smoothing go on top."""
+REFIT_FRACTION = 0.25
+"""Of the pass's arc fit: a boundary refitted at plate A's 0.0381 mm moved up
+to 0.0095 mm off an ellipse sampled on its curve (at the whole arc fit, 0.038)."""
+
+
 def refitted(selection: CurveSelection, tolerance: float) -> CurveSelection:
-    """The selection's polylines as the fewer lines and arcs they fit within
-    the pass's arc fit, which tp-rs allows its own toolpath (``passes.refit``)."""
+    """A boundary selection's polylines as the fewer lines and arcs they fit
+    within ``REFIT_FRACTION`` of the pass's arc fit (``passes.refit``); any
+    other selection as it is."""
+    if selection.param not in REFIT_PARAMS:
+        return selection
     return replace(
         selection,
         chains=tuple(
-            SelectedChain(refit(s.chain, tolerance), s.reversed)
+            SelectedChain(refit(s.chain, tolerance * REFIT_FRACTION), s.reversed)
             for s in selection.chains
         ),
     )

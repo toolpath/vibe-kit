@@ -442,7 +442,7 @@ def test_operations_applied_before_the_refit_rerun_without_conflicts(
     monkeypatch.undo()
     pv = make_preview(host, state)
     new = [o.to_json()["selection_sha256"] for o in pv.ready]
-    assert old != new  # the adaptive, floor and wall selections are refitted
+    assert old != new  # the adaptive's and floor's boundaries are refitted
     res = apply_proposals(host, state, pv)
     assert [o.status for o in res] == ["already_applied"] * 7
     assert len(host.ops) == 7
