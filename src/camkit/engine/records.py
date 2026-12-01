@@ -237,19 +237,6 @@ class Directions:
     added: tuple[Vec3, ...]
     can_add: tuple[Vec3, ...]
 
-    def summary(self, limit: int = 10) -> str:
-        lines = [f"preparationId {self.preparation_id}"]
-        for name, vs in (
-            ("candidate", self.candidates),
-            ("added", self.added),
-            ("can add", self.can_add),
-        ):
-            lines.append(f"{name}: {len(vs)}")
-            lines += [f"  {fmt_vec(v)}" for v in vs[: max(0, limit)]]
-            if len(vs) > limit:
-                lines.append(f"  ... {len(vs) - limit} more")
-        return "\n".join(lines)
-
 
 @dataclass(frozen=True, slots=True)
 class Report:

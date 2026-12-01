@@ -4,13 +4,15 @@ Run pinned to the document, inside its job workspace:
 
     camkit run --document HANDLE directions.py [--add X Y Z]... [--world] [--go]
 
-Without --add it lists the analysis's candidate directions (what a plan can
-state, exact as served), those added to the part, and the others found on the
-part (can add). With --add (any length, part space; --world for Fusion world
-directions such as a picked face's normal) it adds them to the part and
-analyzes it again, then says which became candidates. The part keeps an added
-direction for good, and takes at most 12. A direction within 0.1 deg of a
-candidate is refused here: it would add nothing.
+Without --add it lists the part's current analysis (the newest one with every
+direction added to it): its candidate directions (what a plan can state, exact
+as served), those added to the part, and the others found on the part (can
+add). With --add (any length, part space; --world for Fusion world directions
+such as a picked face's normal) it adds them to the part and analyzes it
+again, then says which became candidates; that analysis becomes the part's
+current one, which every recipe then reads. The part keeps an added direction
+for good, and takes at most 12. A direction already added, or within 0.1 deg
+of a candidate, is refused here: it would add nothing.
 
 Reuses the recorded analysis. Without --go a step that would spend stops with
 what it costs; --go (after the user agreed) spends 1 analysis, METERED.
@@ -74,7 +76,9 @@ def refused(report: Report, adds: list[Vec3]) -> list[str]:
     why: list[str] = []
     for a in adds:
         near = [c for c in report.candidate_directions if c.angle_deg_to(a) <= SAME_DEG]
-        if near:
+        if any(d.angle_deg_to(a) <= SAME_DEG for d in report.added_directions):
+            why.append(f"{fmt(a)} is already added to the part: plan from it")
+        elif near:
             why.append(
                 f"{fmt(a)} is within {SAME_DEG} deg of candidate {fmt(near[0])}: "
                 "use that one as served (report.direction_along)"
@@ -111,14 +115,14 @@ def main(argv: list[str]) -> int:
             if args.world:
                 adds = [source.to_part_direction(a) for a in adds]
 
-            plain = job.analysis_status(source)
+            current = job.analysis_status(source)
             if not adds:
-                if not go and needs_go(plain, "1 analysis"):
+                if not go and needs_go(current, "1 analysis"):
                     return 0
                 show(job.engine.analyze(source.step), source, limit)
                 return 0
 
-            if not plain.metered:  # check against what the part serves, unpaid
+            if not current.metered:  # check against what the part serves, unpaid
                 why = refused(job.engine.analyze(source.step), adds)
                 if why:
                     print("\n".join(why), file=sys.stderr)
@@ -141,11 +145,12 @@ def main(argv: list[str]) -> int:
             print(f"{fmt(a)}: candidate {fmt(near[0])}")
         else:
             print(f"{fmt(a)}: added nothing (its analysis failed)")
-    given = ", ".join(f"Vec3({a.x!r}, {a.y!r}, {a.z!r})" for a in adds)
     print(
-        "\nRead the features again before planning: they may have changed, and "
-        "preparationId with them. Plan from this report; a script gets it again, "
-        f"unpaid, with job.engine.analyze(source.step, directions=[{given}])."
+        "\nThe part's current analysis is now this report: every recipe reads it, "
+        "and a script gets it again, unpaid, with job.engine.analyze(source.step). "
+        "Read the features again before planning: they may have changed, and "
+        "preparationId with them. Plans made before this add are not used again: "
+        "plan again."
     )
     return 0
 

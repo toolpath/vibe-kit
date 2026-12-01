@@ -11,8 +11,12 @@ costs (exit 0). With --go (after the user agreed) it spends: one analysis and
 one or two plans, each reused on later runs with the same capture and shop
 inputs. The second plan is made when the top-only plan has shortfalls or
 untouched regions (regions no action names). Stops before any Engine call if
-shop inputs are missing. The tool crib is shop.toml's [library] when set, else
-the document's own tool library. Planning only: nothing is written to Fusion.
+shop inputs are missing or the tool library cannot be read. The tool crib is
+shop.toml's [library] when set, else the document's own tool library (a part
+opened from STEP has none: set [library]; tool_libraries.py lists them). Each
+plan prints its id: ask the user which plan they approve and pass that id as
+--plan to calculate_toolpaths.py, apply_setup.py and check_motion.py.
+Planning only: nothing is written to Fusion.
 """
 
 from __future__ import annotations
@@ -49,6 +53,7 @@ def needs_go(status: CacheStatus, cost: str) -> bool:
 
 def show_plan(name: str, plan: Plan, shop: JobShop, limit: int) -> None:
     print(f"\n== {name}: {plan!r}")
+    print(f"next steps use: --plan {plan.plan_id}")
     # Apply recipes take this id (--library-id) to reuse the plan later.
     print(f"crib library: {', '.join(plan.tool_library_ids)}")
     print(plan.setups.summary(limit))
@@ -101,6 +106,9 @@ def main(argv: list[str]) -> int:
                 )
                 return 2
 
+            # The library is read now (free), so no analysis is paid for a plan
+            # that could not be made.
+            print(job.check_crib(shop))
             plans = "1 plan, plus 1 more if the top-only plan leaves regions"
             if not go and needs_go(job.analysis_status(source), f"1 analysis, {plans}"):
                 return 0
@@ -132,6 +140,7 @@ def main(argv: list[str]) -> int:
 
     print(
         "\nPlanning only: nothing was written to Fusion and no toolpath was generated."
+        " Ask the user which plan they approve; the next recipes take its id."
     )
     return 0
 

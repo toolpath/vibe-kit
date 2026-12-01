@@ -23,6 +23,7 @@ import os
 import uuid
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from types import MappingProxyType, TracebackType
 from typing import Self
@@ -100,6 +101,7 @@ from .step_units import (
     settings_unit,
     step_length_unit,
 )
+from .tools import LibrarySnapshot
 from .verify import GenerationReport, VerifyReport
 
 DOCUMENT_ENV = "CAMKIT_DOCUMENT"
@@ -182,9 +184,17 @@ class Capture:
         where = self.occurrence_path or "<root>"
         how = "reused" if self.reused else "exported"
         dirty = " (unsaved changes)" if self.document_modified else ""
+
+        def v(p: Vec3) -> str:
+            return "(" + ", ".join(f"{c:.4g}" for c in p) + ")"
+
+        t = self.placement
         return (
             f"capture {self.capture_id}: {where}/{self.body_name} rev "
-            f"{self.body_revision} sha256={self.digest[:12]} {how}{dirty}"
+            f"{self.body_revision} sha256={self.digest[:12]} {how}{dirty}\n"
+            f"placement (part -> world mm): origin {v(t.point(Vec3(0, 0, 0)))}, "
+            f"part X {v(t.direction(Vec3(1, 0, 0)))}, "
+            f"part Z {v(t.direction(Vec3(0, 0, 1)))}"
         )
 
 
@@ -317,6 +327,45 @@ def _scope_changes(scope: SourceScope, source: Capture) -> tuple[list[str], set[
         )
         affected.add("frame")
     return reasons, affected
+
+
+PLAN_NAMES = ("top-only", "top-first", "free")
+"""Plan requests ``Workspace.select_plan`` states again by name."""
+
+
+def _plan_choice(
+    report: Report, mine: Sequence[RecordedPlan], recorded: Iterable[RecordedPlan]
+) -> InvalidInput:
+    if mine:
+        return InvalidInput(
+            "choose_plan",
+            f"{len(mine)} plans of the part's current analysis are recorded. Ask "
+            "the user which one they approved and pass its id (--plan PLAN_ID).",
+            choices=[
+                {
+                    "plan_id": p.plan_id,
+                    "mode": p.mode,
+                    "setups": "?" if p.setups is None else str(p.setups),
+                    "shop": p.shop_fingerprint,
+                    "requested": datetime.fromtimestamp(p.created_at, UTC)
+                    .isoformat(timespec="seconds")
+                    .replace("+00:00", "Z"),
+                }
+                for p in mine
+            ],
+        )
+    older = [p for p in recorded if p.state == "succeeded"]
+    why = (
+        f" The {len(older)} recorded plan(s) were made from another analysis of "
+        "the part (directions were added since): plan again."
+        if older
+        else ""
+    )
+    return InvalidInput(
+        "no_recorded_plan",
+        f"No plan of the part's current analysis {report.report_id} is recorded: "
+        f"run plan_top_first.py (or plan by script) first.{why}",
+    )
 
 
 # --------------------------------------------------------------------------
@@ -794,11 +843,57 @@ class Workspace:
 
     def _crib_bytes(self, shop: JobShop, crib: ToolLibrary | None) -> tuple[bytes, str]:
         """The crib library's exact bytes and upload name (a local read)."""
-        if crib is None and shop.effective.library is None:
-            crib = self.fusion.document_tools()
-        if isinstance(crib, ToolLibrary):
-            return crib.json_bytes, planning.library_name(crib)
-        return planning.library_bytes(shop.library, self.fusion)
+        try:
+            if crib is None and shop.effective.library is None:
+                crib = self.fusion.document_tools()
+                if not crib.tools:
+                    raise self._choose_library(
+                        shop, "The open document's tool library has no tools"
+                    )
+            if isinstance(crib, ToolLibrary):
+                return crib.json_bytes, planning.library_name(crib)
+            return planning.library_bytes(shop.library, self.fusion)
+        except FusionError as e:
+            if e.code != "no_cam_product":
+                raise
+            raise self._choose_library(
+                shop,
+                "The open document has no Manufacture data, so no tool library of "
+                "its own (a part opened from STEP has none)",
+            ) from e
+
+    def _choose_library(self, shop: JobShop, why: str) -> InvalidInput:
+        """``choose_library``, listing the libraries Fusion has (when it can)."""
+        choices: list[dict[str, str]] = []
+        with contextlib.suppress(CamKitError):
+            listed = self.fusion.libraries(("local", "cloud", "fusion"), max_results=40)
+            choices = [
+                {"location": r.location, "name": r.name, "url": r.url} for r in listed
+            ]
+        return InvalidInput(
+            "choose_library",
+            f"{why}. Ask the user which tool library to plan with and set it in "
+            f'{shop.path}: [library] source = "fusion_library" and url = "<url>" '
+            "(the plan skill's tool_libraries.py lists them).",
+            choices=choices,
+        )
+
+    def check_crib(self, shop: JobShop, crib: ToolLibrary | None = None) -> str:
+        """Read the plan's tool library now (a Fusion or file read, free) and
+        say what it is, so nothing metered runs before it is known usable.
+
+        Raises ``InvalidInput``: ``choose_library`` (no ``[library]`` and the
+        open document has no tools or no Manufacture data; ``choices`` lists
+        the libraries Fusion has), ``empty_tool_library``,
+        ``library_unreadable``; or ``FusionError`` ``library_not_found``.
+        """
+        data, name = self._crib_bytes(shop, crib)
+        tools = LibrarySnapshot.of(data).entries
+        if not tools:
+            raise InvalidInput(
+                "empty_tool_library", f"The tool library {name} has no tools."
+            )
+        return f"tool library: {name}, {len(tools)} tool(s), sha256 {sha256_hex(data)[:12]}"
 
     @staticmethod
     def _require_plan_inputs(shop: JobShop) -> None:
@@ -866,15 +961,17 @@ class Workspace:
         self,
         capture: Capture | None = None,
         *,
-        directions: Sequence[Vec3] = (),
+        directions: Sequence[Vec3] | None = None,
         refresh: bool = False,
     ) -> CacheStatus:
         """Would ``engine.analyze`` of ``capture`` spend? No analysis is started.
 
         ``capture`` defaults to :meth:`capture_selected_component` (a reused
-        archive, else a local Fusion export). The only request made is the
-        unmetered key validation, once per session. A cached analysis in a new
-        session is still re-read (unmetered) before it is returned.
+        archive, else a local Fusion export). Without ``directions`` it answers
+        for the part's current analysis, as ``engine.analyze`` does. The only
+        request made is the unmetered key validation, once per session. A
+        cached analysis in a new session is still re-read (unmetered) before
+        it is returned.
         """
         source = capture if capture is not None else self.capture_selected_component()
         self.engine.identity()
@@ -924,6 +1021,49 @@ class Workspace:
             start_directions=start_directions,
             refresh=refresh,
         )
+
+    def select_plan(
+        self,
+        report: Report,
+        choice: str | None = None,
+        *,
+        source: Capture,
+        shop: JobShop | None = None,
+        crib: LibraryRef | None = None,
+    ) -> Plan:
+        """The plan the user approved, never a new one by surprise.
+
+        ``choice`` is a plan id from :meth:`plans` (or a unique prefix of 8 or
+        more characters), read back unmetered; or a name, ``top-only``,
+        ``top-first`` or ``free``, which states that request again from the
+        current shop inputs (and ``crib``) and reuses its recorded plan
+        (``reuse_only`` raises ``would_spend`` when none is). None takes the
+        one recorded plan of ``report``. Raises ``InvalidInput``:
+        ``choose_plan`` when several are recorded (``choices`` lists them),
+        ``no_recorded_plan``, ``unknown_plan`` or ``plan_report_changed``
+        (directions were added since that plan: plan again).
+        """
+        if choice in PLAN_NAMES:
+            shop = shop if shop is not None else self.shop_inputs(source)
+            if choice == "free":
+                return self.plan(report, shop=shop, crib=crib)
+            top = report.direction_along(source.to_part_direction(shop.frame.z_axis))
+            if choice == "top-only":
+                return self.plan(report, shop=shop, crib=crib, only_directions=[top])
+            return self.plan(report, shop=shop, crib=crib, start_directions=[top])
+        if choice is None:
+            recorded = self.plans()
+            mine = [
+                p
+                for p in recorded
+                if p.state == "succeeded" and p.report_id == str(report.report_id)
+            ]
+            if len(mine) != 1:
+                raise _plan_choice(report, mine, recorded)
+            choice = mine[0].plan_id
+        plan = self.engine.recorded_plan(report, choice)
+        self._plans.append(plan)
+        return plan
 
     # ---------------------------------------------------- preview and apply
 

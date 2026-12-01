@@ -67,6 +67,7 @@ ROTATED = [
     0.0,
     1.0,
 ]
+SHOP_LIBRARY_URL = "systemlibraryroot://Samples/Milling Tools (Metric).json"
 LIBRARY_JSON = json.dumps(
     {
         "data": [
@@ -134,11 +135,14 @@ class FakeFusion:
         self.exports = 0
         self.unit_statement = b""
         """A STEP length-unit declaration written into every export."""
+        self.cam_product = True
+        """False: a part opened from STEP, with no Manufacture data yet."""
         self.host.tools.update(
             {
                 "kit_context": self._context,
                 "kit_capture": self._capture,
                 "kit_tool_library": self._library,
+                "kit_tool_libraries": self._libraries,
             }
         )
 
@@ -216,12 +220,29 @@ class FakeFusion:
         )
 
     def _library(self, args: dict[str, object]) -> dict[str, object]:
+        source = str(args.get("source", "document"))
+        if source == "document" and not self.cam_product:
+            message = "This document has no CAM (Manufacture) product yet."
+            return error(message, {"error": message, "code": "no_cam_product"})
+        if source == "url" and args.get("url") != SHOP_LIBRARY_URL:
+            message = f"No tool library at '{args.get('url')}'."
+            return error(message, {"error": message, "code": "library_not_found"})
         return ok(
             {
-                "source": "document",
-                "url": None,
+                "source": source,
+                "url": args.get("url"),
                 "json": LIBRARY_JSON,
                 "sha256": hashlib.sha256(LIBRARY_JSON.encode()).hexdigest(),
+            }
+        )
+
+    def _libraries(self, args: dict[str, object]) -> dict[str, object]:
+        return ok(
+            {
+                "libraries": [
+                    {"location": "local", "name": "Shop", "url": SHOP_LIBRARY_URL}
+                ],
+                "truncated": False,
             }
         )
 
@@ -288,6 +309,7 @@ __all__ = [
     "IDENTITY",
     "LIBRARY_JSON",
     "ROTATED",
+    "SHOP_LIBRARY_URL",
     "SHOP_TOML",
     "FakeDocument",
     "FakeEngine",

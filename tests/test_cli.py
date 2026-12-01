@@ -20,6 +20,7 @@ from engine.fake import KEY_ID, ORG_ID
 from ws_fakes import (
     API_KEY,
     DATA_FILE,
+    SHOP_LIBRARY_URL,
     SHOP_TOML,
     FakeEngine,
     FakeFusion,
@@ -731,8 +732,101 @@ def test_directions_recipe_lists_adds_and_spends_only_with_go(
         "directions": [{"x": 0.0, "y": -1.0, "z": 0.0}]
     }
     assert "added to the part: 1" in out and "(0, -1, 0): candidate (0, -1, 0)" in out
-    assert "directions=[Vec3(0.0, -1.0, 0.0)]" in out
+    assert "job.engine.analyze(source.step)" in out
 
-    assert recipe.main(["--add", "0", "-1", "0"]) == 0  # recorded: no new spend
-    assert "METERED next" not in capsys.readouterr().out
+    # The listing is now the part's current analysis, unpaid.
+    assert recipe.main([]) == 0
+    out = capsys.readouterr().out
+    assert "METERED next" not in out and "added to the part: 1" in out
+    # Adding it again, alone or in a longer list, is refused before spending.
+    assert recipe.main(["--add", "0", "-1", "0", "--add", "-1", "0", "0"]) == 2
+    assert "already added to the part" in capsys.readouterr().err
     assert engine.count("update_part") == 2
+
+
+def test_plan_recipe_stops_before_any_spend_without_a_tool_library(
+    fusion: FakeFusion,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Review r2 (docs 1): a part opened from STEP has no Manufacture data, so
+    # the document library failed only after the analysis was paid for.
+    engine = FakeEngine()
+    fusion.cam_product = False
+    real = Workspace.active
+    with real(engine_factory=engine_factory(engine)) as job:
+        job.info.shop_file.write_text(SHOP_TOML.replace('source = "document"', ""))
+        job.info.shop_file.write_text(
+            job.info.shop_file.read_text().replace("[library]\n", "")
+        )
+
+    def active(*args: Any, **kwargs: Any) -> Workspace:
+        return real(*args, engine_factory=engine_factory(engine), **kwargs)
+
+    monkeypatch.setattr(Workspace, "active", staticmethod(active))
+    recipe = _plan_recipe("plan_top_first")
+    assert recipe.main(["--go"]) == 2
+    err = capsys.readouterr().err
+    assert "choose_library" in err and SHOP_LIBRARY_URL in err
+    assert engine.seen == []  # not even the key check: nothing was sent
+
+    with real(engine_factory=engine_factory(engine)) as job:
+        job.info.shop_file.write_text(
+            job.info.shop_file.read_text()
+            + f'\n[library]\nsource = "fusion_library"\nurl = "{SHOP_LIBRARY_URL}"\n'
+        )
+    assert recipe.main([]) == 0
+    out = capsys.readouterr().out
+    assert "tool library: fusion-library.json, 1 tool(s)" in out
+    assert "METERED next: 1 analysis" in out
+
+    libraries = _plan_recipe("tool_libraries")
+    assert libraries.main(["--find", "milling"]) == 0
+    assert SHOP_LIBRARY_URL in capsys.readouterr().out
+    assert libraries.main(["--url", SHOP_LIBRARY_URL]) == 0
+    assert "1 tool(s)" in capsys.readouterr().out
+
+
+def test_toolpath_recipe_takes_the_approved_plan_and_never_guesses(
+    fusion: FakeFusion,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Review r2 (docs 4, 5): the recipes rebuilt a top-only plan by default,
+    # whatever plan the user had approved.
+    engine = FakeEngine()
+    real = Workspace.active
+    with real(engine_factory=engine_factory(engine)) as job:
+        job.info.shop_file.write_text(SHOP_TOML)
+
+    def active(*args: Any, **kwargs: Any) -> Workspace:
+        return real(*args, engine_factory=engine_factory(engine), **kwargs)
+
+    monkeypatch.setattr(Workspace, "active", staticmethod(active))
+    calculate = _plan_recipe("calculate_toolpaths")
+    assert calculate.main([]) != 0
+    assert "would_spend" in capsys.readouterr().err  # nothing analyzed yet
+
+    with real(engine_factory=engine_factory(engine)) as job:
+        source = job.capture_selected_component()
+        report = job.engine.analyze(source.step)
+        top = report.direction_along(
+            source.to_part_direction(job.shop_inputs().frame.z_axis)
+        )
+        only = job.plan(report, only_directions=[top])
+    assert calculate.main([]) == 0  # the one recorded plan
+    out = capsys.readouterr().out
+    assert str(only.plan_id) in out and "METERED next: 1 toolpath" in out
+
+    with real(engine_factory=engine_factory(engine)) as job:
+        first = job.plan(report, start_directions=[top])
+    assert calculate.main([]) == 2
+    err = capsys.readouterr().err
+    assert "choose_plan" in err
+    assert str(only.plan_id) in err and str(first.plan_id) in err
+    assert calculate.main(["--plan", str(first.plan_id)[:8]]) == 0
+    assert str(first.plan_id) in capsys.readouterr().out
+    plans = engine.count("create_plan")
+    assert calculate.main(["--plan", "top-only"]) == 0
+    assert str(only.plan_id) in capsys.readouterr().out
+    assert engine.count("create_plan") == plans

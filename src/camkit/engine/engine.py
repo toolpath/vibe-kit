@@ -83,6 +83,7 @@ from .inputs import PlanInputs
 from .mesh import AnalysisMesh, MeshFormat
 from .receipts import MemoryReceiptStore, Receipt, ReceiptConflict, ReceiptStore
 from .records import (
+    SERVED_DIRECTION_TOL,
     Datasheet,
     Datasheets,
     KeyIdentity,
@@ -312,6 +313,55 @@ def _alloc_fingerprint(tenant: str, operation: str, key: dict[str, object]) -> s
 
 def _part_key(digest: str, suffix: str) -> dict[str, object]:
     return {"digest": digest, "suffix": suffix}
+
+
+def _canonical_directions(directions: Sequence[Vec3]) -> tuple[Vec3, ...]:
+    """``directions`` without repeats (within ``SERVED_DIRECTION_TOL``), sorted.
+
+    The part keeps added directions as a set, so the order and repetition of a
+    request change nothing the Engine does; one canonical list makes one
+    fingerprint, and so one spend.
+    """
+    kept: list[Vec3] = []
+    for d in sorted(directions, key=lambda v: (v.x, v.y, v.z)):
+        if not any((d - k).length() < SERVED_DIRECTION_TOL for k in kept):
+            kept.append(d)
+    return tuple(kept)
+
+
+def _body_directions(rec: Receipt) -> tuple[Vec3, ...]:
+    """The directions an analyze receipt's request added (none for a plain one)."""
+    try:
+        body = obj(loads(rec.request), "receipt.request").get("body")
+    except CamKitError:
+        return ()
+    raw = body.get("directions") if isinstance(body, dict) else None
+    out: list[Vec3] = []
+    for d in raw if isinstance(raw, list) else []:
+        if not isinstance(d, dict):
+            continue
+        x, y, z = d.get("x"), d.get("y"), d.get("z")
+        if (
+            isinstance(x, int | float)
+            and isinstance(y, int | float)
+            and isinstance(z, int | float)
+        ):
+            out.append(Vec3(float(x), float(y), float(z)))
+    return tuple(out)
+
+
+def _covers(served: Sequence[Vec3], asked: Sequence[Vec3]) -> bool:
+    """Every ``asked`` direction is among the ``served`` added ones."""
+    have = [v.normalized() for v in served if v.length() > 0]
+    return all(
+        any((a.normalized() - h).length() < SERVED_DIRECTION_TOL for h in have)
+        for a in asked
+    )
+
+
+def _asked(recs: Sequence[Receipt]) -> tuple[Vec3, ...]:
+    """Every direction added to the part by these analyze receipts."""
+    return _canonical_directions([d for r in recs for d in _body_directions(r)])
 
 
 def _analyze_request(part_id: str, directions: tuple[Vec3, ...]) -> dict[str, object]:
@@ -798,29 +848,40 @@ class Engine:
     # ---------------------------------------------------------------- analyze
 
     def analyze(
-        self, source: Path, *, directions: Sequence[Vec3] = (), refresh: bool = False
+        self,
+        source: Path,
+        *,
+        directions: Sequence[Vec3] | None = None,
+        refresh: bool = False,
     ) -> Report:
         """Analyze a STEP (or other CAD) file and return its report.
 
-        Identical bytes reuse the same part and, for the same ``directions``,
-        the same analysis. ``refresh=True`` runs (and pays for) a new analysis.
+        Identical bytes reuse the same part. Without ``directions`` the result
+        is the part's current analysis: the newest recorded analysis that has
+        every direction this workspace's receipts added to the part (found by
+        unmetered reads), else the plain analysis (metered when not recorded).
+        ``refresh=True`` without ``directions`` runs (and pays for) a new plain
+        analysis, which has every direction the part keeps.
 
-        ``directions`` (unit vectors, part space) are added to the part for good:
-        this analysis and every later analysis and plan of the part look from
-        them too, and each becomes a candidate unless it is within 0.1 deg of a
-        direction the part has or its analysis fails. Read the served vectors
-        back with ``report.direction_along``. A later call with other
-        ``directions`` (or none) returns the analysis recorded for that call,
-        so pass the same ones again to reuse this report.
+        ``directions`` (unit vectors, part space; order and repeats do not
+        matter) are added to the part for good: this analysis and every later
+        analysis and plan of the part look from them too, and each becomes a
+        candidate unless it is within 0.1 deg of a direction the part has or
+        its analysis fails. Read the served vectors back with
+        ``report.direction_along``. The same ``directions`` again return the
+        analysis recorded for that request without paying; ``directions=()``
+        asks for the plain request's own analysis.
         """
         path = Path(source)
-        return self._run(lambda: self._analyze(path, tuple(directions), refresh))
+        asked = None if directions is None else tuple(directions)
+        return self._run(lambda: self._analyze(path, asked, refresh))
 
     @staticmethod
     def _read_source(
         path: Path, directions: tuple[Vec3, ...]
-    ) -> tuple[bytes, str, str]:
-        """The source bytes, their digest and file suffix, after local checks."""
+    ) -> tuple[bytes, str, str, tuple[Vec3, ...]]:
+        """The source bytes, their digest and file suffix, after local checks,
+        and ``directions`` in canonical order."""
         try:
             data = path.read_bytes()
         except OSError as e:
@@ -839,7 +900,8 @@ class Engine:
                     f"Direction {fmt_vec(d)} has length {d.length():.6g}; pass "
                     "a unit vector (Vec3.normalized())",
                 )
-        return data, sha256_hex(data), path.suffix.lower() or ".step"
+        canonical = _canonical_directions(directions)
+        return data, sha256_hex(data), path.suffix.lower() or ".step", canonical
 
     async def _part(
         self, tenant: str, data: bytes, digest: str, filename: str, suffix: str
@@ -873,15 +935,44 @@ class Engine:
         assert rec.resource_id is not None
         return rec
 
+    def _analyses(self, tenant: str, part_id: str) -> tuple[Receipt, ...]:
+        """Succeeded analyses of the part, newest first (receipts only)."""
+        return self.store.latest(tenant, "analyze", f"/v1/parts/{part_id}")
+
+    async def _current(self, tenant: str, part_id: str, digest: str) -> Report | None:
+        """The newest recorded analysis having every direction this store's
+        receipts added to the part (unmetered reads), or None when nothing was
+        added or no recorded analysis has them all."""
+        recs = self._analyses(tenant, part_id)
+        asked = _asked(recs)
+        if not asked:
+            return None
+        for rec in recs:
+            report = self._reports.get(rec.fingerprint)
+            if report is None:
+                report = await self._read_report(part_id, rec, digest)
+            if _covers(report.added_directions, asked):
+                self._reports[rec.fingerprint] = report
+                return report
+        return None
+
     async def _analyze(
-        self, path: Path, directions: tuple[Vec3, ...], refresh: bool
+        self, path: Path, asked: tuple[Vec3, ...] | None, refresh: bool
     ) -> Report:
-        data, digest, suffix = self._read_source(path, directions)
+        data, digest, suffix, directions = self._read_source(path, asked or ())
         filename = path.name[:255] or f"part{suffix}"
         ident = await self._ident()
         part_rec = await self._part(ident.tenant, data, digest, filename, suffix)
         assert part_rec.resource_id is not None
         part_id = part_rec.resource_id
+        if asked is None and not refresh:
+            try:
+                current = await self._current(ident.tenant, part_id, digest)
+            except EngineError as e:
+                self._part_gone(part_rec, e)
+                raise
+            if current is not None:
+                return current
 
         request = _analyze_request(part_id, directions)
         fp = _analyze_fingerprint(ident.tenant, digest, request)
@@ -939,22 +1030,25 @@ class Engine:
                 )
             report = await self._read_report(part_id, rec, digest)
         except EngineError as e:
-            if e.code in PART_GONE_CODES:
-                # The pinned part no longer holds these bytes (changed, expired
-                # after 15 days, deleted): the next call allocates a fresh part
-                # instead of repeating the refusal forever. Marked failed, not
-                # restarted: a pending claim of a live session would make every
-                # other session wait out the peer lease first.
-                with contextlib.suppress(ReceiptConflict):
-                    self.store.update(
-                        part_rec.fingerprint,
-                        attempt=part_rec.attempt,
-                        state="failed",
-                        error=e.code,
-                    )
+            self._part_gone(part_rec, e)
             raise
         self._reports[fp] = report
         return report
+
+    def _part_gone(self, part_rec: Receipt, e: EngineError) -> None:
+        if e.code in PART_GONE_CODES:
+            # The pinned part no longer holds these bytes (changed, expired
+            # after 15 days, deleted): the next call allocates a fresh part
+            # instead of repeating the refusal forever. Marked failed, not
+            # restarted: a pending claim of a live session would make every
+            # other session wait out the peer lease first.
+            with contextlib.suppress(ReceiptConflict):
+                self.store.update(
+                    part_rec.fingerprint,
+                    attempt=part_rec.attempt,
+                    state="failed",
+                    error=e.code,
+                )
 
     async def _read_report(self, part_id: str, rec: Receipt, digest: str) -> Report:
         """GET the part for the recorded job (unmetered; reauthorizes cache)."""
@@ -1395,6 +1489,49 @@ class Engine:
             )
         return plan
 
+    def recorded_plan(self, report: Report, plan_id: str) -> Plan:
+        """The plan ``plan_id`` this store recorded for ``report`` (unmetered).
+
+        ``plan_id`` may be a unique prefix of at least 8 characters. Raises
+        ``InvalidInput``: ``unknown_plan`` when no succeeded plan of the part
+        has that id, ``plan_report_changed`` when the plan was made from
+        another analysis of the part (directions were added since: plan again).
+        """
+        return self._run(lambda: self._recorded_plan(report, plan_id))
+
+    async def _recorded_plan(self, report: Report, plan_id: str) -> Plan:
+        ident = await self._ident()
+        want = plan_id.strip().lower()
+        recs = self.store.latest(
+            ident.tenant, "plan", f"/v1/parts/{report.part_id}/plans"
+        )
+        hits = [
+            r
+            for r in recs
+            if r.resource_id is not None
+            and len(want) >= 8
+            and r.resource_id.lower().startswith(want)
+        ]
+        if len({r.resource_id for r in hits}) != 1:
+            raise InvalidInput(
+                "unknown_plan",
+                f"No single recorded plan of part {report.part_id} has id {plan_id!r}",
+                choices=[{"plan_id": str(r.resource_id)} for r in recs[:20]],
+            )
+        rec = hits[0]
+        made_from = _result(rec).get("report_id")
+        if made_from not in (None, "None") and made_from != str(report.report_id):
+            raise InvalidInput(
+                "plan_report_changed",
+                f"Plan {rec.resource_id} was made from analysis {made_from}, not "
+                f"the part's current analysis {report.report_id} (directions were "
+                "added since, so features and preparationId may differ): plan again.",
+            )
+        fp = rec.fingerprint
+        if fp not in self._plans:
+            self._plans[fp] = await self._read_plan(report, rec)
+        return self._plans[fp]
+
     # --------------------------------------------------------------- toolpaths
 
     def toolpaths(self, plan: Plan, *, refresh: bool = False) -> ToolpathResult:
@@ -1714,16 +1851,24 @@ class Engine:
         return self._identity is not None
 
     def analysis_status(
-        self, source: Path, *, directions: Sequence[Vec3] = (), refresh: bool = False
+        self,
+        source: Path,
+        *,
+        directions: Sequence[Vec3] | None = None,
+        refresh: bool = False,
     ) -> CacheStatus:
         """Would ``analyze(source, ...)`` spend? Reads receipts only: no request.
 
         The key must have been validated in this session (``identity()``), else
         the state is ``identity_unknown``. A cached receipt in a new session is
         still re-read with an unmetered GET (it reauthorizes product access)
-        before it is returned. See ``CacheStatus``.
+        before it is returned. Without ``directions`` it answers for the part's
+        current analysis, like ``analyze``: the newest recorded one (its added
+        directions are confirmed by the unmetered read; when they fall short,
+        ``analyze`` asks for the plain analysis instead). See ``CacheStatus``.
         """
-        _data, digest, suffix = self._read_source(Path(source), tuple(directions))
+        asked = () if directions is None else tuple(directions)
+        _data, digest, suffix, canonical = self._read_source(Path(source), asked)
         ident = self._identity
         if ident is None:
             return _unknown_identity("analyze")
@@ -1739,7 +1884,20 @@ class Engine:
                 "No uploaded part is on record: it would be uploaded (unmetered), "
                 "then a metered analysis queued.",
             )
-        request = _analyze_request(part_id, tuple(directions))
+        if directions is None and not refresh:
+            recs = self._analyses(ident.tenant, part_id)
+            added = _asked(recs)
+            for current in recs if added else ():
+                known = self._reports.get(current.fingerprint)
+                if known is None or _covers(known.added_directions, added):
+                    return self._status_of(
+                        "analyze",
+                        current,
+                        current.fingerprint,
+                        part_id=part_id,
+                        session=known is not None,
+                    )
+        request = _analyze_request(part_id, canonical)
         fp = _analyze_fingerprint(ident.tenant, digest, request)
         rec = self.store.get(fp)
         if rec is None or refresh:

@@ -2,7 +2,7 @@
 
 Run pinned to the document, inside its job workspace:
 
-    camkit run --document HANDLE calculate_toolpaths.py [--plan top-only] [--go]
+    camkit run --document HANDLE calculate_toolpaths.py [--plan PLAN_ID] [--go]
 
 Apply builds Fusion operations from the plan's CAM export, which the Engine
 serves only after a toolpath calculation. Without --go this only reports
@@ -13,6 +13,11 @@ the export into the workspace, then prints the time per setup and the
 refused, empty and longest actions (an unmetered read). The Engine gives the
 plan's actions new ids on a calculation; the kit's operations do not depend on
 them. Nothing is written to Fusion.
+
+--plan takes the id of the plan the user approved (plan_top_first.py prints
+it), or top-only, top-first or free to state that request again. Without
+--plan the part's one recorded plan is used; with several it stops and lists
+them.
 """
 
 from __future__ import annotations
@@ -28,6 +33,10 @@ from camkit.workspace import JobShop
 
 def report_error(e: CamKitError) -> int:
     print(f"error [{e.code}]: {e.message}", file=sys.stderr)
+    for choice in e.choices:
+        print(
+            "  - " + ", ".join(f"{k}={v}" for k, v in choice.items()), file=sys.stderr
+        )
     return e.exit_code
 
 
@@ -45,7 +54,9 @@ def show_times(job: Workspace, plan: Plan, shop: JobShop) -> None:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--plan", choices=("top-only", "top-first", "free"), default="top-only"
+        "--plan",
+        metavar="PLAN",
+        help="plan id (or top-only, top-first, free); default: the one recorded",
     )
     parser.add_argument("--target", help="occurrence path ('' = root)")
     parser.add_argument("--go", action="store_true", help="spend: calculate them")
@@ -56,13 +67,7 @@ def main(argv: list[str]) -> int:
             source = job.capture_selected_component(args.target)
             shop = job.shop_inputs(source)
             report = job.engine.analyze(source.step)
-            top = report.direction_along(source.to_part_direction(shop.frame.z_axis))
-            if args.plan == "free":
-                plan = job.plan(report, shop=shop)
-            elif args.plan == "top-only":
-                plan = job.plan(report, shop=shop, only_directions=[top])
-            else:
-                plan = job.plan(report, shop=shop, start_directions=[top])
+            plan = job.select_plan(report, args.plan, source=source, shop=shop)
             print(repr(plan))
             status = job.engine.toolpaths_status(plan)
             print(status.summary())

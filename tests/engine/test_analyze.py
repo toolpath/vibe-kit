@@ -10,7 +10,12 @@ from pathlib import Path
 import httpx
 import pytest
 
-from camkit.engine import JobFailed, JobWaitInterrupted, SqliteReceiptStore
+from camkit.engine import (
+    JobFailed,
+    JobWaitInterrupted,
+    MemoryReceiptStore,
+    SqliteReceiptStore,
+)
 from camkit.errors import EngineError, InvalidInput
 from camkit.geometry import Vec3
 
@@ -89,10 +94,11 @@ def test_identical_digest_reuses_part_and_analysis(
     }
 
 
-def test_added_directions_are_kept_and_reused_per_request(
-    fake: FakeEngine, open_engine: Opener, source: Path
+def test_the_default_is_the_parts_current_analysis_after_an_add(
+    fake: FakeEngine, open_engine: Opener, source: Path, tmp_path: Path
 ) -> None:
-    engine = open_engine()
+    store = SqliteReceiptStore(tmp_path / "state.sqlite3")
+    engine = open_engine(store)
     front = Vec3(0, -1, 0)
     plain = engine.analyze(source)
     assert front in plain.directions().can_add
@@ -100,10 +106,76 @@ def test_added_directions_are_kept_and_reused_per_request(
     assert added.direction_along(front) == front
     assert added.directions().added == (front,)
     assert front not in added.directions().can_add
-    # The plain request is reused as recorded, without the added direction:
-    # pass the same directions again for the report that has it.
-    assert engine.analyze(source).report_id == plain.report_id
+    # Without directions: the analysis that has the added one, unpaid.
+    assert engine.analyze(source).report_id == added.report_id
+    assert engine.analysis_status(source).state == "cached"
+    # The plain request's own analysis is still there when asked for.
+    assert engine.analyze(source, directions=()).report_id == plain.report_id
     assert engine.analyze(source, directions=[front]).report_id == added.report_id
+    # A new session finds it from the receipts with unmetered reads.
+    again = open_engine(store)
+    again.identity()
+    assert again.analysis_status(source).state == "cached"
+    assert again.analyze(source).report_id == added.report_id
+    assert fake.count("update_part") == 2
+
+
+def test_an_add_before_any_plain_analysis_is_the_default(
+    fake: FakeEngine, open_engine: Opener, source: Path
+) -> None:
+    engine = open_engine()
+    added = engine.analyze(source, directions=[Vec3(0, -1, 0)])
+    engine.identity()
+    status = engine.analysis_status(source)
+    assert status.state == "cached" and not status.metered
+    assert engine.analyze(source).report_id == added.report_id
+    assert fake.count("update_part") == 1
+
+
+def test_direction_order_and_repeats_make_one_request(
+    fake: FakeEngine, open_engine: Opener, source: Path
+) -> None:
+    engine = open_engine()
+    a, b = Vec3(0, -1, 0), Vec3(-1, 0, 0)
+    first = engine.analyze(source, directions=[a, b])
+    assert engine.analysis_status(source, directions=[b, a, a]).state == "cached"
+    assert engine.analyze(source, directions=[b, a, b]).report_id == first.report_id
+    assert fake.count("update_part") == 1
+    assert fake.of("update_part")[0].json() == {
+        "directions": [{"x": -1.0, "y": 0.0, "z": 0.0}, {"x": 0.0, "y": -1.0, "z": 0.0}]
+    }
+
+
+def test_refresh_without_directions_makes_a_plain_analysis_the_current_one(
+    fake: FakeEngine, open_engine: Opener, source: Path
+) -> None:
+    engine = open_engine()
+    front = Vec3(0, -1, 0)
+    engine.analyze(source)
+    engine.analyze(source, directions=[front])
+    fresh = engine.analyze(source, refresh=True)
+    assert fake.count("update_part") == 3
+    assert fake.of("update_part")[2].body == b""  # plain: no body
+    assert fresh.directions().added == (front,)  # the part keeps it
+    assert engine.analyze(source).report_id == fresh.report_id
+    assert fake.count("update_part") == 3
+
+
+def test_an_add_that_finished_out_of_order_is_not_the_current_one(
+    fake: FakeEngine, open_engine: Opener, source: Path
+) -> None:
+    store = MemoryReceiptStore()
+    engine = open_engine(store)
+    a, b = Vec3(0, -1, 0), Vec3(-1, 0, 0)
+    with_a = engine.analyze(source, directions=[a])
+    with_b = engine.analyze(source, directions=[b])
+    assert with_b.directions().added == (a, b)
+    # Make the receipt of the first add the newest: its analysis lacks b.
+    recs = {r.fingerprint: r for r in store.receipts("analyze")}
+    first = next(r for r in recs.values() if r.job_id == str(with_a.job_id))
+    store.update(first.fingerprint, attempt=first.attempt, owner=first.owner)
+    fresh = open_engine(store)
+    assert fresh.analyze(source).report_id == with_b.report_id
     assert fake.count("update_part") == 2
 
 

@@ -123,7 +123,6 @@ def test_directions_a_plan_can_state_and_what_can_be_added() -> None:
     assert report().directions().can_add == ()
     near = replace(report(up), discovered_directions=(Vec3(0, 1, 1e-7),))
     assert near.directions().can_add == ()
-    assert "can add: 1\n  (1, 0, 0)" in d.summary()
 
 
 def test_shortfalls_truthiness() -> None:

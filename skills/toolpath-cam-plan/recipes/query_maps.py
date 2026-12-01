@@ -5,7 +5,8 @@ Run pinned to the document, inside its job workspace:
     camkit run --document HANDLE query_maps.py [--face 10] [--region 3]
         [--feature TAG] [--action ID] [--operation ID] [--tool KEY_OR_GUID]
 
-Unmetered: reads the recorded analysis and plan, the analysis mesh, an
+--plan takes a plan id (or top-only, top-first, free); without it the part's
+one recorded plan is used. Unmetered: reads the recorded analysis and plan, the analysis mesh, an
 already calculated CAM export and the Fusion document (no writes). Every link
 has a confidence (exact, high, medium, low, ambiguous, none) and why.
 """
@@ -22,7 +23,9 @@ from camkit.errors import CamKitError
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--plan", choices=("top-only", "top-first", "free"), default="top-only"
+        "--plan",
+        metavar="PLAN",
+        help="plan id (or top-only, top-first, free); default: the one recorded",
     )
     parser.add_argument("--face", type=int, action="append", default=[])
     parser.add_argument("--region", type=int, action="append", default=[])
@@ -37,13 +40,7 @@ def main(argv: list[str]) -> int:
             source = job.capture_selected_component()
             shop = job.shop_inputs(source)
             report = job.engine.analyze(source.step)
-            top = report.direction_along(source.to_part_direction(shop.frame.z_axis))
-            if args.plan == "free":
-                plan = job.plan(report, shop=shop)
-            elif args.plan == "top-only":
-                plan = job.plan(report, shop=shop, only_directions=[top])
-            else:
-                plan = job.plan(report, shop=shop, start_directions=[top])
+            plan = job.select_plan(report, args.plan, source=source, shop=shop)
             maps = job.maps(report, plan, source=source)
             print(maps.summary(args.limit))
             views = [
@@ -58,6 +55,8 @@ def main(argv: list[str]) -> int:
                 print("\n" + view.summary(args.limit))
     except CamKitError as e:
         print(f"error [{e.code}]: {e.message}", file=sys.stderr)
+        for choice in e.choices:
+            print("  - " + ", ".join(f"{k}={v}" for k, v in choice.items()))
         return e.exit_code
     return 0
 

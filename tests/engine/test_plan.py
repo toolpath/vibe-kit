@@ -250,3 +250,27 @@ def test_compare_refuses_other_kernel(
     assert e.value.code == "incomparable_plans"
     with pytest.raises(EngineError):
         other.feature(feature_tag(0))
+
+
+def test_recorded_plan_by_id_reads_without_planning_again(
+    fake: FakeEngine, open_engine: Opener, source: Path, tmp_path: Path
+) -> None:
+    store = SqliteReceiptStore(tmp_path / "state.sqlite3")
+    engine = open_engine(store)
+    report = engine.analyze(source)
+    plan = engine.plan(report, inputs(engine), only_directions=[TOP])
+    again = open_engine(store)
+    found = again.recorded_plan(again.analyze(source), str(plan.plan_id)[:8])
+    assert found.plan_id == plan.plan_id
+    assert fake.count("create_plan") == 1
+
+    with pytest.raises(InvalidInput) as e:
+        again.recorded_plan(report, "00000000")
+    assert e.value.code == "unknown_plan"
+
+    # After an add the part's current analysis is another one: plan again.
+    added = again.analyze(source, directions=[Vec3(0, -1, 0)])
+    assert again.analyze(source).report_id == added.report_id
+    with pytest.raises(InvalidInput) as e:
+        again.recorded_plan(added, str(plan.plan_id))
+    assert e.value.code == "plan_report_changed"

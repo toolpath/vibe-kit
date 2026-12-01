@@ -22,10 +22,12 @@ digests, the submitted request body and short error codes.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 import time
 import uuid
+from collections.abc import Iterable
 from contextlib import closing
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -112,6 +114,35 @@ class ReceiptStore(Protocol):
         cleared. Only for an explicit refresh or an abandoned allocation.
         Raises ``ReceiptConflict`` if another caller already restarted it."""
         ...
+
+    def latest(self, tenant: str, operation: str, path: str) -> tuple[Receipt, ...]:
+        """The ``succeeded`` receipts of ``tenant`` and ``operation`` whose
+        request path is ``path``, newest (``updated_at``) first. A read."""
+        ...
+
+
+def request_path(receipt: Receipt) -> str | None:
+    """The HTTP path of a receipt's stored request, if it has one."""
+    try:
+        request = json.loads(receipt.request)
+    except ValueError:
+        return None
+    path = request.get("path") if isinstance(request, dict) else None
+    return path if isinstance(path, str) else None
+
+
+def _latest(
+    rows: Iterable[Receipt], tenant: str, operation: str, path: str
+) -> tuple[Receipt, ...]:
+    found = [
+        r
+        for r in rows
+        if r.tenant == tenant
+        and r.operation == operation
+        and r.state == "succeeded"
+        and request_path(r) == path
+    ]
+    return tuple(sorted(found, key=lambda r: r.updated_at, reverse=True))
 
 
 def _new_key() -> str:
@@ -214,6 +245,11 @@ class MemoryReceiptStore:
             )
             self._rows[fingerprint] = r
             return r
+
+    def latest(self, tenant: str, operation: str, path: str) -> tuple[Receipt, ...]:
+        with self._lock:
+            rows = list(self._rows.values())
+        return _latest(rows, tenant, operation, path)
 
 
 _SCHEMA = """
@@ -367,6 +403,15 @@ class SqliteReceiptStore:
             ).fetchall()
         return tuple(_row(tuple(r)) for r in rows)
 
+    def latest(self, tenant: str, operation: str, path: str) -> tuple[Receipt, ...]:
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                f"SELECT {_COLUMNS} FROM engine_receipts_v1 WHERE tenant = ? AND "
+                "operation = ? AND state = 'succeeded'",
+                (tenant, operation),
+            ).fetchall()
+        return _latest((_row(tuple(r)) for r in rows), tenant, operation, path)
+
     def update(
         self,
         fingerprint: str,
@@ -502,3 +547,6 @@ class ReuseOnlyReceiptStore:
     def restart(self, fingerprint: str, *, attempt: int, owner: str) -> Receipt:
         found = self._inner.get(fingerprint)
         raise self._refuse("work" if found is None else found.operation)
+
+    def latest(self, tenant: str, operation: str, path: str) -> tuple[Receipt, ...]:
+        return self._inner.latest(tenant, operation, path)  # a read spends nothing
