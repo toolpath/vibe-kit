@@ -1,195 +1,173 @@
-# vibe-kit
+# vibe-kit: the Toolpath CAM Kit
 
-Skills that teach your AI agent to work with Toolpath: plan how to machine a part, load that plan
-into Autodesk Fusion as real setups and operations, and check the result for gouges and uncut
-material.
+Skills and a small command, `camkit`, that let your AI agent work with the part open in Autodesk
+Fusion: plan how to machine it with Toolpath, put that plan into Fusion as real setups and
+operations, and check the result for gouges and uncut material.
 
-You set your agent up once. After that you just talk to it:
+You set it up once. After that you just talk to your agent:
 
-> Plan `bracket.step` with Toolpath and tell me the setups, tools and cycle time.
+> Plan the part I have open in Fusion and tell me the setups, tools and cycle time.
 >
-> Load the plan into Fusion.
+> Put the plan into Fusion.
 >
 > Check it for gouges and anything left unmachined.
 
-This is an early draft, used so far with Claude Code on a Mac. Read
+This is an early version, used so far with Claude Code and Codex on a Mac. Read
 [What to expect](#what-to-expect) before relying on it.
 
 ## What you need
 
 | | |
 | --- | --- |
-| An AI agent that supports skills | [Claude Code](https://claude.com/claude-code) 2.1.275 or later is what this has been used with. [Other agents](#other-agents) are covered below. |
-| A Toolpath API key | From your organization's Toolpath Portal. Only an organization admin can create keys, and the key needs Core and Quoting access. API docs: <https://developers.toolpath.com> |
-| Autodesk Fusion | Only if you want plans loaded into Fusion. It needs the built-in MCP server (Preferences > General > API). |
-| Python on your machine | The skills use it behind the scenes; you never run it yourself. macOS already has it. |
-| Access to this repository | It is private, so your `git` must be able to reach it: run `gh auth login`, then `gh auth setup-git`. |
+| An AI agent that supports skills | [Claude Code](https://claude.com/claude-code) or Codex, on the same computer as Fusion. [Other agents](#other-agents) are covered below. |
+| Autodesk Fusion | Desktop Fusion with the Manufacture workspace (milling). No Fusion preference or MCP server needs turning on. |
+| A Toolpath API key | Only for planning. From your organization's Toolpath Portal; only an organization admin can create keys. API docs: <https://developers.toolpath.com> |
+| A Mac with Apple Silicon | Windows x64 is built but has not been tested yet. |
 
-## Step 1: Give your agent the skills
+You don't need Python, uv or Git: setup brings its own.
 
-### Claude Code
+## Step 1: Install the kit and give your agent the skills
 
-In a terminal:
+1. Get the release ZIP for your platform, `toolpath-cam-kit-<version>-macos-arm64.zip`, and its
+   `.sha256` file. Check it: `shasum -a 256 -c toolpath-cam-kit-<version>-macos-arm64.zip.sha256`.
+   (Releases are built with `packaging/build_dist.py`; see [development](docs/development.md).)
+2. Extract it and open **Set up Toolpath CAM Kit.command** (Windows: **Set up Toolpath CAM
+   Kit.cmd**). The file is not signed yet, so macOS blocks a double-click: right-click it and
+   choose **Open**, or choose **Open Anyway** in **System Settings > Privacy & Security**.
+3. Setup lists every folder it will write, then installs the `camkit` command, the Fusion add-in
+   and four skills for Claude Code (`~/.claude/skills`) and Codex (`~/.agents/skills`):
 
-```sh
-claude plugin install vibe-kit --marketplace toolpath/vibe-kit
-```
+   | Skill | What your agent can now do |
+   | --- | --- |
+   | `toolpath-cam-plan` | Analyze the open part, plan it, change one thing at a time, compare plans, plan 3+2 |
+   | `toolpath-cam-apply` | Put a plan into Fusion as setups and operations, generate them and report what Fusion made |
+   | `toolpath-cam-verify` | Check the plan's and Fusion's tool motion against the part |
+   | `toolpath-fusion-python` | Anything else in Fusion, through its Python API, with checks first |
 
-Or, inside Claude Code:
+4. Quit and reopen Fusion. The add-in starts with it.
 
-```
-/plugin marketplace add toolpath/vibe-kit
-/plugin install vibe-kit@vibe-kit
-```
-
-That is the whole install. It adds three skills, available in every project:
-
-| Skill | What your agent can now do |
-| --- | --- |
-| `toolpath-plan` | Analyze a part, plan it, change the plan, compare plans, produce 3+2 plans |
-| `toolpath-fusion` | Load a plan into Fusion and report what Fusion made of it |
-| `toolpath-verify` | Check a plan and its Fusion document for gouges and uncut surface |
-
-To confirm, type `/` in Claude Code and look for entries starting with `/vibe-kit:`. You don't
-need to call the skills by name; the agent picks the right one from what you ask.
-
-To get the latest version later:
-
-```sh
-claude plugin update vibe-kit@vibe-kit
-```
+The command is not on your PATH, so give its full path:
+`"$HOME/Library/Application Support/Toolpath/CAMKit/bin/camkit"`. Below it is written `camkit`.
+To update the skills later, run `camkit install-skills`. You don't need to call a skill by name;
+the agent picks the right one from what you ask.
 
 ### Other agents
 
-The skills are standard [Agent Skills](https://agentskills.io) folders, so agents such as Codex
-CLI, Gemini CLI, Cursor and VS Code Copilot can use them. This has not been tested yet.
+Agents that read `~/.agents/skills`, as Codex does, see the skills too. This has not been tested.
+The skills run everything through `camkit`, so the agent needs permission to run that command and
+to reach Fusion on this computer (localhost).
 
-1. Clone this repository somewhere permanent.
-2. Tell your agent where the skills are: the `skills/` folder of the clone. Each agent has its own
-   place to register skills (for example `~/.agents/skills/` for Codex CLI, Gemini CLI and
-   Copilot, or `.cursor/skills/` for Cursor). Link the three folders there; don't copy them out of
-   the clone, because the skills rely on the files beside them.
-3. Add Fusion's MCP server in your agent's MCP settings, as in Step 3.
+## Step 2: Give the kit your API key
 
-## Step 2: Give your agent your API key
-
-Your agent reads the key from the environment it runs in. In the terminal you start it from:
+Setup offers to store it. To do it later, in your own terminal:
 
 ```sh
-export TOOLPATH_API_KEY=tp_...
+camkit auth set
 ```
 
-Add that line to your shell profile so it is always set. If you would rather keep the key in a
-file only you can read, set `TOOLPATH_API_KEY_FILE` to the file's path.
+It goes into the macOS Keychain (Windows Credential Manager). A `TOOLPATH_API_KEY` environment
+variable overrides it. Don't paste the key into the chat; the kit never prints it.
 
-Don't paste the key into the chat, and don't commit it to a repository. The skills never print it.
+## Step 3: Check the connection to Fusion
 
-## Step 3: Connect your agent to Fusion
+```sh
+camkit doctor
+```
 
-Skip this step if you only want plans.
+It checks the install, the add-in and your key, and spends nothing. If Fusion is not running,
+`camkit fusion start` starts it and waits for the add-in. Then open a saved part and ask:
 
-1. Open Fusion.
-2. Go to **Preferences > General > API** and turn on the MCP server. Fusion now listens at
-   `http://127.0.0.1:27182/mcp`. It is reachable only from your own machine, and only while Fusion
-   is open.
-3. Connect your agent.
-   - **Claude Code:** installing the plugin already registered the server under the name `fusion`.
-     Run `/mcp` and check that `fusion` shows as connected. If Fusion was closed when you started
-     Claude Code, open Fusion and reconnect from that screen. To register it by hand:
+> What part do I have open in Fusion?
 
-     ```sh
-     claude mcp add --transport http fusion http://127.0.0.1:27182/mcp --scope user
-     ```
-   - **Other agents:** add an HTTP MCP server with that address in the agent's MCP settings.
-
-Before you let an agent work in Fusion:
-
-- **It adds setups to the open document, or creates a new one, and does not save.** Each new plan
-  replaces the setups the last one added; your own setups are left alone. Save what you want to keep.
-- **Close any dialog in Fusion first.** An open dialog blocks the agent until you dismiss it. If
-  the agent seems stuck, look at the Fusion window.
-- **Don't edit an operation while the agent is working.** An open Edit dialog blocks its changes.
+The first time, approve your agent running `camkit`. Codex's default sandbox blocks the connection
+to Fusion; allow network access for the session, for example
+`codex -s workspace-write -c sandbox_workspace_write.network_access=true`.
 
 ## Step 4: Process a part
 
-Start your agent in a folder where it can save results, and ask in your own words.
+Ask in your own words. The agent asks for anything it should not guess: material, stock,
+workholding and which tool library to use.
 
 **Plan it**
 
-> Plan ~/parts/bracket.step with Toolpath and summarize it.
+> Plan this part with Toolpath using my Kennametal library in Fusion, and summarize it.
 
-The agent uploads the part, has Toolpath analyze and plan it, and reports the setups, tools,
-machining time, and anything the plan leaves unmachined. Each plan is a billed API call.
+Analyses, plans and toolpath calculations are billed. The agent tells you what a step costs and
+waits for your go. Asking again for the same thing reuses the recorded result instead of paying
+twice.
 
 **Change it**
 
-Each change makes a new plan, and the agent tells you what moved.
-
-> Use a 12,000 rpm machine with 6 second tool changes.
+> Use a 12,000 rpm machine.
 >
 > Make the first setup from the top and let Toolpath work out the rest.
 >
-> Use the tools in my Kennametal library in Fusion.
->
 > Machine it in a single 3+2 setup, held from the bottom.
 
-**Load it into Fusion**
+Each change makes a new plan, and the agent tells you what moved.
 
-> Load that plan into Fusion.
+**Put it into Fusion**
 
-You get a new Fusion document with the part, stock, setups, tools and operations, and Fusion
-starts generating toolpaths. The agent reports how many operations came out clean and which have
-warnings.
+> Put that plan into Fusion.
 
-You can also point at things in Fusion. Select a face or an operation, then:
-
-> Machine the face I have selected as a wall from the −X side.
+The agent first shows every pass and how it will be built, then, on your go, adds setups and
+operations to the open document and generates them. Running it again creates nothing twice, and
+your own edits are kept. Where Fusion flags a known problem (a lead that collides, for example),
+the agent applies the known fix once and tells you.
 
 **Check it**
 
 > Check it for gouges and unmachined material.
 
-The agent compares the tool motion, both Toolpath's and what Fusion generated, against the part and
-tells you where a tool cut into the part or never reached a surface, and whether the cause is the
-plan or the import. The first time, it will ask to install three Python packages it needs for this.
+The agent compares the tool motion, Toolpath's and what Fusion generated, against the part and
+tells you where a tool cut into it or never reached a surface, by face and feature.
 
 ## What to expect
 
 Works today:
 
-- Planning, changing one thing at a time, and comparing plans.
-- Stating the first setup, forcing how a face is machined, limiting directions, real tool libraries.
-- Loading a plan into a new Fusion document. Across ten test parts, about four in five operations
-  generate cleanly in Fusion.
-- Checking for gouges and uncut surface.
+- Planning, changing one input at a time, comparing a top-only plan with a multi-setup plan.
+- Putting a plan into Fusion. Facing, adaptive, floor, wall and drill operations were built and
+  generated on one test plate; other kinds are built only when you accept them as untested.
+- 3+2: several plan setups in one Fusion setup, each tilted one with its own tool orientation.
+  Each later setup continues from the stock the one before left.
+- Checking motion for gouges and uncut surface.
 
 Know before you rely on it:
 
-- **A loaded Fusion document is a draft for a programmer to review, not a program to run.** Fusion
-  computes its own toolpaths from the plan's settings. Nothing is simulated or posted for a real
-  machine, and no fixture is modelled.
-- **Some operations come out empty or with warnings in Fusion**, mainly wall finishing passes and
-  some roughing passes. Your agent will list them.
+- **A Fusion document from the kit is a draft for a programmer to review, not a program to run.**
+  Fusion computes its own toolpaths from the plan's settings. Nothing is simulated or posted for a
+  real machine, and no fixture is modelled.
+- **The kit writes into the open document and never saves it.** Save what you want to keep.
+- **Close any dialog in Fusion first.** An open dialog blocks the agent until you dismiss it.
+- **Some operations come out empty or with warnings.** The agent lists every one. Passes with no
+  Fusion operation get a note in the setup saying why.
 - **3+2 is approximate on the planning side.** Toolpath plans each direction as its own setup with
-  no shared fixture. In Fusion the tilts can be loaded as one setup with a tool orientation each;
-  ask for that when you want it.
-- **Two requests are less polished than the rest:** acting on what you have selected in Fusion, and
-  planning with a tool library from Fusion. Both work, but the agent has to do more of the work
-  itself, so check its result.
+  no shared fixture.
 - **A plan can report no issues and still leave material.** Ask for the check.
-- **Machining time does not include tool changes.** Your agent adds them and says so.
-- Not built yet: quoting, loading into your existing Fusion setups, Windows testing.
+- **Evidence is thin.** Everything above ran on one synthetic plate on one Mac. No customer part
+  has been run, and the motion check has not yet run end to end on a live document.
+- Not built yet: turning, posting, quoting, a signed macOS setup, testing on Windows.
 
 ## If something goes wrong
 
 | What you see | What to do |
 | --- | --- |
-| The agent says there is no API key | Set `TOOLPATH_API_KEY` in the terminal and start the agent again. |
-| The install cannot reach the repository | Run `gh auth login`, then `gh auth setup-git`, and try again. |
-| `fusion` is not connected | Open Fusion, check the MCP server is on in Preferences, then reconnect from `/mcp`. |
-| The agent's Fusion steps hang or time out | Look at Fusion: dismiss any dialog. Then tell the agent to continue. |
-| Fusion closes unexpectedly | Reopen it and tell the agent. Unsaved documents are lost; the plans are not, and can be loaded again. |
+| No API key (`missing_api_key`) | Run `camkit auth set` in your terminal, or set `TOOLPATH_API_KEY`. |
+| The agent cannot reach Fusion (`fusion_unavailable`) | Run `camkit fusion start`, then `camkit doctor`. |
+| `camkit doctor` says the add-in is not healthy | It shows the add-in's log. Run `camkit repair`, then quit and reopen Fusion. |
+| The agent's Fusion steps hang (`fusion_blocked`) | Look at Fusion, dismiss any dialog, and tell the agent to continue. |
+| Fusion closed unexpectedly (`fusion_crashed`) | Run `camkit fusion start`, reopen the document and tell the agent. Unsaved changes are lost; the plans are not, and can be put in again without paying again. |
+| `save_required` | Save the design in Fusion first. Planning needs a saved design. |
+| `stale_document` | You switched documents. The agent asks which one you mean. |
+| `loopback_denied` in Codex | Allow network access for the session (Step 3). |
 
-## Working on the kit itself
+`camkit uninstall` removes the kit but keeps your jobs, Fusion documents and edited skills.
 
-See [`docs/development.md`](docs/development.md).
+## More
+
+- [Overview](docs/overview.md): what works and the evidence for it, known limitations.
+- [Agent guide](docs/agent-guide.md): how the agent uses the kit.
+- [Architecture](docs/architecture.md), [mapping](docs/mapping.md) and
+  [decisions](docs/decisions/README.md): how it is built and why.
+- [Development](docs/development.md): working on the kit itself.
