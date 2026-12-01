@@ -335,6 +335,10 @@ def region_overlay(part_dir: str, result_path: str, run_dir: str | None = None, 
             body = component.meshBodies.addByTriangleMeshData(
                 [c / 10 for c in coordinates], list(range(count)), normals, list(range(count)))
             body.name = group["name"]
+            # Fusion paints a mesh by its face groups and draws every triangle's edges unless told
+            # not to: the body would show neither its appearance nor a smooth surface.
+            body.displayOverrides.isSuppressFaceGroupColors = True
+            body.displayOverrides.isSuppressTriangleEdges = True
             name, rgb = look(i, group)
             if name not in made:
                 made[name] = feature_appearance(design, "overlay " + name, rgb)
