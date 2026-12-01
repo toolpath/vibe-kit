@@ -161,7 +161,10 @@ class FakeHost:
         return self
 
     def __exit__(self, *exc: object) -> None:
-        self.server.shutdown()
+        # shutdown() waits forever for a serve_forever that never started.
+        if self._thread.is_alive():
+            self.server.shutdown()
+            self._thread.join(10.0)
         self.server.server_close()
 
 

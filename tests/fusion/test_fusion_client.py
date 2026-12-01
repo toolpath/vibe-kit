@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -210,7 +211,7 @@ def _operations(args: dict[str, object]) -> dict[str, object]:
 
 
 @pytest.fixture
-def host(tmp_path: Path) -> FakeHost:
+def host(tmp_path: Path) -> Iterator[FakeHost]:
     fake = FakeHost()
     fake.tools.update(
         kit_context=_context,
@@ -222,7 +223,8 @@ def host(tmp_path: Path) -> FakeHost:
         {"attributes": {k: str(v) for k, v in args.items() if k.endswith("_id")}}
     )
     fake.publish(tmp_path)
-    return fake
+    yield fake
+    fake.__exit__()  # also when a test never entered it
 
 
 def test_context_capture_targets_and_handle(host: FakeHost, tmp_path: Path) -> None:

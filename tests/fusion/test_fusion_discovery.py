@@ -23,23 +23,29 @@ def test_no_records_is_fusion_unavailable(tmp_path: Path) -> None:
 
 
 def test_stale_and_malformed_records_are_dropped(tmp_path: Path) -> None:
-    with FakeHost() as live, FakeHost() as other:
+    with FakeHost() as live, FakeHost() as other, FakeHost() as refused:
         live.publish(tmp_path)
         other.publish(tmp_path, port=closed_port())  # nothing listens there
-        FakeHost().publish(tmp_path, token="not-its-token")  # refused
+        refused.publish(tmp_path, token="not-its-token")  # a live host says 401
         (tmp_path / "junk.json").write_text("{not json")
         assert len(read_records(tmp_path)) == 3
         record, hello = choose(None, tmp_path)
         assert record.instance_id == live.instance == hello.instance_id
+        assert refused.requests == 1
 
 
 def test_a_record_that_cannot_be_sent_is_dropped(tmp_path: Path) -> None:
     # One corrupt record must not take down discovery of the live instance.
     with FakeHost() as live:
         live.publish(tmp_path)
-        FakeHost().publish(tmp_path, token="tök")
-        FakeHost().publish(tmp_path, token="tok\r\nX-Injected: 1")
-        FakeHost().publish(tmp_path, port=70000)
+        for bad in (
+            {"token": "tök"},
+            {"token": "tok\r\nX-Injected: 1"},
+            {"port": 70000},
+        ):
+            unsent = FakeHost()
+            unsent.publish(tmp_path, **bad)
+            unsent.__exit__()
         assert len(read_records(tmp_path)) == 1
         record, _ = choose(None, tmp_path)
         assert record.instance_id == live.instance

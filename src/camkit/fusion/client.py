@@ -14,7 +14,7 @@ from camkit.geometry import Frame, Vec3
 from camkit.ids import DocumentHandle, InstanceId
 
 from ._discovery import HostHello, InstanceRecord, choose
-from ._transport import HostTransport
+from ._transport import READ_TIMEOUT_S, HostTransport
 from .records import (
     CamTree,
     Capture,
@@ -134,15 +134,24 @@ class Fusion:
     @classmethod
     @contextlib.contextmanager
     def connect(
-        cls, instance: str | None = None, *, runtime_dir: Path | None = None
+        cls,
+        instance: str | None = None,
+        *,
+        runtime_dir: Path | None = None,
+        read_timeout_s: float = READ_TIMEOUT_S,
     ) -> Iterator[Fusion]:
         """Connect to the one running add-in, or to ``instance`` when several run.
+
+        ``read_timeout_s`` bounds the wait for a reply to a call that names no
+        ``timeout_s`` of its own.
 
         Raises ``FusionError`` with code ``fusion_unavailable``, ``choose_instance``
         (``choices`` lists the instances) or ``host_incompatible``.
         """
         record, hello = choose(instance, runtime_dir)
-        transport = HostTransport(record.port, record.token)
+        transport = HostTransport(
+            record.port, record.token, read_timeout_s=read_timeout_s
+        )
         try:
             transport.initialize()
             yield cls(transport, record, hello)
