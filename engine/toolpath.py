@@ -6,7 +6,7 @@
     python3 engine/toolpath.py library <tool-library.json>
     python3 engine/toolpath.py summary <part> [RUN]
     python3 engine/toolpath.py diff <part> RUN_A RUN_B
-    python3 engine/toolpath.py regions <part> [--near-area MM2] [--kind KIND] [--region N]
+    python3 engine/toolpath.py regions <part> [--near-area MM2] [--kind KIND] [--region N] [--at X Y Z]
 
 Every command takes --out DIR (default ./out). Results go to <out>/<part>/ and, per plan,
 <out>/<part>/run-N/. summary, diff and regions read those files and use no network. The key and
@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -25,6 +26,7 @@ import zipfile
 from typing import Any, List, Optional
 
 import api
+import region_mesh
 from api import Json
 
 DEFAULTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "defaults.json")
@@ -205,9 +207,18 @@ def diff(request_a: Json, request_b: Json, a: Json, b: Json) -> Json:
     return {k: v for k, v in out.items() if v}
 
 
-def regions(part: Json, kind: Optional[str] = None, near_area: Optional[float] = None, region: Optional[int] = None) -> List[Json]:
+def regions(
+    part: Json,
+    kind: Optional[str] = None,
+    near_area: Optional[float] = None,
+    region: Optional[int] = None,
+    where: Optional[dict] = None,
+    at: Optional[List[float]] = None,
+) -> List[Json]:
     """With `region`, every feature on that region; else the regions of `kind`, by closeness to
-    `near_area` (top 10) when it is given."""
+    `near_area` (top 10) when it is given. `where` (`region_mesh.geometries`) adds each region's
+    centroid, normal and box, and with it `at`, a face's centroid, lists the 5 regions whose
+    centroids lie nearest."""
     if region is not None:
         return [
             {k: f.get(k) for k in ("featureTag", "featureType", "machiningDirection", "regionIdxs")}
@@ -219,9 +230,20 @@ def regions(part: Json, kind: Optional[str] = None, near_area: Optional[float] =
         for r in part.get("regions") or []
         if kind is None or (r.get("shapeKind") or "").lower() == kind.lower()
     ]
+    if where is not None:
+        found = [{**r, **where.get(r["idx"], {})} for r in found]
     if near_area is not None:
         found = sorted(found, key=lambda r: abs(r["area"] - near_area))[:10]
+    if at is not None:
+        placed = [dict(r, distance=round(math.dist(at, r["centroid"]), 3)) for r in found if r.get("centroid")]
+        found = sorted(placed, key=lambda r: r["distance"])[:5]
     return found
+
+
+def region_geometries(part_dir: str, part: Json) -> Optional[dict]:
+    """Where each region lies, from the part's saved mesh.stl; None before `mesh` has saved one."""
+    path = os.path.join(part_dir, "mesh.stl")
+    return region_mesh.geometries(part, region_mesh.read_stl(path)) if os.path.exists(path) else None
 
 
 def load_summary(part_dir: str, run: str) -> Json:
@@ -365,6 +387,7 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--kind")
     c.add_argument("--near-area", type=float)
     c.add_argument("--region", type=int)
+    c.add_argument("--at", type=float, nargs=3, metavar=("X", "Y", "Z"), help="a face's centroid, mm")
     return p
 
 
@@ -386,7 +409,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
         )
     elif args.command == "regions":
-        emit(regions(read_json(os.path.join(part_dir, "part.json")), args.kind, args.near_area, args.region))
+        part = read_json(os.path.join(part_dir, "part.json"))
+        where = region_geometries(part_dir, part)
+        if args.at is not None and where is None:
+            print(f"error: no mesh.stl for this part; run `mesh {args.part}` first", file=sys.stderr)
+            return 2
+        emit(regions(part, args.kind, args.near_area, args.region, where, args.at))
     else:
         try:
             client = api.Client(api.api_key())

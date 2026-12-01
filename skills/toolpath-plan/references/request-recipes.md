@@ -111,7 +111,10 @@ excluded direction comes back in `issues` or as untouched regions.
 
 ## Machine a face a particular way
 
-1. Find the region: `regions <part> --kind Plane --near-area <mm2>`.
+1. Find the region. From a face picked in Fusion, by its centroid in mm:
+   `regions <part> --at X Y Z` lists the five regions whose centroids lie nearest, with their
+   distance (needs `mesh <part>` to have run once). Without a position, by kind and area:
+   `regions <part> --kind Plane --near-area <mm2>`.
 2. List its features: `regions <part> --region N`. Pick the reading you want (for example
    `wall` from −X in place of `slanted_face` from +Y).
 3. State a setup in that direction with that feature (planSpec above), without `exclusiveRegions`.
