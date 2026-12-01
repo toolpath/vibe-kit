@@ -39,6 +39,12 @@ FALLBACK_RETRACT_ABOVE_TOP_MM = 5.0
 STAY_DOWN_ANYWHERE_MM = 10000.0
 
 
+# A 2D contour's lead arc. The export states no leads, and Fusion's default (a tenth of the tool
+# across, with a line and a vertical arc as long) does not fit a hole or pocket little wider than
+# the tool: Fusion then leaves the contour out, "the given lead parameters would cause a collision".
+CONTOUR_LEAD_RADIUS_MM = 0.1
+
+
 def mm(value):
     return {"expression": f"{value:.6f} mm"}
 
@@ -429,8 +435,19 @@ def contour(op, wcs, chains, tool_side, stock):
     if op.get("feed_out_above") is not None and levels:
         feed_out = levels[0] + op["feed_out_above"]
     selection = {"param": "contours", "kind": "curves", "chains": fusion_chains(chains, tool_side)}
-    optional = heights(bottom, top, op, feed_out=feed_out)
+    optional = {**heights(bottom, top, op, feed_out=feed_out), **short_leads()}
     return [FusionOp(op["name"], "contour2d", params, selection, optional=optional)]
+
+
+def short_leads():
+    """Leads that fit wherever the tool does: the smallest arc in and out, with no line and no
+    vertical arc."""
+    return {
+        "entry_radius": mm(CONTOUR_LEAD_RADIUS_MM),
+        "entry_distance": mm(0),
+        "entry_verticalRadius": mm(0),
+        "exit_sameAsEntry": True,
+    }
 
 
 def wall(op, wcs):
@@ -583,7 +600,9 @@ def surface(op, wcs):
     params = stock_to_leave(op)
     if op["stepover"]:
         params["stepover"] = mm(op["stepover"])
-    optional = {**travel, **climbing(op, "scallop")}
+    # Fusion will not combine a boundary overlap with the shaft and holder check, and warns on
+    # every scallop that has both; the check is tp-rs's, the overlap only Fusion's default.
+    optional = {**travel, **climbing(op, "scallop"), "boundaryOverlap": mm(0)}
     if op.get("containment"):
         # tp-rs states where the tool may stand, its edge offsets in the curves: Fusion's
         # 'inside', bounding the tool rather than its contact point.
