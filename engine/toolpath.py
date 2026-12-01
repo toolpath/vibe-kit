@@ -4,6 +4,8 @@
     python3 engine/toolpath.py directions <part> [--add X Y Z ...]
     python3 engine/toolpath.py plan <part> [--overrides FILE.json] [--plan-only]
     python3 engine/toolpath.py toolpaths <part> [RUN]
+    python3 engine/toolpath.py spec <part> [RUN] [--feature SETUP R ...] [--skip R ...] [--exclusive SETUP R ...]
+                                   [--add-setup X Y Z] [--unskip R ...] [--type TYPE]
     python3 engine/toolpath.py mesh <part>
     python3 engine/toolpath.py library <tool-library.json>
     python3 engine/toolpath.py summary <part> [RUN]
@@ -93,7 +95,9 @@ def summarize(part: Json, plan: Json, machining: Optional[Json]) -> Json:
     features cover."""
     calculated = machining is not None
     machining = machining or {"setups": plan.get("setups") or []}
-    features = {tag(f["featureTag"]): f for f in part.get("features") or []}
+    # The plan's own features too: those a plan spec stated by region, and what is left of a part
+    # feature that lost regions to one.
+    features = {tag(f["featureTag"]): f for f in [*(part.get("features") or []), *(plan.get("trimmedFeatures") or [])]}
     regions = {r["idx"]: r for r in part.get("regions") or []}
     directions = {s["idx"]: s.get("direction") for s in plan.get("setups") or []}
     actions = [(s["idx"], a) for s in machining.get("setups") or [] for a in s.get("actions") or []]
@@ -256,6 +260,130 @@ def load_summary(part_dir: str, run: str) -> Json:
         read_json(os.path.join(path, "plan.json")),
         read_json(times) if os.path.exists(times) else None,
     )
+
+
+# --- Restating a plan --------------------------------------------------------------------------
+
+# What a request states about the plan itself: a plan spec replaces the other two, which the API
+# refuses beside it.
+PLAN_STATEMENTS = ("planSpec", "setupPlan", "doneRegions")
+
+
+def spec_outline(spec: Json) -> Json:
+    """A plan's spec in a few lines: its setups, numbered from 1 as a person counts them, each
+    with its direction and features, and the regions it skips."""
+    return {
+        "preparationId": spec.get("preparationId"),
+        "skippedRegions": spec.get("skippedRegions") or [],
+        "setups": [
+            {"setup": i + 1, "direction": direction(s.get("direction")), "exclusiveRegions": s.get("exclusiveRegions") or [],
+             "features": [f"{f.get('featureType') or 'custom'} {regions_text(f['regions'])}" for f in s.get("features") or []]}
+            for i, s in enumerate(spec.get("setups") or [])
+        ],
+    }
+
+
+def restate(
+    spec: Json,
+    features: Optional[List[tuple]] = None,
+    skip: Optional[List[int]] = None,
+    unskip: Optional[List[int]] = None,
+    exclusive: Optional[List[tuple]] = None,
+    add_setups: Optional[List[Json]] = None,
+) -> tuple:
+    """A plan's completed spec edited, as the quoting planner edits one, and what changed in words.
+
+    `add_setups` appends setups in those directions. `features` are `(setup, regions, type)`: one
+    feature of exactly those regions that the setup must machine, the setup numbered from 1, or
+    "auto" for the setup that already machines most of them; `type` None reads the regions as the
+    narrowest type they make. `skip` regions no setup machines; `unskip` takes regions back off
+    that list. `exclusive` are `(setup, regions)` no other setup may machine.
+
+    A region is stated once, so a stated feature that holds a region a new feature or `skip`
+    takes is no longer stated. Its other regions are not restated either: what is left of a
+    feature is the planner's to read (it plans the part's own feature "as what is left of it",
+    and the plan lists it under `trimmedFeatures`), and stated here as bare regions the remainder
+    is refused where it "reads as no feature"."""
+    spec = json.loads(json.dumps(spec))
+    setups = spec.setdefault("setups", [])
+    notes: List[str] = []
+
+    def take(regions: List[int], keep: Optional[Json] = None) -> None:
+        gone = set(regions)
+        for i, setup in enumerate(setups):
+            kept = []
+            for f in setup.get("features") or []:
+                if f is keep or not gone & set(f["regions"]):
+                    kept.append(f)
+                    continue
+                left = [r for r in f["regions"] if r not in gone]
+                was = f"{f.get('featureType') or 'custom'} {regions_text(f['regions'])} in setup {i + 1}"
+                notes.append(f"{was} is no longer stated" + (
+                    f": the planner reads what is left of it ({len(left)} regions)" if left else ""))
+            setup["features"] = kept
+
+    def setup_at(ref: Any, regions: List[int]) -> int:
+        if ref == "auto":
+            held = [len(set(regions) & {r for f in s.get("features") or [] for r in f["regions"]}) for s in setups]
+            if not setups or max(held) == 0:
+                raise SystemExit("no setup machines any of those regions: name the setup")
+            return held.index(max(held))
+        index = int(ref) - 1
+        if not 0 <= index < len(setups):
+            raise SystemExit(f"there is no setup {ref}: the plan has {len(setups)}")
+        return index
+
+    for d in add_setups or []:
+        setups.append({"direction": d, "exclusiveRegions": [], "features": []})
+        notes.append(f"setup {len(setups)} added from {direction(d)}")
+    for regions in [unskip] if unskip else []:
+        spec["skippedRegions"] = [r for r in spec.get("skippedRegions") or [] if r not in set(regions)]
+        notes.append(f"regions {sorted(regions)} no longer skipped")
+    for ref, regions, kind in features or []:
+        index = setup_at(ref, regions)
+        feature = {"regions": sorted(set(regions)), **({"featureType": kind} if kind else {})}
+        take(regions)
+        setups[index].setdefault("features", []).append(feature)
+        spec["skippedRegions"] = [r for r in spec.get("skippedRegions") or [] if r not in set(regions)]
+        notes.append(f"setup {index + 1} ({direction(setups[index].get('direction'))}) must machine "
+                     f"{kind or 'one feature'} of regions {feature['regions']}")
+    if skip:
+        take(skip)
+        spec["skippedRegions"] = sorted(set(spec.get("skippedRegions") or []) | set(skip))
+        notes.append(f"regions {sorted(skip)} skipped: no setup machines them")
+    for ref, regions in exclusive or []:
+        index = setup_at(ref, regions)
+        setups[index]["exclusiveRegions"] = sorted(set(setups[index].get("exclusiveRegions") or []) | set(regions))
+        notes.append(f"only setup {index + 1} may machine regions {sorted(regions)}")
+    return spec, notes
+
+
+def regions_text(regions: List[int]) -> str:
+    return region_mesh.regions_words(sorted(regions), limit=8)
+
+
+def restated_request(request: Json, spec: Json) -> Json:
+    """A run's request stating `spec` in place of what it stated about the plan, all else kept:
+    the overrides that plan the same part the same way, restated."""
+    return {**{k: v for k, v in request.items() if k not in PLAN_STATEMENTS}, "planSpec": spec}
+
+
+def spec_command(part_dir: str, run: Optional[str], args: argparse.Namespace) -> Json:
+    """`spec`: a run's plan as it can be restated; with edits, the overrides file that restates it."""
+    path = run_dir(part_dir, run)
+    spec = read_json(os.path.join(path, "plan.json")).get("planSpec")
+    if not spec:
+        raise SystemExit(f"{path}: this plan serves no plan spec to restate")
+    numbers = lambda values: [int(v) for v in values]  # noqa: E731
+    features = [(f[0], numbers(f[1:]), args.type) for f in args.feature or []]
+    exclusive = [(e[0], numbers(e[1:])) for e in args.exclusive or []]
+    edits = features or args.skip or args.unskip or exclusive or args.add_setup
+    if not edits:
+        return spec_outline(spec)
+    edited, notes = restate(spec, features, args.skip, args.unskip, exclusive, [unit(v) for v in args.add_setup or []])
+    target = os.path.join(part_dir, f"restate-{os.path.basename(path)}.json")
+    write_json(target, restated_request(read_json(os.path.join(path, "request.json")), edited))
+    return {"overrides": target, "changes": notes, "next": f"plan <part> --plan-only --overrides {target}"}
 
 
 # --- Commands that call the API ----------------------------------------------------------------
@@ -455,6 +583,18 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("part")
     c.add_argument("run_a")
     c.add_argument("run_b")
+    c = sub.add_parser("spec", parents=[common], help="a run's plan as it can be restated, or restate it")
+    c.add_argument("part")
+    c.add_argument("run", nargs="?")
+    c.add_argument("--feature", nargs="+", action="append", metavar="SETUP_OR_REGION",
+                   help="SETUP R [R ...]: one feature of these regions for that setup (a number, or auto)")
+    c.add_argument("--type", help="the feature type --feature states; leave out for regions of your own")
+    c.add_argument("--skip", nargs="+", type=int, metavar="R", help="regions no setup machines")
+    c.add_argument("--unskip", nargs="+", type=int, metavar="R")
+    c.add_argument("--exclusive", nargs="+", action="append", metavar="SETUP_OR_REGION",
+                   help="SETUP R [R ...]: regions no other setup may machine")
+    c.add_argument("--add-setup", type=float, nargs=3, action="append", metavar=("X", "Y", "Z"),
+                   help="append a setup from this direction (one of the part's directions)")
     c = sub.add_parser("regions", parents=[common], help="list regions, or the features on one")
     c.add_argument("part")
     c.add_argument("--kind")
@@ -481,6 +621,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 load_summary(part_dir, args.run_b),
             )
         )
+    elif args.command == "spec":
+        emit(spec_command(part_dir, args.run, args))
     elif args.command == "directions" and not args.add:
         emit(directions(read_json(os.path.join(part_dir, "part.json"))))
     elif args.command == "regions":

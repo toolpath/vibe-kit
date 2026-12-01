@@ -95,6 +95,12 @@ A statement the planner cannot honour fails the job.
   (`refused_plan_spec: ... direction ... is stated already`). To require a feature from a direction
   that is already in the list, add `features` to that entry; do not add a second entry.
 - A feature is named by its regions and, to restate one the part lists, its `featureType`.
+  Regions of your own, without a type, are read as the narrowest feature they make; a part
+  feature that holds one of them is planned as what is left of it (`trimmedFeatures` in the plan).
+- A plan serves its own completed spec (`planSpec` in `plan.json`), which is what to edit to
+  change it. `python3 engine/toolpath.py spec <part>` shows it and makes the usual edits
+  (`--feature`, `--skip`, `--exclusive`, `--add-setup`), writing the overrides file; see the
+  `toolpath-feature-planning` skill.
 - `exclusiveRegions` on a setup means no other setup may machine those regions. It does not make
   this setup machine them. Use it only after a run has shown the feature is machined; otherwise a
   refused feature leaves those faces uncut everywhere and no issue is raised.
@@ -162,8 +168,9 @@ For surface that is already at its final size, or that the person does not want 
 
 - The regions are left out of the plan's toolpaths, machining time and `issues`. A feature whose
   regions are all done is not planned; one that is partly done is planned for the rest.
-- It goes beside `planSpec` or `setupPlan`, at the top level. A feature a stated setup names is
-  machined even if its regions are done.
+- It goes at the top level, alone or beside `setupPlan`. The API refuses it beside `planSpec`:
+  there, state the same regions as the spec's `skippedRegions` (`spec <part> --skip R ...`).
+  A feature a stated setup names is machined even if its regions are done.
 - A done region on the top of a direction turns off facing from that direction.
 - The stock is unchanged, so `summary` still counts the done regions in `untouchedRegions`. Say
   which untouched regions were left on purpose.

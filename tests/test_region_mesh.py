@@ -79,6 +79,10 @@ class RegionMesh(unittest.TestCase):
         by = region_mesh.machined_by(PART, machining)
         self.assertEqual((by[1]["tag"], by[1]["setup"], by[5]["type"], by[2]["regions"]), ("a1", 0, "chamfer", [2, 3, 4, 5]))
         self.assertEqual(region_mesh.feature_names(by), {"a1": "face 1", "b2": "profile 1", "c3": "chamfer 1"})
+        # a feature the plan made itself, stated by its regions, is under a tag only the plan lists
+        own = {"setups": [{"idx": 0, "actions": [{"featureTags": ["dd"]}]}],
+               "trimmedFeatures": [{"featureTag": "dd", "featureType": "open_pocket", "regionIdxs": [0, 2]}]}
+        self.assertEqual({i: f["type"] for i, f in region_mesh.machined_by(PART, own).items()}, {0: "open_pocket", 2: "open_pocket"})
         colors = region_mesh.distinct_colors(120)
         self.assertEqual(len(set(colors)), 120)
         self.assertTrue(all(0 <= c <= 255 for rgb in colors for c in rgb))

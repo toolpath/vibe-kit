@@ -36,9 +36,8 @@ at toolpaths.
    what they want: machine it from another direction, in another setup, as another kind of
    feature, first, or not at all.
 4. **Restate and plan again.** Name what was picked ("region 212, part of pocket 3, cut from -Z in
-   setup 1"), list the other ways Toolpath can read it (`regions <part> --region N`), write the
-   request with the `toolpath-plan` skill ("Change how a feature is machined", below), and plan
-   again with `--plan-only`. Show the new plan and report what changed for the picked regions and
+   setup 1"), edit the plan's spec with the `spec` command ("Change how a feature is machined",
+   below), and plan again with `--plan-only`. Show the new plan and report what changed for the picked regions and
    anything that became uncut. Repeat from 3.
 5. **Commit.** When the person is satisfied ("calculate it", "load it", "go ahead"):
    `python3 engine/toolpath.py toolpaths <part> [run-N]` calculates that plan's toolpaths into the
@@ -176,19 +175,40 @@ Read `colors.json` with a search for what you need; do not print it whole.
 
 ## Change how a feature is machined
 
-The request itself is the `toolpath-plan` skill's job. What feature planning hands it, per pick:
+Edit the plan the way Toolpath's quoting planner does: every plan serves its own **spec** (its
+setups in order, the features each must machine, by region), and a change is that spec edited and
+planned again. Do not hunt for a part feature that happens to match what the person picked: state
+the regions they picked as a feature. The `spec` command makes the edit and writes the overrides
+file; nothing is hand-written.
 
-| The person says | What to state |
+```sh
+python3 engine/toolpath.py spec <part>                          # the plan as it stands: setups, directions, features
+python3 engine/toolpath.py spec <part> --feature auto 0 1 4 6   # one feature of exactly these regions
+python3 engine/toolpath.py plan <part> --plan-only --overrides out/<part>/restate-run-N.json
+```
+
+| The person says | Edit |
 | --- | --- |
-| "Machine this from that side" | A setup in that direction with the feature Toolpath offers there for the region (`regions <part> --region N`). If the direction is not one the part lists, add it first: `directions <part> --add X Y Z`. |
-| "Cut this as a wall / floor / face" | The same, choosing the reading with that `featureType`. |
-| "Do this in the first setup" | That feature under the first setup's direction. |
-| "Only cut this from here" | The feature stated, plus `exclusiveRegions` for its regions, after one run has shown it is machined. |
-| "Leave this alone", "this is already finished" | `doneRegions` with those regions (see "Leave regions alone" in `request-recipes.md`). Not `exclusiveRegions`, which only keeps other setups off them. |
+| "Group these into one feature", "make this one pocket" | `--feature auto R ...`: one feature of those regions, in the setup that already machines most of them. Name the setup when they say which side: `--feature 2 R ...`. |
+| "Machine this from that side", "do this in setup 1" | `--feature N R ...` with that setup's number. For a side the plan has no setup for: `--add-setup X Y Z`, then `--feature` with the new setup's number (add the direction to the part first if it is not listed: `directions <part> --add X Y Z`). |
+| "Cut this as a wall / floor / face" | `--feature N R ... --type wall`. Without `--type` the regions are read as the narrowest feature they make, which is usually what is wanted. |
+| "Leave this alone", "this is already finished" | `--skip R ...`. `--unskip` takes it back. |
+| "Only cut this from here" | `--exclusive N R ...`, after a plan has shown that setup machines them: it only keeps other setups off. |
 
-See "This face requests" in the `toolpath-plan` skill and "Machine a face a particular way" in its
-`references/request-recipes.md`. Region indices and feature tags hold only for the analysis they
-came from: after `directions --add`, read them again.
-
-After the new plan is loaded the overlay and any face colours belong to the old run: the load
-replaces the overlay, and colours are made again with `color_features`.
+- Setups are numbered from 1, as the legend and `spec` show them. Several edits can go in one
+  command, and they apply to the latest run unless a run is named.
+- The regions come from the pick: an overlay body's name, or `overlay.json` where the name gives
+  only a count. In Face or Feature units a pick is all of that body's regions.
+- A feature that loses regions to the new one is no longer stated: the planner reads what is left
+  of it (often as walls or a smaller pocket) and the new plan lists those under `trimmedFeatures`.
+  `spec` prints this under `changes`; pass it on in a line.
+- The API refuses a statement it cannot honour, and the job fails with `refused_plan_spec: setup
+  N: feature M ...`. "reads as no feature" means those regions do not make a feature from that
+  setup's direction: say so, and offer another side or a different set of regions. Do not retry
+  the same edit.
+- After the new plan: show it (the overlay belongs to the run it was made from), then say what
+  the picked regions are now, what became of the features they came from, and anything newly
+  uncut (`summary`, `diff`).
+- A plan spec replaces `setupPlan` and `doneRegions`, which the API refuses beside it. `spec`
+  writes a request that states only the spec, with the run's machine, stock, workholding and
+  tools kept.
