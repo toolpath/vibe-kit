@@ -84,7 +84,8 @@ CAM export (after a toolpath calculation), not the public action: every pass sta
 curves, heights, stocks and feeds. `camkit.cam_export.translate` makes each pass one or more Fusion
 operation specs and the executor builds them (`kit_exec_prepare`, `kit_exec_operation`). Export
 passes join to plan actions by setup, order, tool key and feature tags (`join_plan`). Drawn
-polylines are refitted to lines and arcs within the pass's arc fit (mapping rules 3).
+boundary polylines are refitted to lines and arcs within a quarter of the pass's arc fit (mapping
+rules 3); the chains a tool machines are drawn as tp-rs gave them.
 
 | Pass kind (tp-rs tactic)                                                                                                                           | Fusion strategy                                                                              | Evidence                                   |
 | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------ |
