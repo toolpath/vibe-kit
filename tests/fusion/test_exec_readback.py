@@ -24,6 +24,7 @@ from camkit.cam_export.translate import (
     OperationSpec,
     ParameterWrite,
     PointSelection,
+    translate_pass,
     translate_setups,
 )
 from camkit.cam_export.translate.passes import Arc, PassSpec
@@ -41,12 +42,16 @@ def _load(name: str) -> Json:
 
 
 def _passes() -> list[tuple[PassSpec, OperationSpec]]:
+    """Each pass's operations as mapping 2 drew them when this was recorded:
+    polylines as given, before the refit."""
     export = read(FIXTURES / "cam_export" / "plate_a_top.zip")
     [setup] = translate_setups(export)
     out: list[tuple[PassSpec, OperationSpec]] = []
     for t in setup.passes:
-        assert t.pass_.spec is not None and t.unmapped is None
-        out.extend((t.pass_.spec, op) for op in t.operations)
+        spec = t.pass_.spec
+        assert spec is not None and t.unmapped is None
+        drawn = translate_pass(spec, setup.setup.wcs, refit_curves=False)
+        out.extend((spec, op) for op in drawn)
     return out
 
 

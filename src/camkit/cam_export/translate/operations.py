@@ -27,10 +27,10 @@ from . import quirks
 from .passes import (
     LEVEL_TOL_MM,
     Chain,
-    HeightRef,
     HoleSpan,
     PassKind,
     PassSpec,
+    refit,
     wcs_z,
 )
 
@@ -120,6 +120,10 @@ class OperationSpec:
     shaft_and_holder_mode: str | None
     """A choice expression for the shaft-and-holder mode, set only where the
     strategy offers it (``quirks.SHAFT_AND_HOLDER_MODES``)."""
+    tool_orientation: Frame | None = None
+    """The operation's own tool orientation (part mm): its export setup's WCS,
+    for a 3+2 hold's member tilted off the Fusion setup's frame. Its WCS
+    heights are z in this frame."""
 
     def _stage(self, stage: Stage) -> dict[str, ParamValue]:
         return {w.name: w.value for w in self.writes if w.stage == stage}
@@ -233,99 +237,6 @@ def fusion_links(links: Links | None) -> dict[str, ParamValue]:
 def from_wcs(name: str, z: float) -> dict[str, ParamValue]:
     """Fusion's height ``name`` at WCS ``z``."""
     return {f"{name}_mode": choice("from wcs"), f"{name}_offset": mm(z)}
-
-
-RECKONED_FROM: Mapping[str, tuple[str, ...]] = {
-    "clearanceHeight": ("clearance",),
-    "retractHeight": ("clearance", "top"),
-    "feedHeight": ("top", "clearance"),
-    "topHeight": ("top",),
-    "bottomHeight": ("bottom",),
-}
-"""The tp-rs heights each Fusion height is reckoned from (see ``heights``)."""
-
-REFERENCE_MODES: Mapping[str, str] = {
-    "PartTop": "from surface top",
-    "PartBottom": "from surface bottom",
-    "StockTop": "from stock top",
-    "StockBottom": "from stock bottom",
-    "FeatureTop": "from point",
-    "FeatureBottom": "from point",
-}
-"""Fusion's height mode for each tp-rs reference; a feature's measures from a
-point of its faces, which the height selects."""
-
-
-def is_usable(reference: HeightRef | None) -> bool:
-    """Fusion has a mode for it, and it names a point exactly where that mode
-    measures from one."""
-    if reference is None or reference.reference not in REFERENCE_MODES:
-        return False
-    return (reference.point is not None) == (
-        REFERENCE_MODES[reference.reference] == "from point"
-    )
-
-
-def offset_from(z: float, reference_z: float) -> float:
-    """The offset putting a height at ``z`` from a reference at ``reference_z``,
-    rounded as ``mm`` writes it, never -0."""
-    return round(z - reference_z, 6) + 0.0
-
-
-def places_alike(reference: HeightRef, fusion_z: float) -> bool:
-    """Whether Fusion, placing ``reference`` at WCS ``fusion_z``, places it
-    where tp-rs measures from."""
-    return abs(fusion_z - reference.z) <= quirks.REFERENCE_TOL_MM
-
-
-def lands_at(fusion_z: float, z: float) -> bool:
-    """Whether a height Fusion places at ``fusion_z`` is the one at ``z``."""
-    return abs(fusion_z - z) <= quirks.RESTATED_TOL_MM
-
-
-def restate_heights(
-    optional: Mapping[str, ParamValue], references: Mapping[str, HeightRef]
-) -> dict[str, tuple[float, HeightRef]]:
-    """Which WCS heights in ``optional`` read better from a tp-rs reference:
-    each height's z and the nearest usable reference of the heights it is
-    reckoned from (the first of two as near). A height level with one before
-    it takes that one's reference, or stays WCS z with it: Fusion holds feed
-    under retract, and offsets from two references round apart.
-
-    A host restates them with ``from_reference`` and keeps each only if Fusion
-    then places it within ``quirks.RESTATED_TOL_MM`` (``lands_at``)."""
-    wcs = choice("from wcs")
-    zs = {
-        height: mm_value(optional[f"{height}_offset"])
-        for height in RECKONED_FROM
-        if optional.get(f"{height}_mode") == wcs
-    }
-    taken: dict[str, HeightRef | None] = {}
-    for height, z in zs.items():
-        level = next((h for h in taken if zs[h] == z), None)
-        if level is not None:
-            taken[height] = taken[level]
-            continue
-        usable = [
-            r
-            for r in (references.get(name) for name in RECKONED_FROM[height])
-            if r is not None and is_usable(r)
-        ]
-        taken[height] = min(usable, key=lambda r: abs(z - r.z), default=None)
-    return {h: (zs[h], r) for h, r in taken.items() if r is not None}
-
-
-def from_reference(
-    height: str, z: float, reference: HeightRef
-) -> dict[str, ParamValue]:
-    """Fusion's ``height`` at WCS ``z`` from ``reference``. Nothing for a
-    feature's point, which is selected on the created operation instead."""
-    if reference.point is not None:
-        return {}
-    return {
-        f"{height}_mode": choice(REFERENCE_MODES[reference.reference]),
-        f"{height}_offset": mm(offset_from(z, reference.z)),
-    }
 
 
 def heights(
@@ -691,7 +602,9 @@ def surface(p: PassSpec, wcs: Frame) -> list[_Op]:
     params = stock_to_leave(p)
     if p.stepover:
         params["stepover"] = mm(p.stepover)
-    optional = {**travel, **climbing(p, "scallop")}
+    # No overlap: Fusion refuses one with the shaft and holder check
+    # (``quirks.SCALLOP_OVERLAP``).
+    optional = {**travel, **climbing(p, "scallop"), "boundaryOverlap": mm(0)}
     selection: Selection
     if p.containment is not None:
         # Where the tool may stand, its offsets in the curves: no further offset.
@@ -1003,8 +916,12 @@ STRATEGIES: Mapping[PassKind, str] = {
 ``geodesic``). f360 used the 3D ``adaptive`` and ``pocket_clearing``."""
 
 
-def translate_pass(p: PassSpec, wcs: Frame) -> tuple[OperationSpec, ...]:
-    """The Fusion operations for a planned pass in its setup's ``wcs``.
+def translate_pass(
+    p: PassSpec, wcs: Frame, *, refit_curves: bool = True
+) -> tuple[OperationSpec, ...]:
+    """The Fusion operations for a planned pass in its setup's ``wcs``; its
+    curve selections refitted to its arc fit unless ``refit_curves`` is off
+    (as mapping 2 drew them).
 
     Raises ``Unmapped`` where there is none."""
     t = TRANSLATORS.get(p.kind) if p.kind is not None else None
@@ -1029,8 +946,26 @@ def translate_pass(p: PassSpec, wcs: Frame) -> tuple[OperationSpec, ...]:
     for op in ops:
         op.optional = {**(op.optional or {}), **shared}
         op.mode = mode
+        if (
+            refit_curves
+            and p.arc_fit_tolerance
+            and isinstance(op.selection, CurveSelection)
+        ):
+            op.selection = refitted(op.selection, p.arc_fit_tolerance)
         out.append(op.build())
     return tuple(out)
+
+
+def refitted(selection: CurveSelection, tolerance: float) -> CurveSelection:
+    """The selection's polylines as the fewer lines and arcs they fit within
+    the pass's arc fit, which tp-rs allows its own toolpath (``passes.refit``)."""
+    return replace(
+        selection,
+        chains=tuple(
+            SelectedChain(refit(s.chain, tolerance), s.reversed)
+            for s in selection.chains
+        ),
+    )
 
 
 def shaft_and_holder(p: PassSpec) -> tuple[dict[str, ParamValue], str | None]:

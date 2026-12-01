@@ -11,9 +11,10 @@ Ported from toolpath/f360-experiments (``tp_import/plan.py``), typed.
 
 from __future__ import annotations
 
+import itertools
 import math
 import re
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
@@ -783,6 +784,120 @@ def chain_radius(c: Chain) -> float | None:
     return None if circle is None else circle[1]
 
 
+# ------------------------------------------------------------------ refit
+
+
+def fitted(points: Sequence[Vec3], tolerance: float) -> tuple[Piece, ...]:
+    """A polyline's points as fewer lines and arcs within ``tolerance`` (mm).
+
+    From each point on, the longer of the runs one line or one arc takes; an
+    arc by three of its points, the line where they tie. An arc keeps within
+    ``tolerance`` of the segments between its points as well as of the points,
+    so a polygon's corners never pass for a circle's samples. Each piece starts
+    and ends on a point of the polyline."""
+    pieces: list[Piece] = []
+    i, last = 0, len(points) - 1
+    while i < last:
+        # Two points always fit a line.
+        line = farthest(points, i, 1, lambda run: on_line(run, tolerance)) or i + 1
+        arc = farthest(points, i, 2, lambda run: on_arc(run, tolerance))
+        if arc is not None and arc > line:
+            run = points[i : arc + 1]
+            pieces.append(Arc(run[0], run[len(run) // 2], run[-1]))
+            i = arc
+        else:
+            pieces.append(Polyline((points[i], points[line])))
+            i = line
+    return tuple(pieces)
+
+
+def farthest(
+    points: Sequence[Vec3],
+    i: int,
+    least: int,
+    fits: Callable[[Sequence[Vec3]], bool],
+) -> int | None:
+    """The farthest index past ``i``, at least ``least`` past it, whose run from
+    ``i`` ``fits``; None where not even that one does. The run doubles while it
+    fits, then the gap to the first run that did not is halved."""
+    last = len(points) - 1
+    good: int | None = None
+    step = least
+    while i + step <= last and fits(points[i : i + step + 1]):
+        good, step = i + step, 2 * step
+    if good is None:
+        return None
+    bad = min(i + step, last + 1)
+    while bad - good > 1:
+        mid = (good + bad) // 2
+        if fits(points[i : mid + 1]):
+            good = mid
+        else:
+            bad = mid
+    return good
+
+
+def on_line(run: Sequence[Vec3], tolerance: float) -> bool:
+    """Whether ``run`` goes along the line from its first point to its last,
+    onward, each point within ``tolerance`` of it. Two points always do."""
+    if len(run) == 2:
+        return True
+    a, b = run[0], run[-1]
+    length = a.distance_to(b)
+    if length <= tolerance:
+        return False
+    u = (b - a).scaled(1 / length)
+    along = 0.0
+    for p in run[1:-1]:
+        v = p - a
+        t = v.dot(u)
+        if t < along or t > length or (v - u.scaled(t)).length() > tolerance:
+            return False
+        along = t
+    return True
+
+
+def on_arc(run: Sequence[Vec3], tolerance: float) -> bool:
+    """Whether ``run`` goes round the circle through its first, middle and last
+    points, one way and less than a full turn, each point and the middle of
+    each segment within ``tolerance`` of it."""
+    circle = circumcircle(run[0], run[len(run) // 2], run[-1])
+    if circle is None:
+        return False
+    center, r, normal = circle
+    u = (run[0] - center).scaled(1 / r)
+    turned = 0.0
+    for p, q in itertools.pairwise(run):
+        v = q - center
+        if abs(v.dot(normal)) > tolerance or abs(q.distance_to(center) - r) > tolerance:
+            return False
+        half = p.distance_to(q) / 2
+        if r - math.sqrt(max(r * r - half * half, 0.0)) > tolerance:
+            return False
+        angle = math.atan2(u.cross(v).dot(normal), u.dot(v)) % (2 * math.pi)
+        if angle <= turned:
+            return False
+        turned = angle
+    return True
+
+
+def refit(c: Chain, tolerance: float) -> Chain:
+    """``c`` with each polyline as the fewer lines and arcs it fits within
+    ``tolerance`` (``fitted``), runs of lines joined again. A sketch entity
+    costs more the more a design holds (0.84 ms in an empty one, 16.6 ms beside
+    9000 others, Fusion 2706.1.17), so fewer go in. Not a degree-1 spline:
+    Fusion machines that otherwise than the polyline it is."""
+    pieces: list[Piece] = []
+    for q in c.pieces:
+        for f in fitted(q.points, tolerance) if isinstance(q, Polyline) else (q,):
+            last = pieces[-1] if pieces else None
+            if isinstance(f, Polyline) and isinstance(last, Polyline):
+                pieces[-1] = Polyline((*last.points, *f.points[1:]))
+            else:
+                pieces.append(f)
+    return Chain(tuple(pieces), c.closed)
+
+
 def wcs_z(wcs: Frame, p: Vec3) -> float:
     """The WCS height of part point ``p``."""
     return (p - wcs.origin).dot(wcs.z_axis)
@@ -848,21 +963,6 @@ def reframe_pass(p: PassSpec, rise: float, turn_deg: float) -> PassSpec:
 
 
 # ------------------------------------------------------------------ misc
-
-
-def tool_numbers(
-    export: CamExport, fixed: Mapping[ToolKey, int] | None = None
-) -> dict[ToolKey, int]:
-    """Each tool's number: ``fixed``'s (a library's), or the next past the
-    highest of those in the order the job first uses it; unused tools after.
-    tp-rs leaves numbering to the receiver."""
-    numbers = dict(fixed or {})
-    after = max(numbers.values(), default=0)
-    for key in [a.tool for a in export.actions] + list(export.tools):
-        if key not in numbers:
-            after += 1
-            numbers[key] = after
-    return numbers
 
 
 def direction_name(direction: Vec3) -> str:

@@ -27,7 +27,6 @@ from camkit.cam_export.translate.operations import (
 )
 from camkit.cam_export.translate.passes import Arc, Chain, PassSpec, Polyline
 from camkit.geometry import Frame, Vec3
-from camkit.ids import ToolKey
 
 from .export_fakes import (
     FACE_PASSES,
@@ -619,6 +618,9 @@ class TestFamilies:
         )
         assert grown.after_selection["boundaryContainment"] == "'center'"
         assert grown.after_selection["boundaryOffset"] == "0.600000 mm"
+        # No overlap: Fusion will not combine one with the shaft and holder check.
+        assert contained.optional["boundaryOverlap"] == "0.000000 mm"
+        assert grown.optional["boundaryOverlap"] == "0.000000 mm"
 
     def test_a_geodesic_finish_drives_fusions_geodesic_on_its_sheet(self) -> None:
         sheet = "surfaces/3.step"
@@ -641,6 +643,7 @@ class TestFamilies:
             assert op.parameters["geodesicMode"] == mode
             assert op.parameters["stepover"] == "0.400000 mm"
             assert op.selection == SheetSelection("driveSurfaces", sheet, as_faces=True)
+            assert "boundaryOverlap" not in op.optional
         geodesic = read_one(
             {
                 "family": "SurfaceFinish",
@@ -1402,25 +1405,6 @@ class TestOffChord:
         assert plan.off_chord(a) == pytest.approx(2.0)
 
 
-class TestToolNumbers:
-    def test_tools_are_numbered_in_the_order_the_job_first_uses_them(self) -> None:
-        j = job([])
-        j["tools"] = {k: tool_json() for k in ("aa", "bb", "cc", "dd")}
-        j["actions"] = [
-            dict(drill_pass({"kind": "Drill"}), tool=k)
-            for k in ("cc", "aa", "cc", "bb")
-        ]
-        export = build(j)
-        assert plan.tool_numbers(export) == {"cc": 1, "aa": 2, "bb": 3, "dd": 4}
-        fixed = {ToolKey("aa"): 12, ToolKey("bb"): 7}
-        assert plan.tool_numbers(export, fixed) == {
-            "aa": 12,
-            "bb": 7,
-            "cc": 13,
-            "dd": 14,
-        }
-
-
 # ------------------------------------------------------------------ reframe
 
 
@@ -1431,19 +1415,10 @@ def turned(wcs: Frame, deg: float, origin: Vec3) -> Frame:
     return Frame(origin, x.normalized(), wcs.z_axis)
 
 
-type Stated = tuple[
-    str,
-    str,
-    list[dict[str, object]],
-    object,
-    str | None,
-    dict[str, tuple[float, str, float, Vec3 | None]],
-]
+type Stated = tuple[str, str, list[dict[str, object]], object, str | None]
 
 
-def over_part(
-    fops: tuple[OperationSpec, ...], refs: dict[str, plan.HeightRef], wcs: Frame
-) -> list[Stated]:
+def over_part(fops: tuple[OperationSpec, ...], wcs: Frame) -> list[Stated]:
     """Every WCS height as the part's height along the tool axis, every pass
     angle as a direction in the part: the same in any WCS along that axis."""
     base = wcs.origin.dot(wcs.z_axis)
@@ -1465,10 +1440,6 @@ def over_part(
                 d = x.scaled(math.cos(a)) + y.scaled(math.sin(a))
                 moved["passAngle"] = tuple(round(c, 9) for c in d)
             stated.append(moved)
-        restated: dict[str, tuple[float, str, float, Vec3 | None]] = {
-            h: (round(z + base, 5), r.reference, round(r.z + base, 5), r.point)
-            for h, (z, r) in ops.restate_heights(fop.optional, refs).items()
-        }
         out.append(
             (
                 fop.name,
@@ -1476,7 +1447,6 @@ def over_part(
                 stated,
                 fop.selection,
                 fop.shaft_and_holder_mode,
-                restated,
             )
         )
     return out
@@ -1620,9 +1590,9 @@ class TestReframe:
             ps, qs = spec_of(p), spec_of(q)
             fops = translate_pass(ps, setup.wcs)
             assert fops, name
-            assert over_part(
-                translate_pass(qs, user_wcs), dict(qs.references), user_wcs
-            ) == (over_part(fops, dict(ps.references), setup.wcs)), name
+            assert over_part(translate_pass(qs, user_wcs), user_wcs) == (
+                over_part(fops, setup.wcs)
+            ), name
 
     def test_a_setup_reframed_about_its_axis_makes_the_same_operations(self) -> None:
         self.assert_alike(WCS, turned(WCS, 30.0, Vec3(3.0, -7.0, 12.5)))

@@ -36,22 +36,9 @@ UNDERCUT_ENTRY_CLEARANCE_MM = 1.0
 """How far an undercut's disc stands clear of the part where it plunges past a
 wall's open end: Fusion plunges at a chain's start."""
 
-REFERENCE_TOL_MM = 0.01
-"""How far Fusion's z of a height reference and tp-rs's may stand apart and
-still be one reference: past a facet's tolerance (0.007 mm). Fusion's part
-bounds were measured 1.1e-6 mm off tp-rs's."""
-
-RESTATED_TOL_MM = 1e-5
-"""How near a height restated from a reference must land to its WCS z: the
-6-decimal rounding of an mm expression, and float noise."""
-
 ARC_AS_CHORD_MM = 0.001
 """Draw an arc within 1 µm of its chord as its chord: Fusion refuses a sketch
 arc within nanometres of its chord (measured: r 0.397 mm over a 6 µm chord)."""
-
-SHANK_IN_HOLDER_MM = 25.0
-"""How far a built tool's shank runs into its holder (no geometry states it):
-OAL = length below holder + this."""
 
 IGNORE_STOCK_FRACTION = 1 / 3
 """Adaptive ``ignoreStockLessThan`` is refused at half the band's height or
@@ -154,6 +141,21 @@ DELETE_SELECTED_CRASHES = Quirk(
     "delete_selected_crashes",
     "Deleting geometry a setup or operation selects can crash Fusion.",
 )
+SCALLOP_OVERLAP = Quirk(
+    "scallop_overlap",
+    "Fusion's scallop refuses a boundary overlap together with the shaft and "
+    "holder check ('Boundary Overlap is not allowed to use with shaft/holder', "
+    "on every scallop pass of a ten-part fleet): boundaryOverlap 0.",
+)
+LEAD_COLLISION = Quirk(
+    "lead_collision",
+    "A 2D contour can come back empty with 'A contour was not machined because "
+    "the given lead parameters would cause a collision': Fusion's default "
+    "leads do not fit. Short leads clear it, but put the tool almost on the "
+    "contour, so they are written only on a contour that comes back so "
+    "(``workspace.fixes``), never on an undercut, whose run-on takes the disc "
+    "clear.",
+)
 STOCK_VIA_OCCURRENCE = Quirk(
     "stock_via_occurrence",
     "Select solid stock via its occurrence: a selected body drops out of the "
@@ -177,5 +179,7 @@ QUIRKS: tuple[Quirk, ...] = (
     STEP_IMPORT_BLOCKS_CLD,
     SUPPRESS_DISCARDS,
     DELETE_SELECTED_CRASHES,
+    SCALLOP_OVERLAP,
+    LEAD_COLLISION,
     STOCK_VIA_OCCURRENCE,
 )

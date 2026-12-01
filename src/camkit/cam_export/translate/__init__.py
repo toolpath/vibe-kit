@@ -46,7 +46,6 @@ from .passes import (
     failure_note,
     read_setups,
     reframe,
-    tool_numbers,
 )
 
 
@@ -207,7 +206,6 @@ __all__ = [
     "join_plan",
     "read_setups",
     "reframe",
-    "tool_numbers",
     "translate_pass",
     "translate_setups",
 ]

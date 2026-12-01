@@ -28,7 +28,7 @@ from camkit.cam_export.translate import (
     translate_setups,
 )
 from camkit.cam_export.translate.passes import floor_levels
-from camkit.cam_export.translate.tools import fusion_tool, tool_origins
+from camkit.cam_export.translate.tools import tool_origins
 from camkit.engine import Features, Records, Region, Report, _decode
 from camkit.engine.records import FusionToolSource
 from camkit.geometry import Vec3
@@ -172,11 +172,6 @@ def test_plan_join_and_tool_origins(export: CamExport) -> None:
         "2a98821ad5ece5d1": 2,
     }
     assert all(isinstance(o.library_source, FusionToolSource) for o in origins.values())
-    drill = next(o.tool for o in origins.values() if o.tool.name == "Fixture drill 6mm")
-    built = fusion_tool(drill, 1)
-    assert built["type"] == "drill"
-    geometry = built["geometry"]
-    assert isinstance(geometry, dict) and geometry["SIG"] == 118.0
 
 
 # --------------------------------------------------------------- strictness
