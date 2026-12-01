@@ -149,6 +149,9 @@ def test_mixed_faces_take_their_largest_machined_region(maps: PartMaps) -> None:
     assert (c.faces[18], c.faces[10]) == ("face", "pocket")
     assert c.mixed == (10,)
     assert 18 not in c.uncut
+    # Review r2: face 18 is partly uncut (region 2), and the summary says so.
+    assert c.partly_uncut == (18,)
+    assert "partly uncut: 1 coloured faces also have a region" in c.summary()
 
 
 def test_faces_below_the_floor_are_left_alone_and_counted(maps: PartMaps) -> None:

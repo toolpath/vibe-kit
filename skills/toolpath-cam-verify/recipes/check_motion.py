@@ -4,8 +4,12 @@ contact.
 
 Run pinned to the document, inside its job workspace:
 
-    camkit run --document HANDLE check_motion.py [--plan top-only]
+    camkit run --document HANDLE check_motion.py [--plan PLAN_ID]
         [--toolpath-only] [--limit 20] [--json]
+
+--plan takes the id of the plan the toolpaths were calculated and applied
+from (or top-only, top-first, free); without it the part's one recorded plan
+is used, and with several it stops and lists them.
 
 Unmetered: reads the recorded analysis and plan, the analysis mesh and the
 plan's CAM export (it stops with toolpaths_required when the toolpaths are
@@ -28,7 +32,9 @@ from camkit.errors import CamKitError
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--plan", choices=("top-only", "top-first", "free"), default="top-only"
+        "--plan",
+        metavar="PLAN",
+        help="plan id (or top-only, top-first, free); default: the one recorded",
     )
     parser.add_argument("--target", help="occurrence path ('' = root)")
     parser.add_argument("--toolpath-only", action="store_true")
@@ -40,18 +46,17 @@ def main(argv: list[str]) -> int:
             source = job.capture_selected_component(args.target)
             shop = job.shop_inputs(source)
             report = job.engine.analyze(source.step)
-            top = report.direction_along(source.to_part_direction(shop.frame.z_axis))
-            if args.plan == "free":
-                plan = job.plan(report, shop=shop)
-            elif args.plan == "top-only":
-                plan = job.plan(report, shop=shop, only_directions=[top])
-            else:
-                plan = job.plan(report, shop=shop, start_directions=[top])
+            plan = job.select_plan(report, args.plan, source=source, shop=shop)
             result = job.check_motion(
                 report, plan, source=source, fusion=not args.toolpath_only
             )
     except CamKitError as e:
         print(f"error [{e.code}]: {e.message}", file=sys.stderr)
+        for choice in e.choices:
+            print(
+                "  - " + ", ".join(f"{k}={v}" for k, v in choice.items()),
+                file=sys.stderr,
+            )
         return e.exit_code
     if args.json:
         print(json.dumps(result.to_json(), indent=1, ensure_ascii=False))

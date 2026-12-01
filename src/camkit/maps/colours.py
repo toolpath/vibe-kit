@@ -9,7 +9,8 @@ order) whose feature, or trimmed feature, holds it: a finish after a rough
 wins. A face takes the type of its regions (``maps.region_faces`` at
 ``floor`` or better). Where they differ it takes its largest machined
 region's and is counted ``mixed``; a face no action machines is ``uncut``;
-one with no region at the floor is ``unmapped``. Those two keep their own
+one with no region at the floor is ``unmapped``. A coloured face that also
+has a region no action machines is counted ``partly_uncut``. Those two keep their own
 appearance. Colours come from an 18-colour palette by sorted type, so a type
 keeps its colour while the set of types is the same.
 
@@ -76,6 +77,8 @@ class FeatureColours:
     mixed: tuple[int, ...]
     unmapped: tuple[int, ...]
     floor: Confidence
+    partly_uncut: tuple[int, ...] = ()
+    """Coloured faces that also have a region no action machines."""
 
     def legend(self) -> dict[str, tuple[str, int]]:
         """Each type's colour name and how many faces take it."""
@@ -97,6 +100,14 @@ class FeatureColours:
             f"region at {self.floor}; {len(self.mixed)} coloured by their largest "
             "region (regions of more than one type)"
         )
+        if self.partly_uncut:
+            lines.append(
+                f"  partly uncut: {len(self.partly_uncut)} coloured faces also have "
+                "a region no action machines (faces "
+                + ", ".join(str(f) for f in self.partly_uncut[:20])
+                + (" ..." if len(self.partly_uncut) > 20 else "")
+                + ")"
+            )
         return "\n".join(lines)
 
     def fusion_args(self) -> dict[str, JSONValue]:
@@ -149,6 +160,7 @@ def plan_feature_colours(
     coloured: dict[int, str] = {}
     uncut: list[int] = []
     mixed: list[int] = []
+    partly: list[int] = []
     unmapped: list[int] = []
     for face in faces:
         regions = [
@@ -168,6 +180,8 @@ def plan_feature_colours(
         coloured[face.index] = types[machined[0]]
         if len({types[r] for r in machined}) > 1:
             mixed.append(face.index)
+        if len(machined) < len(regions):
+            partly.append(face.index)
     used = sorted(set(coloured.values()))
     palette = {t: PALETTE[i % len(PALETTE)] for i, t in enumerate(used)}
     return FeatureColours(
@@ -180,6 +194,7 @@ def plan_feature_colours(
         mixed=tuple(mixed),
         unmapped=tuple(unmapped),
         floor=floor,
+        partly_uncut=tuple(partly),
     )
 
 

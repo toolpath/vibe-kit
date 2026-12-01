@@ -3,12 +3,13 @@ them as, or take those colours off again.
 
 Run pinned to the document, inside its job workspace:
 
-    camkit run --document HANDLE colour_features.py [--plan top-only] [--go]
+    camkit run --document HANDLE colour_features.py [--plan PLAN_ID] [--write]
     camkit run --document HANDLE colour_features.py --clear
 
-Without --go it only prints the legend: each feature type, its colour and
+--plan takes a plan id (or top-only, top-first, free); without it the part's
+one recorded plan is used. Without --write it only prints the legend: each feature type, its colour and
 how many faces take it, and the faces left alone (uncut, or with no region
-matched at --floor). With --go it makes one appearance per type in the
+matched at --floor) or partly uncut. With --write it makes one appearance per type in the
 design, named "Toolpath feature: <type>" from a library paint, and sets it on
 those faces of the captured body; faces it coloured before and no longer
 should lose that colour, and appearances of types no face takes go. --clear takes every "Toolpath feature: " colour off
@@ -150,7 +151,9 @@ def show(out: PythonResult) -> int:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--plan", choices=("top-only", "top-first", "free"), default="top-only"
+        "--plan",
+        metavar="PLAN",
+        help="plan id (or top-only, top-first, free); default: the one recorded",
     )
     parser.add_argument("--target", help="occurrence path ('' = root)")
     parser.add_argument(
@@ -160,7 +163,7 @@ def main(argv: list[str]) -> int:
         help="least region -> face confidence a face is coloured by",
     )
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--go", action="store_true", help="write the colours")
+    mode.add_argument("--write", action="store_true", help="write the colours")
     mode.add_argument("--clear", action="store_true", help="take them off")
     args = parser.parse_args(argv)
     try:
@@ -175,19 +178,15 @@ def main(argv: list[str]) -> int:
             source = job.capture_selected_component(args.target)
             shop = job.shop_inputs(source)
             report = job.engine.analyze(source.step)
-            top = report.direction_along(source.to_part_direction(shop.frame.z_axis))
-            if args.plan == "free":
-                plan = job.plan(report, shop=shop)
-            elif args.plan == "top-only":
-                plan = job.plan(report, shop=shop, only_directions=[top])
-            else:
-                plan = job.plan(report, shop=shop, start_directions=[top])
+            plan = job.select_plan(report, args.plan, source=source, shop=shop)
             maps = job.maps(report, plan, source=source)
             faces = job.fusion.faces(source.occurrence_path, source.body_revision)
             colours = plan_feature_colours(maps, plan, faces, floor=args.floor)
             print(colours.summary())
-            if not args.go:
-                print("Nothing was written; run again with --go to colour the faces.")
+            if not args.write:
+                print(
+                    "Nothing was written; run again with --write to colour the faces."
+                )
                 return 0
             out = job.fusion_python(
                 CODE,
@@ -197,6 +196,11 @@ def main(argv: list[str]) -> int:
             return show(out)
     except CamKitError as e:
         print(f"error [{e.code}]: {e.message}", file=sys.stderr)
+        for choice in e.choices:
+            print(
+                "  - " + ", ".join(f"{k}={v}" for k, v in choice.items()),
+                file=sys.stderr,
+            )
         return e.exit_code
 
 
