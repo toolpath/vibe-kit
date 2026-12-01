@@ -614,6 +614,12 @@ class Host:
     world: World
 
 
+def _dkey(h: Host, spec: dict[str, object]) -> str:
+    """The drawing key the host gives an operation spec's selection."""
+    selection = h.exec.decode_selection(spec["selection"])
+    return str(h.exec.drawing_key(spec["name"], selection))
+
+
 @pytest.fixture
 def host(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., Host]]:
     with addin_package(monkeypatch, ADDIN_SOURCE) as package:
@@ -949,8 +955,8 @@ def test_prepare_makes_an_owned_setup_and_hidden_helper_with_everything_drawn(
         "drawn",
     ]
     assert [s.name for s in helper.component.sketch_list] == [
-        "2 AdaptiveRough 1",
-        "6 Finish",
+        f"{_dkey(h, _spec())} 1",
+        _dkey(h, _drill()),
     ]
     # The helper does not make the root body ineligible.
     design = h.world.design()
@@ -996,9 +1002,32 @@ def test_operation_follows_the_measured_order_and_reads_back(
     assert len(chain.inputGeometry) == 4
     sel = cast(dict[str, object], out["selection"])
     assert sel["kind"] == "curves"
-    assert len(h.geo.drawn_chains(_helper(h), "2 AdaptiveRough")) == 1, (
+    assert len(h.geo.drawn_chains(_helper(h), _dkey(h, _spec()))) == 1, (
         "reused, not redrawn"
     )
+    assert len(_helper(h).component.sketch_list) == 1
+
+
+def test_a_changed_selection_of_the_same_name_is_drawn_anew(
+    host: Callable[..., Host],
+) -> None:
+    # Review r2: a drawing was reused by operation name, whatever it was drawn
+    # from, so a re-created operation selected the old curves.
+    h = host()
+    _payload(_prepare(h, _spec()))
+    moved = {
+        **SQUARE,
+        "pieces": [
+            {"line": [[1, 0, 0], [11, 0, 0], [11, 10, 0], [1, 10, 0], [1, 0, 0]]}
+        ],
+    }
+    other = _spec(chains=[moved])
+    assert _dkey(h, other) != _dkey(h, _spec())
+    setup_id = h.world.setups[0].operationId
+    out = _payload(_prepare(h, _spec(), other, setup_id=setup_id))
+    statuses = [d["status"] for d in cast(list[dict[str, object]], out["drawings"])]
+    assert statuses == ["present", "drawn"]
+    assert len(_helper(h).component.sketch_list) == 2
 
 
 def test_reversed_chain_whose_arc_runs_against_it_is_not_reverted(

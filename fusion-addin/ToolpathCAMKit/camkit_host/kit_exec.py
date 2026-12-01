@@ -22,6 +22,9 @@ Ported from toolpath/f360-experiments (``tp_import/fusion.py``), typed.
 
 from __future__ import annotations
 
+import dataclasses
+import hashlib
+import json
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -78,6 +81,19 @@ class SelectionSpec:
     step: str = ""
     as_faces: bool = False
     tolerance_mm: float = 0.0
+
+
+def drawing_key(name: str, selection: SelectionSpec) -> str:
+    """The key of the sketches drawn for operation ``name``'s selection: the
+    name and a digest of what they draw. A drawing is reused only for the
+    same curves or points, never for whatever an earlier operation of that
+    name drew (a released operation's drawing stays, unselected)."""
+    if selection.kind == "curves":
+        drawn: object = [dataclasses.asdict(c) for c in selection.chains]
+    else:
+        drawn = [list(p) for p in selection.points]
+    text = json.dumps([selection.kind, drawn], sort_keys=True)
+    return f"{name} drawing {hashlib.sha256(text.encode()).hexdigest()[:12]}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -295,6 +311,7 @@ def _draw(
 ) -> dict[str, object]:
     """Draw one selection unless drawn already; a row saying what happened."""
     row: dict[str, object] = {"key": key, "kind": selection.kind}
+    key = drawing_key(key, selection)
     if selection.kind == "curves":
         existing = geo.drawn_chains(helper, key)
         if existing is not None:
@@ -782,17 +799,18 @@ def kit_exec_operation(
     selection = op_spec.selection
     helpers = geo.helper_occurrences(design, workspace_id)
     helper = helpers[0] if helpers else None
+    drawn_key = "" if selection is None else drawing_key(op_spec.name, selection)
     # Sketches this call draws go again on a refusal: nothing of a refused spec stays.
     fresh = (
         helper is not None
         and selection is not None
         and selection.kind in ("curves", "points")
-        and not geo.has_drawing(helper, op_spec.name)
+        and not geo.has_drawing(helper, drawn_key)
     )
 
     def refusal(code: str, message: str) -> ToolResult:
         if fresh and helper is not None:
-            geo.delete_drawing(helper, op_spec.name)
+            geo.delete_drawing(helper, drawn_key)
         return refuse(code, message)
 
     if selection is not None:
@@ -802,7 +820,7 @@ def kit_exec_operation(
                 "No helper geometry for this workspace; call kit_exec_prepare first.",
             )
         try:
-            got = _resolve(design, tgt, helper, op_spec.name, selection)
+            got = _resolve(design, tgt, helper, drawn_key, selection)
         except Exception as e:
             return refusal("selection_failed", f"Drawing the selection raised: {e}")
         if isinstance(got, str):
@@ -815,7 +833,7 @@ def kit_exec_operation(
         return refusal("operation_failed", f"Creating '{op_spec.name}' raised: {e}")
     if isinstance(result, Refused):
         if fresh and helper is not None:
-            geo.delete_drawing(helper, op_spec.name)
+            geo.delete_drawing(helper, drawn_key)
         return result.result
     return ok(result[1])
 
