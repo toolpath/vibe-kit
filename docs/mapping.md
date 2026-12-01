@@ -135,6 +135,21 @@ body. The result is cached in the workspace `maps` table, keyed by its inputs.
 - `maps.support` holds each action's support geometry in Fusion world mm: machined-face sheets,
   tactic curves, hole lines, the setup WCS, the stock box and the tool axis.
 - A changed body revision, capture or report raises `stale_map`: capture or analyze again.
+- Position: `nearest_regions(mesh, report.regions, point)` (`camkit.maps.placement`) ranks regions
+  by exact distance from a part point to their mesh triangles, with the centroid distance beside it,
+  and `region_geometries` gives each region's area, centroid, mean normal, flatness and box. A ring
+  or split face has its centroid off the surface, so ranking by centroid alone would miss it.
+  `query_maps.py --at X Y Z` takes Fusion world mm.
+- Colour by feature: `plan_feature_colours(maps, plan, faces)` (`camkit.maps.colours`) gives each
+  face the feature type of the last action that machines its regions (at `high` or better). A face
+  whose regions differ takes its largest machined region's and is counted mixed. The
+  `colour_features.py` recipe writes it through `job.fusion_python(mode="write")` as appearances
+  named `Toolpath feature: <type>`; `--clear` removes them.
+- Motion check: `job.check_motion(report, plan)` checks the plan's CAM export motion and, for the
+  operations the workspace applied, Fusion's posted motion against the analysis mesh. Each finding
+  names its regions' faces and features from the maps.
+- Feature tags: the CAM export writes 16 hex digits, the API drops leading zeros. The export reader
+  stores the API's form, so export, plan and report join on one tag.
 
 ### Gaps
 

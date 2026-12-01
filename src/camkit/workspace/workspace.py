@@ -22,7 +22,7 @@ import contextlib
 import os
 import uuid
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from types import MappingProxyType, TracebackType
@@ -48,15 +48,17 @@ from camkit.fusion import (
     PythonResult,
     SetupRecord,
     ToolLibrary,
+    post_operations,
     split_document_handle,
 )
 from camkit.fusion.pyexec import Mode, Setting
 from camkit.geometry import Frame, RigidTransform, Vec3
 from camkit.ids import DataFileId, DocumentHandle, WorkspaceId
 from camkit.maps import PartMaps
+from camkit.verify import CheckParameters, MotionReport, NotCheckedItem
 
 from . import apply as apply_module
-from . import catalog, planning, recipes
+from . import catalog, motion_check, planning, recipes
 from . import part_maps as part_maps_module
 from . import preview as preview_module
 from . import reconcile as reconcile_module
@@ -1307,6 +1309,73 @@ class Workspace:
         )
 
     # -------------------------------------------------------- fusion python
+
+    def check_motion(
+        self,
+        report: Report,
+        plan: Plan,
+        *,
+        source: Capture | None = None,
+        fusion: bool = True,
+        parameters: CheckParameters | None = None,
+    ) -> MotionReport:
+        """Check the plan's own motion (its CAM export) and, with ``fusion``,
+        the motion Fusion posts for the operations this workspace applied from
+        ``plan``, against ``report``'s analysis mesh: gouges, uncut surface,
+        shank, holder and rapid contact, each finding with its regions' Fusion
+        faces and features (:meth:`maps`).
+
+        Unmetered: raises ``toolpaths_required`` when the plan's toolpaths are
+        not calculated (:meth:`calculate_toolpaths` spends). Posting writes NC
+        files under the workspace artifacts, nothing to the document. Read
+        ``not_checked`` and ``not_verified``: no findings is never a claim the
+        program is safe to run."""
+        source = source if source is not None else self.capture_selected_component()
+        export = self.engine.cam_export(plan, cache_dir=self.artifacts.root)
+        mesh = self.engine.analysis_mesh(report, cache_dir=self.artifacts.root)
+        maps = self.maps(report, plan, source=source, cam_export=export)
+        posted = None
+        missing: list[NotCheckedItem] = []
+        if fusion:
+            ids = sorted(
+                {
+                    int(r.native_ids[0])
+                    for r in self.state.mutations(
+                        workspace_id=self.workspace_id, plan_id=str(plan.plan_id)
+                    )
+                    if not r.key.is_setup and r.state == "applied" and r.native_ids
+                }
+            )
+            if ids:
+                posted = post_operations(
+                    self.fusion,
+                    ids,
+                    workspace_id=str(self.workspace_id),
+                    artifacts_dir=self.artifacts.root,
+                    target=source.occurrence_path,
+                    revision=source.body_revision,
+                )
+            else:
+                missing.append(
+                    NotCheckedItem(
+                        "Fusion operations",
+                        "fusion",
+                        "this workspace has applied none from this plan",
+                    )
+                )
+        result = motion_check.check_motion(
+            export,
+            report,
+            plan,
+            mesh,
+            posted=posted,
+            part_from_world=source.placement.inverse(),
+            maps=maps,
+            parameters=parameters,
+        )
+        if missing:
+            result = replace(result, not_checked=(*result.not_checked, *missing))
+        return result
 
     def fusion_python(
         self,

@@ -80,7 +80,8 @@ PY
 - Scripts that need no document (`analyze_step.py part.step`) run without `--document` and work with
   Fusion closed.
 - Plan skill recipes: `inspect_open_part.py`, `analyze_step.py`, `plan_top_first.py`,
-  `list_features.py`, `directions.py`, `calculate_toolpaths.py`, `query_maps.py`. Apply skill recipes:
+  `list_features.py`, `directions.py`, `calculate_toolpaths.py`, `query_maps.py`,
+  `colour_features.py`. Verify skill recipe: `check_motion.py`. Apply skill recipes:
   `apply_setup.py`, `verify_job.py`, `recover_moved_occurrence.py`, `recover_changed_library.py`,
   `recover_uncertain_write.py`. Read a recipe before running it.
 

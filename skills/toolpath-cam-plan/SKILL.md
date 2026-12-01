@@ -53,7 +53,8 @@ Recipes: `inspect_open_part.py` (live, no Engine), `analyze_step.py` (STEP only)
 (top-only plan, alternative, comparison), `list_features.py` (filter by type/diameter/direction),
 `directions.py` (the directions a plan can state; `--add` adds one to the part),
 `calculate_toolpaths.py` (the CAM export apply needs), `query_maps.py` (what a face, region,
-feature, action, operation or tool maps to; unmetered). The recipes that can spend
+feature, action, operation, tool or point maps to; unmetered), `colour_features.py` (the part's faces
+coloured by feature type; writes to the design with `--go`). The recipes that can spend
 (`plan_top_first.py`, `list_features.py`, `directions.py`, `analyze_step.py`,
 `calculate_toolpaths.py`) spend only with `--go`: see §6.
 
@@ -190,6 +191,12 @@ Never assume region index = face index (plate A numbers them in reverse). `stale
 capture or analyze again, not retry. `maps.region(n)` lists every feature on a region: each is a
 reading of that face the planner can use (a wall from -X, an open pocket floor from +Y), so it is
 the menu of what can be asked for. When two regions fit the face the user means, say so and ask.
+
+When the user points at a place rather than a face, `query_maps.py --at X Y Z` (Fusion world mm)
+lists the five nearest regions by surface distance, each with its box, faces and features. A split
+CAD face is several regions: check the boxes before naming one. `colour_features.py` shows the
+plan on the part, each face in its feature type's colour (`--go` writes appearances to the design,
+`--clear` removes them); run it without `--go` first and tell the user it modifies the document.
 
 ## 9. Errors
 
