@@ -22,7 +22,7 @@ import contextlib
 import os
 import uuid
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from types import MappingProxyType, TracebackType
@@ -1363,7 +1363,7 @@ class Workspace:
                         "this workspace has applied none from this plan",
                     )
                 )
-        result = motion_check.check_motion(
+        return motion_check.check_motion(
             export,
             report,
             plan,
@@ -1372,10 +1372,8 @@ class Workspace:
             part_from_world=source.placement.inverse(),
             maps=maps,
             parameters=parameters,
+            fusion_not_checked=missing,
         )
-        if missing:
-            result = replace(result, not_checked=(*result.not_checked, *missing))
-        return result
 
     def fusion_python(
         self,

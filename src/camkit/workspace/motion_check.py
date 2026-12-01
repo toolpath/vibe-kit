@@ -19,6 +19,7 @@ Pure: no Engine or Fusion calls here.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from camkit.cam_export import CamExport
@@ -139,20 +140,24 @@ def check_motion(
     maps: PartMaps | None = None,
     parameters: CheckParameters | None = None,
     spacing_mm: float = SPACING_MM,
+    fusion_not_checked: Sequence[NotCheckedItem] = (),
 ) -> MotionReport:
     """Check the plan's own motion and, with ``posted``, Fusion's, against
     the report's analysis mesh. ``part_from_world`` maps Fusion world to the
     part's (captured component's) coordinates; identity when omitted.
+    ``fusion_not_checked`` names Fusion operations asked for but not posted:
+    with them Fusion counts as checked in part, even when nothing posted.
 
     Raises ``mesh_mismatch`` when ``mesh`` is not ``report``'s."""
     mesh.check(report)
     surface = sample_surface(mesh, list(report.regions), spacing=spacing_mm)
-    fusion: list[OperationMotion] | None = None
-    skipped: list[NotCheckedItem] = []
+    fusion: list[OperationMotion] | None = [] if fusion_not_checked else None
+    skipped: list[NotCheckedItem] = list(fusion_not_checked)
     if posted is not None:
-        fusion, skipped = fusion_motions(
+        fusion, unread = fusion_motions(
             posted, export, plan, part_from_world=part_from_world
         )
+        skipped += unread
     return verify_motion(
         surface,
         export,

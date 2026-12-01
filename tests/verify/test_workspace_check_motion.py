@@ -98,5 +98,9 @@ def test_nothing_applied_is_said_not_skipped() -> None:
     result = ws.check_motion(r, plate.plan(r), source=SOURCE)  # type: ignore[arg-type]
     assert host.calls == []
     assert [(n.subject, n.source) for n in result.not_checked] == [
-        ("Fusion operations", "fusion")
+        ("Fusion operations", "fusion"),
+        ("coverage", "fusion"),
     ]
+    # Review r1: the row was added after the confidence was worked out, so a
+    # Fusion check that checked nothing still read "high".
+    assert result.confidence.startswith("partial:")
