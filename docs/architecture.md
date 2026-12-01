@@ -308,6 +308,7 @@ programming error: report the code and message.
 | `host_incompatible`                    | The add-in speaks another protocol major                                 | Tell the user to update the kit and restart Fusion.                                              |
 | `host_unauthorized`                    | The add-in refused the token                                             | Restart the add-in (the record is stale).                                                        |
 | `host_timeout`                         | The add-in did not answer in time. A write may or may not have happened. | Read state first. Do not retry a write blindly.                                                  |
+| `host_busy`                            | Fusion was busy and the call never started. Nothing changed.             | Retry once Fusion is idle.                                                                       |
 | `host_error`                           | The add-in returned an error without its own code                        | Report the message.                                                                              |
 | `loopback_denied`, `filesystem_denied` | The agent's sandbox blocked localhost or a folder                        | Name the resource from the error. Ask via the client's permission prompt. Do not work around it. |
 | `no_active_design`                     | No design is open                                                        | Ask the user to open one.                                                                        |

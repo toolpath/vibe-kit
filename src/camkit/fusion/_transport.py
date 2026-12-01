@@ -42,11 +42,21 @@ def _details(
     return out
 
 
+_STILL_RUNNING = "could NOT be cancelled"
+"""Upstream's main-thread timeout once the handler started: it may still commit."""
+_NOT_STARTED = ("cancelled before it started", "dropped before it started")
+"""Upstream's main-thread timeout or drop before the handler ran: nothing changed."""
+
+
 def refusal_error(text: str, payload: object) -> CamKitError:
     """Map a host ``isError`` result to a typed error."""
     if not isinstance(payload, dict):
         if text.startswith("No active design"):
             return FusionError("no_active_design", text)
+        if _STILL_RUNNING in text:
+            return FusionError("host_timeout", text)
+        if any(marker in text for marker in _NOT_STARTED):
+            return FusionError("host_busy", text)
         return FusionError("host_error", text)
     body = obj(payload, "result")
     message = body.get("error") or body.get("note") or text

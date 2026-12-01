@@ -55,6 +55,29 @@ def test_wrong_token_is_refused() -> None:
         ),
         (error("Tool 'x' failed: boom"), "host_error"),
         (
+            error(
+                "Tool 'x' failed: Handler is still running after 30s and could NOT "
+                "be cancelled (an in-flight main-thread operation cannot be "
+                "interrupted). It may still COMMIT its result."
+            ),
+            "host_timeout",
+        ),
+        (
+            error(
+                "Tool 'x' failed: Handler execution timed out (30s); the operation "
+                "was cancelled before it started running. No change was made - "
+                "safe to retry."
+            ),
+            "host_busy",
+        ),
+        (
+            error(
+                "Tool 'x' failed: Handler execution was dropped before it started "
+                "(shutdown). No change was made - safe to retry."
+            ),
+            "host_busy",
+        ),
+        (
             error("x", {"code": "revision_changed", "observed": "r2"}),
             "revision_changed",
         ),
