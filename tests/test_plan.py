@@ -694,25 +694,23 @@ class Families(unittest.TestCase):
         )
         self.assertNotIn("bottomHeight_offset", fop.optional)
 
-    def test_a_2d_contour_gets_short_leads_and_the_rest_fusions_own(self):
-        # tp-rs states an arc with a run; none of it reaches Fusion. A 2D contour gets the
-        # shortest leads, as Fusion's defaults leave it out where they do not fit; on the rest
-        # Fusion's defaults stand.
-        short = ["entry_radius", "entry_distance", "entry_verticalRadius", "exit_sameAsEntry"]
+    def test_every_family_leaves_its_leads_to_fusion(self):
+        # tp-rs states an arc with a run; none of it reaches Fusion, whose defaults stand. Leads
+        # are shortened after generation, only on the operations Fusion could not fit them to.
         line = {"vertexes": [[0, 0, 0], [20, 0, 0]], "is_closed": False, "z": 5.0}
         circle = {"vertexes": [[5, 0, 1], [-5, 0, 1]], "is_closed": True, "z": 0.0}
         sweep = {"kind": "Sweep", "containment": {"curves": [SQUARE_CCW]}}
         passes = [
-            ({"family": "Contour", "walls": [SQUARE_CCW], "containment": None, "axis_offset": None, "stepdown": 4.0, "feed_out_above": None}, "FinishWall", short),
-            ({"family": "Bore", "walls": [circle], "stepdown": 1.0, "is_helical": True}, "Rough", short),
-            ({"family": "Floor", "surfaces": "Features", "stepover": 2.0, "pattern": sweep}, "FinishFloor", []),
-            ({"family": "Chamfer", "edges": [line], "width": 1.0, "axial_shift": 0.2}, "Chamfer", []),
+            ({"family": "Contour", "walls": [SQUARE_CCW], "containment": None, "axis_offset": None, "stepdown": 4.0, "feed_out_above": None}, "FinishWall"),
+            ({"family": "Bore", "walls": [circle], "stepdown": 1.0, "is_helical": True}, "Rough"),
+            ({"family": "Floor", "surfaces": "Features", "stepover": 2.0, "pattern": sweep}, "FinishFloor"),
+            ({"family": "Chamfer", "edges": [line], "width": 1.0, "axial_shift": 0.2}, "Chamfer"),
         ]
         stated = arc("HorizontalArc", 4.5, extension=2.54)
-        for tactic, intent, expected in passes:
+        for tactic, intent in passes:
             with self.subTest(tactic["family"]):
                 [fop] = operations.translate(read(tactic, intent, leads={"in": stated, "out": stated}), WCS)
-                self.assertEqual(lead_settings(fop), expected)
+                self.assertEqual(lead_settings(fop), [])
 
     def test_arc_fit_maps_to_fusions_smoothing_tolerance(self):
         # A stated fit is Fusion's filter at that length; points left as cut switch it off.

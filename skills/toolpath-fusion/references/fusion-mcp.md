@@ -100,7 +100,7 @@ From ten test parts (373 operations: 303 clean, 55 with warnings, 15 with no too
 | --- | --- | --- |
 | "Boundary Overlap is not allowed to use with shaft/holder" | every scallop finishing pass | Two settings Fusion will not combine. The importer now sets the overlap to 0, so this should no longer appear. |
 | "Top height is below the stock in the cutting area" (sometimes with an empty toolpath) | adaptive and pocket roughing | The pass starts below the stock top and the importer sets no rest-machining handling. Check whether the operation is empty. |
-| "A contour was not machined because the given lead parameters would cause a collision" (empty) | 2D contours, mostly wall finishing | Fusion's default lead-in does not fit. The export carries no leads, so the importer now gives every 2D contour a 0.1 mm lead arc with no line and no vertical arc; before that the wall was left unfinished in Fusion, though not in Toolpath's plan. |
+| "A contour was not machined because the given lead parameters would cause a collision" (empty) | 2D contours, mostly wall finishing | Fusion's default lead-in does not fit. The importer leaves leads at Fusion's defaults and they are shortened only on the operations that come back with this message (see the skill). Until then the wall is left unfinished in Fusion, though not in Toolpath's plan. |
 | Ramp clearance height, lead-out dropped, vertical lead-out radius | 2D contours | Milder forms of the same lead and ramp gap. |
 | "Some contours were not machined" | 2D contour | Not yet diagnosed. |
 
