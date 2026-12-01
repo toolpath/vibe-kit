@@ -5,7 +5,9 @@ names. Writes nothing.
     camkit run --document HANDLE tool_library.py [--library TEXT] [--limit N]
 
 ``--library TEXT`` also lists the Fusion sample libraries whose URL contains
-TEXT and reads the first one's tools. Match tools by GUID, never by
+TEXT and reads the first one's tools ("document" is null when the design has
+no Manufacture data yet; the plan skill's tool_libraries.py lists every
+location). Match tools by GUID, never by
 description (a "1.5mm" drill and a "15mm" drill read alike without
 punctuation).
 """
@@ -42,7 +44,8 @@ def rows(library, limit):
         })
     return out
 
-result = {"document": rows(cam.documentToolLibrary, args["limit"])}
+# A part opened from STEP has no Manufacture data yet, so no document library.
+result = {"document": rows(cam.documentToolLibrary, args["limit"]) if cam else None}
 if args["library"]:
     libraries = adsk.cam.CAMManager.get().libraryManager.toolLibraries
     root = libraries.urlByLocation(adsk.cam.LibraryLocations.Fusion360LibraryLocation)

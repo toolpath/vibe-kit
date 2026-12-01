@@ -502,7 +502,7 @@ def test_output_is_bounded_and_other_threads_print_elsewhere(
     code = (
         "import threading\n"
         "t = threading.Thread(target=lambda: print('from another thread'))\n"
-        "t.start(); t.join()\n"
+        "t.start(); t.join(10)\n"
         "print('x' * 100000)\n"
         "import sys; print('oops', file=sys.stderr)\n"
     )
@@ -884,5 +884,6 @@ def test_threads_are_unaffected_by_the_deadline_trace(py: Py) -> None:
     worker = threading.Thread(target=lambda: seen.append(True))
     with py.kp.deadline_trace(time.monotonic() - 1):
         worker.start()
-        worker.join()
+        worker.join(10.0)
+    assert not worker.is_alive()
     assert seen == [True]

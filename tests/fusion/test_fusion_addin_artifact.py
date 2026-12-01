@@ -252,7 +252,8 @@ def test_assembled_artifact_serves_in_a_clean_directory(
         try:
             records = list(runtime.glob("*.json"))
             assert len(records) == 1
-            with Fusion.connect(runtime_dir=runtime) as fusion:
+            # Calls answer in milliseconds: a stalled one fails in seconds.
+            with Fusion.connect(runtime_dir=runtime, read_timeout_s=10.0) as fusion:
                 caps = set(fusion.capabilities)
                 assert caps == (RELEASE_TOOLS | DEV_TOOLS if dev else RELEASE_TOOLS)
                 assert fusion.hello.python
