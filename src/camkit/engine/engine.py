@@ -1621,12 +1621,18 @@ class Engine:
         return mesh
 
     async def _download(self, url: str, *, what: str, route: str) -> bytes:
-        """GET a presigned URL without the API key. Errors never carry the URL."""
+        """GET a presigned URL without the API key. Errors never carry the URL.
+
+        A connection closed early can end a body without an error, so a body
+        shorter or longer than its ``Content-Length`` is refused (unless it is
+        content-encoded, where the header counts the encoded bytes).
+        """
         args: dict[str, object] = {}
         if self._transport is not None:
             args["transport"] = self._transport
         chunks: list[bytes] = []
         size = status = 0
+        expected: str | None = None
         try:
             async with (
                 httpx.AsyncClient(
@@ -1644,6 +1650,8 @@ class Engine:
                         if size > MAX_DOWNLOAD_BYTES:
                             break
                         chunks.append(chunk)
+                    if resp.headers.get("content-encoding", "identity") == "identity":
+                        expected = resp.headers.get("content-length")
         except httpx.HTTPError as e:
             raise EngineError(
                 "download_failed",
@@ -1660,6 +1668,12 @@ class Engine:
         if size > MAX_DOWNLOAD_BYTES:
             raise EngineError(
                 "download_failed", f"The {what} is over {MAX_DOWNLOAD_BYTES} bytes"
+            )
+        if expected is not None and expected.isdigit() and int(expected) != size:
+            raise EngineError(
+                "download_failed",
+                f"The {what} download ended at {size} of {expected} bytes",
+                route=route,
             )
         return b"".join(chunks)
 

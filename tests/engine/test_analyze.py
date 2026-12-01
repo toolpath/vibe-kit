@@ -167,6 +167,19 @@ def test_stream_drop_settles_with_look_on_loss(
     assert fake.count("job") == 1
 
 
+def test_a_failure_found_after_a_lost_stream_ends_the_wait(
+    fake: FakeEngine, open_engine: Opener, source: Path
+) -> None:
+    # From vibe-kit 7c2b680: a job that failed while its stream was lost must
+    # end the wait at once, not reopen streams until the give-up time.
+    fake.job_error = "refused_plan_spec: setup 5"
+    fake.on("events", httpx.Response(200, content=b": keep-alive\n\n"))
+    with pytest.raises(JobFailed) as e:
+        open_engine().analyze(source)
+    assert e.value.reason == "refused_plan_spec"
+    assert (fake.count("events"), fake.count("job")) == (1, 1)
+
+
 def test_failed_job_stays_failed_until_refresh(
     fake: FakeEngine, open_engine: Opener, source: Path
 ) -> None:

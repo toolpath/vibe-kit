@@ -128,6 +128,22 @@ def test_cam_export_unavailable_and_download_errors_hide_the_url(
         engine.cam_export(plan)
 
 
+def test_a_download_shorter_than_its_length_is_refused(
+    fake: FakeEngine, planned: tuple[Engine, Plan]
+) -> None:
+    # From vibe-kit's runner: a connection closed early can end a body without
+    # an error, so the length is checked. The error names the file, not the URL.
+    engine, plan = planned
+    engine.toolpaths(plan)
+    short = httpx.Response(200, content=b"PK-cut", headers={"Content-Length": "64"})
+    fake.on("download", short)
+    with pytest.raises(EngineError, match="CAM export download ended at 6 of 64") as e:
+        engine.cam_export(plan)
+    assert e.value.code == "download_failed" and "s3cr3t" not in str(e.value)
+    whole: object = engine.cam_export(plan)  # the next read is whole
+    assert whole == fake.cam_export
+
+
 def test_damaged_cached_export_is_replaced(
     fake: FakeEngine, planned: tuple[Engine, Plan], tmp_path: Path
 ) -> None:
