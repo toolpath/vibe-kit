@@ -291,7 +291,7 @@ def analyze(client: api.Client, out: str, step_file: str, name: Optional[str]) -
 
 def read_analysis(client: api.Client, part_dir: str, pid: str, directions: Optional[List[Json]] = None) -> Json:
     """Analyze part `pid`, from `directions` too where given, and save what the analysis made:
-    part.json, features.json, the thumbnail, and the mesh again where one was saved."""
+    part.json, features.json, the thumbnail and the mesh."""
     queued = client.analyze(pid, feature_details=True, idempotency_key=str(uuid.uuid4()), directions=directions)
     job = wait(client, queued["jobId"], os.path.join(part_dir, "error.json"))
     write_json(os.path.join(part_dir, "analysis-job.json"), job)
@@ -308,7 +308,8 @@ def read_analysis(client: api.Client, part_dir: str, pid: str, directions: Optio
     write_json(os.path.join(part_dir, "features.json"), sheets)
     with open(os.path.join(part_dir, "thumbnail.png"), "wb") as f:
         f.write(client.thumbnail(pid, queued["jobId"]))
-    if os.path.exists(os.path.join(part_dir, "mesh.stl")) and part.get("meshStlUrl"):
+    # The mesh the regions index: what places a region, colours the part and builds the overlay.
+    if part.get("meshStlUrl"):
         api.download(part["meshStlUrl"], os.path.join(part_dir, "mesh.stl"))
     return part
 
