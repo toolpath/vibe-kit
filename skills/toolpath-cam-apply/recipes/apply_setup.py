@@ -116,6 +116,10 @@ def coverage(
                 g = None if generated is None else generated.results.get(op.pass_key)
                 if g is not None:
                     status += f", path {g.state}" + (" +warning" if g.warning else "")
+                    if g.stock_cleared:
+                        status += (
+                            " (likely cleared on continued stock: check_motion.py)"
+                        )
             print(f"  {p.name} -> {op.strategy}: {status}")
 
 
@@ -167,6 +171,7 @@ def run_setup(
     if result.applied and (fresh or args.regenerate):
         generated = job.generate_and_verify(result)
         print("\n" + generated.summary(args.limit))
+        print(f"Generation failures: {len(generated.failures)}")
         if not args.no_fix:
             fixed = job.fix_flagged(generated, preview)
             if len(fixed):

@@ -129,7 +129,14 @@ note. Report each one as a Toolpath-side gap or a refused operation, not as an i
 Generation reports `valid`, `empty` (not a success), `stale`, `invalid`, `no_toolpath`, `suppressed`,
 `generating`, `missing` or `timeout` (a rerun polls, never relaunches) per operation, with Fusion's
 warning text: a warning is not an error (plate A's adaptive: "Top height is below the stock ...",
-because tp-rs's heights assume the faced stock). Report every warning. `verify_job.py` is read-only:
+because tp-rs's heights assume the faced stock). Report every warning.
+
+An adaptive or pocket rough in a setup after the first that comes back `empty` is most likely stock
+an earlier setup already cleared (Fusion's continued stock): the result says "empty on continued
+stock", with Toolpath's own cutting length for it, and it is not counted as a failure. Check it with
+`check_motion.py` (no uncut region named for it confirms it); a long Toolpath cut means the two stock
+models disagree. Do not report it as a translation failure. An empty rough in the first setup (box
+stock) stays a failure. `verify_job.py` is read-only:
 owned operations, edits since apply, path states, unfinished edits, copies and kit notes.
 
 ### Fix what Fusion flags, one round
@@ -137,7 +144,8 @@ owned operations, edits since apply, path states, unfinished edits, copies and k
 After generating, `apply_setup.py` takes every operation that came back empty or warned and writes
 the known fix for its message (`job.fix_flagged(report, preview)`; `--no-fix` skips it). Each fix is
 a preview override applied through the edit path, then the operation generates once more; where the
-message stays, the values it had are written back and it is reported `reverted`.
+message stays, the values it had are written back and it is reported `reverted`. An edit is per
+pass: its other operations take the fix too and are listed `also_changed`.
 
 | Fusion says | Fix |
 | --- | --- |

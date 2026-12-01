@@ -17,7 +17,13 @@ from host_fakes import (
 )
 
 from camkit._json import JSONValue
+from camkit.cam_export.translate import OperationSpec, PassSpec
+from camkit.cam_export.translate import operations as ops
+from camkit.geometry import Frame
+from camkit.workspace import apply as apply_module
 from camkit.workspace import fixes
+from camkit.workspace import passes as passes_module
+from camkit.workspace import preview as preview_module
 from camkit.workspace.apply import apply_proposals
 from camkit.workspace.fixes import fix_flagged, known_fix
 from camkit.workspace.state import WorkspaceState
@@ -26,6 +32,10 @@ from camkit.workspace.verify import GenerationReport, generate_and_verify
 COLLISION = (
     "A contour was not machined because the given lead parameters would cause "
     "a collision."
+)
+EMPTY = (
+    "Toolpath is empty. Try checking the rest machining, collision avoidance, or "
+    "machining boundaries and height settings."
 )
 LEADS: dict[str, JSONValue] = {
     "entry_distance": "1 mm",
@@ -64,11 +74,17 @@ def test_the_fix_is_chosen_by_message_and_strategy() -> None:
     assert overlap is not None and dict(overlap.writes) == {"boundaryOverlap": "0 mm"}
     assert known_fix("contour2d", "Some contours were not machined", True) is None
     assert known_fix("scallop", COLLISION, True) is None
+    # Review r1: Fusion explains an empty path; the empty contour still takes it.
+    generic = known_fix("contour2d", EMPTY, empty=True)
+    assert generic is not None and generic.name == "short_leads"
+    assert known_fix("adaptive", EMPTY, empty=True) is None
 
 
-def _applied(host: ExecHost, state: WorkspaceState) -> GenerationReport:
+def _applied(
+    host: ExecHost, state: WorkspaceState, allow_untested: tuple[str, ...] = ()
+) -> GenerationReport:
     pv = make_preview(host, state)
-    res = apply_proposals(host, state, pv)
+    res = apply_proposals(host, state, pv, allow_untested=allow_untested)
     for name, value in LEADS.items():
         host.op_named("5 FinishWall").params[name] = _reading(value)
     return generate_and_verify(host, state, res, poll_s=0)
@@ -148,3 +164,85 @@ def test_an_undercut_never_takes_a_lead_fix(
     [row] = [r for r in out if r.pass_key.startswith(WALL)]
     assert row.outcome == "skipped" and "run-on" in row.detail
     assert host.count("cam_edit_operation") == 0
+
+
+def test_an_untested_kind_takes_its_fix(
+    state: WorkspaceState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Review r1: the fix's apply passed no allow_untested, so every untested
+    # kind (scallop, chamfer, helix...) was blocked and reported failed with
+    # changes that were never written.
+    monkeypatch.setattr(preview_module, "TESTED_KINDS", frozenset({"adaptive"}))
+    host = ExecHost()
+    host.flags["5 FinishWall"] = _leads_clear
+    report = _applied(host, state, allow_untested=("wall", "facing", "floor", "drill"))
+    out = fix_flagged(host, state, report, make_preview(host, state), poll_s=0)
+    [row] = [r for r in out if r.pass_key.startswith(WALL)]
+    assert row.outcome == "cleared", row.line()
+
+
+def test_a_fix_that_does_not_apply_lists_no_changes(
+    state: WorkspaceState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host = ExecHost()
+    host.flags["5 FinishWall"] = _leads_clear
+    report = _applied(host, state)
+    host.op_named("5 FinishWall").params["entry_radius"] = _reading("9 mm")
+    host.refusals["5 FinishWall"] = "parameter_refused"
+    monkeypatch.setattr(
+        fixes,
+        "apply_proposals",
+        lambda *a, **k: apply_module.ApplyResult(
+            a[2][0].context, apply_module._outcome(None, "blocked", "x", "x"), []
+        ),
+    )
+    out = fix_flagged(host, state, report, make_preview(host, state), poll_s=0)
+    [row] = [r for r in out if r.pass_key.startswith(WALL)]
+    assert row.outcome == "failed" and row.changes == ()
+
+
+def test_a_message_that_stays_with_no_old_values_says_so(
+    state: WorkspaceState,
+) -> None:
+    """The operation had none of the fix's parameters: there is nothing to
+    write back, which is not a failed write."""
+    host = ExecHost()
+    host.flags["5 FinishWall"] = lambda op: (False, COLLISION)
+    res = apply_proposals(host, state, make_preview(host, state))
+    op = host.op_named("5 FinishWall")
+    for name in LEADS:
+        op.params.pop(name, None)
+    report = generate_and_verify(host, state, res, poll_s=0)
+    edits = host.count("cam_edit_operation")
+    out = fix_flagged(host, state, report, make_preview(host, state), poll_s=0)
+    [row] = [r for r in out if r.pass_key.startswith(WALL)]
+    assert row.outcome == "reverted" and "no old values" in row.detail, row.line()
+    assert host.count("cam_edit_operation") == edits + 1  # the fix, no write-back
+
+
+def test_every_operation_of_a_fixed_pass_is_reported(
+    state: WorkspaceState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Review r1: an edit is per pass, so an unflagged sibling took the fix too
+    # with no row and no old or new values.
+    real = ops.translate_pass
+
+    def doubled(
+        p: PassSpec, wcs: Frame, refit_curves: bool = True
+    ) -> tuple[OperationSpec, ...]:
+        specs = real(p, wcs, refit_curves=refit_curves)
+        if specs and specs[0].strategy == "contour2d":
+            return (*specs, passes_module.renamed(specs[0], "5b FinishWall"))
+        return specs
+
+    monkeypatch.setattr(passes_module, "translate_pass", doubled)
+    host = ExecHost()
+    host.flags["5 FinishWall"] = _leads_clear
+    report = _applied(host, state)
+    out = fix_flagged(host, state, report, make_preview(host, state), poll_s=0)
+    rows = {r.name: r for r in out if r.pass_key.startswith(WALL)}
+    flagged = next(r for n, r in rows.items() if n.startswith("5 FinishWall"))
+    sibling = next(r for n, r in rows.items() if n.startswith("5b FinishWall"))
+    assert flagged.outcome == "cleared"
+    assert sibling.outcome == "also_changed" and sibling.fix == "short_leads"
+    assert {c.name for c in sibling.changes} == {n for n, _ in LEADS.items()}

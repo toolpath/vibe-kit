@@ -38,7 +38,12 @@ from . import reconcile
 from ._readback import edit_delta, last_edit, observed_operation, stored_operation
 from .apply import ApplyOutcome, ApplyResult, Host, machine_notes
 from .passes import MAPPING_VERSION, NOTE_SUFFIX
-from .preview import InvalidatedBinding
+from .preview import (
+    STOCK_AWARE,
+    InvalidatedBinding,
+    ProposedOperation,
+    SetupProposal,
+)
 from .state import MutationKey, MutationRow, WorkspaceState
 
 type PathState = Literal[
@@ -439,6 +444,11 @@ class GenerationResult:
     warning: str | None = None
     error: str | None = None
     feed_distance_mm: float | None = None
+    stock_cleared: bool = False
+    """Empty, as a stock-aware rough on continued stock: most likely an
+    earlier setup cleared it. Still not ``ok``; ``check_motion`` confirms."""
+    toolpath_cut_mm: float | None = None
+    """Toolpath's own cutting length for the pass, beside ``stock_cleared``."""
 
     @property
     def ok(self) -> bool:
@@ -481,6 +491,13 @@ class GenerationReport:
     @property
     def ok(self) -> bool:
         return bool(self.results) and all(r.ok for r in self.results)
+
+    @property
+    def failures(self) -> tuple[GenerationResult, ...]:
+        """Results that are not ``ok``, less the empty roughs on continued stock
+        (``stock_cleared``): those are checked with ``check_motion``, not
+        counted as translation failures."""
+        return tuple(r for r in self.results if not r.ok and not r.stock_cleared)
 
     @property
     def warnings(self) -> tuple[GenerationResult, ...]:
@@ -532,6 +549,35 @@ def _stats(host: Host, ids: list[int]) -> dict[int, ToolpathStats]:
         return {s.operation_id: s for s in toolpath_stats(host, ids)}
     except FusionError:
         return {}
+
+
+DISAGREE_MM = 1.0
+"""Toolpath cutting more than this where Fusion's continued stock left nothing:
+the two stock models disagree."""
+
+
+def _stock_cleared(
+    setup: SetupProposal, proposal: ProposedOperation | None, state: PathState
+) -> tuple[bool, str]:
+    """Whether an empty path is a stock-aware rough on continued stock, and
+    what to say about it."""
+    if (
+        state != "empty"
+        or setup.stock != "continue"
+        or proposal is None
+        or proposal.kind not in STOCK_AWARE
+    ):
+        return False, ""
+    note = (
+        "empty on continued stock: most likely cleared by an earlier setup; "
+        "check_motion confirms"
+    )
+    cut = proposal.toolpath_cut_mm
+    if cut is not None:
+        note += f"; Toolpath cuts {cut:.1f} mm here"
+        if cut > DISAGREE_MM:
+            note += ": Toolpath's and Fusion's stock disagree"
+    return True, note
 
 
 def generate_and_verify(
@@ -643,6 +689,7 @@ def generate_and_verify(
             )
             continue
         state_now: PathState = "missing" if rec is None else classify(rec.state)
+        cleared, note = _stock_cleared(ctx.setup, o.proposal, state_now)
         results.append(
             GenerationResult(
                 o.pass_key,
@@ -655,10 +702,17 @@ def generate_and_verify(
                 or bool(st is not None and st.warning),
                 machining_time_s=None if rec is None else _time(rec.state),
                 message=messages.get(o.pass_key, "")
-                + ("empty path: not a success" if state_now == "empty" else ""),
+                + (
+                    note
+                    or ("empty path: not a success" if state_now == "empty" else "")
+                ),
                 warning=None if st is None else st.warning,
                 error=None if st is None else st.error,
                 feed_distance_mm=None if st is None else st.feed_distance_mm,
+                stock_cleared=cleared,
+                toolpath_cut_mm=None
+                if not cleared or o.proposal is None
+                else o.proposal.toolpath_cut_mm,
             )
         )
         claim = state.claim(claim_name, owner=owner)[0]

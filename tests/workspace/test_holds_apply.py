@@ -43,9 +43,10 @@ from camkit.workspace import passes as passes_module
 from camkit.workspace import preview as preview_module
 from camkit.workspace.apply import apply_proposals
 from camkit.workspace.checks import MachineLimitFinding
+from camkit.workspace.fixes import fix_flagged
 from camkit.workspace.reconcile import release_missing
 from camkit.workspace.state import WorkspaceState
-from camkit.workspace.verify import verify
+from camkit.workspace.verify import generate_and_verify, verify
 
 ZIP = FIXTURES / "cam_export" / "plate_a_top.zip"
 PLAN = FIXTURES / "cam_export" / "plate_a_top_plan.json"
@@ -369,6 +370,112 @@ def test_a_continued_setup_must_follow_its_previous_one_in_the_tree(
     res = apply_proposals(host, state, preview(host, state, setup=1))
     assert res.setup.status == "failed"
     assert res.setup.code == "previous_setup_not_last"
+
+
+def three_setup_export() -> CamExport:
+    """The two-setup export with a third setup, +Z like the first, holding the
+    first setup's adaptive again (the stock-continuation check's case)."""
+    src = zipfile.ZipFile(ZIP)
+    job = json.loads(src.read("job.json"))
+    first_wcs = job["setups"][0]["wcs"]
+    job["setups"].append(
+        {"direction": [1.0, 0.0, 0.0], "process": "Milling", "wcs": SIDE_WCS}
+    )
+    job["setups"].append(
+        {"direction": [0.0, 0.0, 1.0], "process": "Milling", "wcs": first_wcs}
+    )
+    through, blind, adaptive = job["actions"][5], job["actions"][6], job["actions"][1]
+    job["actions"] += [
+        {**through, "setup": 1, "features": BLIND_TAGS},
+        {**blind, "setup": 1, "features": THROUGH_TAGS},
+        {**adaptive, "setup": 2},
+    ]
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        for name in src.namelist():
+            z.writestr(name, json.dumps(job) if name == "job.json" else src.read(name))
+    return read_export(out.getvalue())
+
+
+def three_setup_plan() -> Plan:
+    raw = json.loads(PLAN.read_text())
+    first = raw["setups"][0]
+    adaptive = first["actions"][1]
+    raw["setups"].append(
+        {
+            "direction": {"x": 1, "y": 0, "z": 0},
+            "idx": 1,
+            "unmachined": [],
+            "actions": [
+                {
+                    **first["actions"][-2],
+                    "actionId": str(uuid.UUID(int=1)),
+                    "featureTags": BLIND_TAGS,
+                    "idx": 7,
+                },
+                {
+                    **first["actions"][-1],
+                    "actionId": str(uuid.UUID(int=2)),
+                    "featureTags": THROUGH_TAGS,
+                    "idx": 8,
+                },
+            ],
+        }
+    )
+    raw["setups"].append(
+        {
+            "direction": {"x": 0, "y": 0, "z": 1},
+            "idx": 2,
+            "unmachined": [],
+            "actions": [{**adaptive, "actionId": str(uuid.UUID(int=3)), "idx": 9}],
+        }
+    )
+    return _decode.plan(PlanResponse.from_dict(raw), report=report())
+
+
+def test_an_empty_rough_on_continued_stock_is_flagged_as_likely_cleared(
+    state: WorkspaceState,
+) -> None:
+    """Review r1 / stock-continuation-check: Fusion's continued stock left
+    nothing for the repeated adaptive. Likely cleared, not a failure; Toolpath's
+    own cut is shown beside it, and no fix is tried."""
+    host = ExecHost()
+    the_plan, the_export = three_setup_plan(), three_setup_export()
+
+    def pv(setup: int) -> preview_module.Preview:
+        return make_preview(
+            host, state, the_plan=the_plan, the_export=the_export, setup=setup
+        )
+
+    for setup in (0, 1):
+        assert apply_proposals(host, state, pv(setup)).setup.status == "applied"
+    third = pv(2)
+    assert third.setup.stock == "continue"
+    [rough] = [o for o in third.ready if o.kind == "adaptive"]
+    assert rough.toolpath_cut_mm is not None and rough.toolpath_cut_mm > 100
+    res = apply_proposals(host, state, third)
+    host.flags[rough.spec.name] = lambda op: (False, None)
+    report = generate_and_verify(host, state, res, poll_s=0)
+    [r] = list(report)
+    assert r.state == "empty" and r.stock_cleared and not r.ok
+    assert "most likely cleared by an earlier setup" in r.message
+    assert "stock disagree" in r.message
+    assert r.toolpath_cut_mm == rough.toolpath_cut_mm
+    assert not report.ok and report.failures == ()
+    fixed = fix_flagged(host, state, report, third, poll_s=0)
+    [row] = list(fixed)
+    assert row.outcome == "skipped" and "check_motion.py" in row.detail
+
+
+def test_an_empty_rough_on_box_stock_stays_a_failure(state: WorkspaceState) -> None:
+    host = ExecHost()
+    pv = preview(host, state)
+    res = apply_proposals(host, state, pv)
+    host.flags["2 AdaptiveRough"] = lambda op: (False, None)
+    report = generate_and_verify(host, state, res, poll_s=0)
+    [r] = [g for g in report if g.state == "empty"]
+    assert not r.stock_cleared and r.message == "empty path: not a success"
+    assert r in report.failures
 
 
 # ----------------------------------------------------------------- notes

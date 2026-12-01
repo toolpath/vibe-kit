@@ -41,6 +41,7 @@ from typing import Literal, Protocol
 
 from camkit._json import JSONValue, fingerprint, sha256_hex
 from camkit.cam_export import CamExport
+from camkit.cam_export.records import MillingAction
 from camkit.cam_export.translate import (
     CurveSelection,
     CylinderSelection,
@@ -77,6 +78,7 @@ from camkit.ids import (
 )
 from camkit.maps import PartMaps
 from camkit.maps.build import View
+from camkit.verify.motion import toolpath_motion
 
 from ._readback import edit_delta, observed_operation, stored_operation
 from .checks import Finding, Findings, MachineLimitFinding, check_action
@@ -333,6 +335,10 @@ class ProposedOperation:
     unfitted_selection_sha256: str | None = field(default=None, compare=False)
     """The selection digest as mapping 2 drew it, before the polyline refit:
     an operation applied then keeps its drawing (``apply._structural``)."""
+    toolpath_cut_mm: float | None = field(default=None, compare=False)
+    """How far Toolpath's own path for this pass cuts (fed, plunge and lead
+    moves, mm), for a stock-aware rough on continued stock: an empty Fusion
+    path beside a long Toolpath cut means their stock disagrees."""
 
     @property
     def key(self) -> MutationKey:
@@ -534,6 +540,14 @@ class _Inputs:
     sheets: Mapping[str, bytes] = field(
         default_factory=lambda: MappingProxyType({}), repr=False
     )
+    toolpath_cut_mm: Mapping[str, float] = field(
+        default_factory=lambda: MappingProxyType({})
+    )
+
+
+STOCK_AWARE: frozenset[PassKind] = frozenset({"adaptive", "pocket_clearing"})
+"""Roughs whose path Fusion computes from the setup's stock: on continued
+stock, one an earlier setup cleared comes back empty."""
 
 
 class Preview:
@@ -869,6 +883,7 @@ def _pass_row(
             sheet=inputs.sheets.get(spec.selection.step)
             if isinstance(spec.selection, SheetSelection)
             else None,
+            toolpath_cut_mm=inputs.toolpath_cut_mm.get(sig),
             unfitted_selection_sha256=_digest(p.unfitted[n - 1])
             if len(p.unfitted) >= n
             else None,
@@ -1351,8 +1366,22 @@ def build(
         legacy=legacy,
         regions=MappingProxyType(regions),
         sheets=MappingProxyType(sheets),
+        toolpath_cut_mm=MappingProxyType(
+            _toolpath_cuts(export, es) if proposal.stock == "continue" else {}
+        ),
     )
     return assemble(context, inputs)
+
+
+def _toolpath_cuts(export: CamExport, setup: ExportSetup) -> dict[str, float]:
+    """Toolpath's cutting length (fed, plunge, lead; mm) per stock-aware pass."""
+    out: dict[str, float] = {}
+    for p in setup.passes:
+        action = export.actions[p.export_index]
+        if p.kind in STOCK_AWARE and isinstance(action, MillingAction):
+            lengths = toolpath_motion(export, action).lengths()
+            out[p.signature] = lengths["feed"] + lengths["plunge"] + lengths["lead"]
+    return out
 
 
 def _name_of(verified: JSONValue) -> str:
@@ -1475,6 +1504,7 @@ def binding_changes(
 
 
 __all__ = [
+    "STOCK_AWARE",
     "InvalidatedBinding",
     "OperationSlot",
     "Origin",
