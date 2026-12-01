@@ -39,12 +39,6 @@ FALLBACK_RETRACT_ABOVE_TOP_MM = 5.0
 STAY_DOWN_ANYWHERE_MM = 10000.0
 
 
-# A 2D contour's lead arc. The export states no leads, and Fusion's default (a tenth of the tool
-# across, with a line and a vertical arc as long) does not fit a hole or pocket little wider than
-# the tool: Fusion then leaves the contour out, "the given lead parameters would cause a collision".
-CONTOUR_LEAD_RADIUS_MM = 0.1
-
-
 def mm(value):
     return {"expression": f"{value:.6f} mm"}
 
@@ -435,19 +429,8 @@ def contour(op, wcs, chains, tool_side, stock):
     if op.get("feed_out_above") is not None and levels:
         feed_out = levels[0] + op["feed_out_above"]
     selection = {"param": "contours", "kind": "curves", "chains": fusion_chains(chains, tool_side)}
-    optional = {**heights(bottom, top, op, feed_out=feed_out), **short_leads()}
+    optional = heights(bottom, top, op, feed_out=feed_out)
     return [FusionOp(op["name"], "contour2d", params, selection, optional=optional)]
-
-
-def short_leads():
-    """Leads that fit wherever the tool does: the smallest arc in and out, with no line and no
-    vertical arc."""
-    return {
-        "entry_radius": mm(CONTOUR_LEAD_RADIUS_MM),
-        "entry_distance": mm(0),
-        "entry_verticalRadius": mm(0),
-        "exit_sameAsEntry": True,
-    }
 
 
 def wall(op, wcs):
