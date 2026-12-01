@@ -888,7 +888,7 @@ def _pass_row(
             action = p.action or Action(
                 action_id=ActionId(f"pass:{sig}"),
                 idx=p.position,
-                setup_idx=context.setup.setup_idx,
+                setup_idx=p.setup_idx,
                 intent=p.intent,
                 tool_name="",
                 feature_tags=p.tags,
@@ -1161,11 +1161,21 @@ def build(
     order = groups.index(group)
     es = held(setups, group)
     members = group.members
-    if frame is not None and not es.reframed:
-        notes.append(
-            "the shop frame is not along this setup's tool axis; the export's "
-            "WCS is used"
-        )
+    if frame is not None:
+        # A hold's frame is its own (``held``); its members were reframed or not.
+        kept = [
+            s.setup_idx for s in setups if s.setup_idx in members and not s.reframed
+        ]
+        if group.wcs is None and kept:
+            notes.append(
+                "the shop frame is not along this setup's tool axis; the export's "
+                "WCS is used"
+            )
+        elif kept:
+            notes.append(
+                f"the shop frame is not along the tool axis of setups {kept}; "
+                "their export WCS is used for their tool orientations"
+            )
     turning = turning_count(export)
     if turning:
         notes.append(

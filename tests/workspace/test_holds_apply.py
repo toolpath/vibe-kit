@@ -14,6 +14,7 @@ import io
 import json
 import uuid
 import zipfile
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
@@ -34,13 +35,14 @@ from camkit.cam_export import CamExport
 from camkit.cam_export import read as read_export
 from camkit.cam_export.translate import operations as ops
 from camkit.cam_export.translate.holds import Hold
-from camkit.engine import Plan, _decode
+from camkit.engine import Plan, Records, _decode
 from camkit.errors import InvalidInput
 from camkit.geometry import Frame, Vec3
 from camkit.workspace import apply as apply_module
 from camkit.workspace import passes as passes_module
 from camkit.workspace import preview as preview_module
 from camkit.workspace.apply import apply_proposals
+from camkit.workspace.checks import MachineLimitFinding
 from camkit.workspace.reconcile import release_missing
 from camkit.workspace.state import WorkspaceState
 from camkit.workspace.verify import verify
@@ -192,6 +194,45 @@ def test_a_setup_whose_proposal_changed_since_it_was_applied_conflicts(
     assert res.setup.status == "conflict" and res.setup.code == "setup_changed"
     assert "wcs.origin_mm" in res.setup.delta
     assert len(host.setups) == 1 and len(host.ops) == 7
+
+
+def test_a_held_members_unjoined_pass_is_capped_under_its_own_setup(
+    state: WorkspaceState,
+) -> None:
+    # Review r1: the finding's action took the hold's key setup (0), not the
+    # member's own setup, when the plan join missed the pass.
+    host = ExecHost()
+    the_plan = two_setup_plan()
+    side = the_plan.setups.at(1)
+    the_plan = replace(
+        the_plan,
+        setups=Records(
+            [
+                the_plan.setups.at(0),
+                replace(
+                    side, actions=Records([], key=lambda a: a.action_id, label="action")
+                ),
+            ],
+            key=lambda s: s.idx,
+            label="setup",
+        ),
+    )
+    pv = make_preview(
+        host,
+        state,
+        the_plan=the_plan,
+        the_export=two_setup_export(),
+        holds=[HOLD],
+        max_rpm=100,
+    )
+    member = [
+        f.setup_idx
+        for p in pv.passes
+        if p.setup_idx == 1
+        for f in p.findings
+        if isinstance(f, MachineLimitFinding)
+    ]
+    assert member and set(member) == {1}
 
 
 def test_any_member_previews_the_whole_hold(state: WorkspaceState) -> None:
@@ -430,3 +471,15 @@ def test_an_edit_written_back_to_the_export_value_is_written(
     back = apply_proposals(host, state, make_preview(host, state))
     assert back[ADAPTIVE].code == "updated", back[ADAPTIVE].line()
     assert op.params["tolerance"]["expression"] == before
+
+
+def test_a_holds_shop_frame_note_names_the_members_it_does_not_reframe(
+    state: WorkspaceState,
+) -> None:
+    # Review r1: every hold with a shop frame said the frame was not along
+    # "this setup's tool axis", even with its members reframed.
+    host = ExecHost()
+    shop = Frame(Vec3(1, 2, 3), Vec3(1, 0, 0), Vec3(0, 0, 1))
+    pv = preview(host, state, holds=[HOLD], frame=shop)
+    assert not any("this setup's tool axis" in n for n in pv.notes)
+    assert any("tool axis of setups [1]" in n for n in pv.notes)
