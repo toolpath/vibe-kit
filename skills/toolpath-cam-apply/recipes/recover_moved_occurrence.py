@@ -31,9 +31,14 @@ from camkit.workspace import Capture, JobShop, ShopOverrides
 
 
 def recorded_plan(
-    job: Workspace, source: Capture, shop: JobShop, which: str, library_id: str | None
+    job: Workspace,
+    source: Capture,
+    shop: JobShop,
+    which: str | None,
+    library_id: str | None,
 ) -> Plan:
-    """The plan plan_top_first.py recorded for these inputs (never a new one)."""
+    """The plan the user approved, as recorded (never a new one): ``which`` is
+    its id, or top-only, top-first or free; None takes the one recorded."""
     crib: LibraryRef | None = None
     if library_id is not None:
         row = job.state.library_snapshot(library_id)
@@ -41,16 +46,30 @@ def recorded_plan(
             raise InvalidInput("unknown_library", f"No snapshot of {library_id}")
         crib = LibraryRef(ToolLibraryId(library_id), row.digest, "recorded crib")
     report = job.engine.analyze(source.step)
-    if which == "free":
-        return job.plan(report, shop=shop, crib=crib)
-    top = report.direction_along(source.to_part_direction(shop.frame.z_axis))
-    if which == "top-only":
-        return job.plan(report, shop=shop, crib=crib, only_directions=[top])
-    return job.plan(report, shop=shop, crib=crib, start_directions=[top])
+    try:
+        return job.select_plan(report, which, source=source, shop=shop, crib=crib)
+    except CamKitError as e:
+        older = [
+            p
+            for p in job.plans()
+            if p.state == "succeeded" and p.report_id != str(report.report_id)
+        ]
+        if e.code == "would_spend" and older:
+            raise InvalidInput(
+                "plan_report_changed",
+                "The part's analysis changed since its recorded plans (directions "
+                "were added): plan again with toolpath-cam-plan, then calculate "
+                "its toolpaths.",
+            ) from e
+        raise
 
 
 def report_error(e: CamKitError) -> int:
     print(f"error [{e.code}]: {e.message}", file=sys.stderr)
+    for choice in e.choices:
+        print(
+            "  - " + ", ".join(f"{k}={v}" for k, v in choice.items()), file=sys.stderr
+        )
     if e.code == "would_spend":
         print(
             "The capture changed, so the recorded analysis and plan no longer "
@@ -88,7 +107,9 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--measure-op", type=int, help="operation id in a setup")
     parser.add_argument("--setup", type=int, help="re-preview this plan setup")
     parser.add_argument(
-        "--plan", choices=("top-only", "top-first", "free"), default="top-only"
+        "--plan",
+        metavar="PLAN",
+        help="plan id (or top-only, top-first, free); default: the one recorded",
     )
     parser.add_argument("--library-id", help="reuse a plan made with this upload")
     parser.add_argument("--limit", type=int, default=10, help="rows per list")

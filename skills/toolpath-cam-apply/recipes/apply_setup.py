@@ -3,26 +3,38 @@ Fusion document.
 
 Run pinned to the document, inside its job workspace:
 
-    camkit run --document HANDLE apply_setup.py --dry-run
-    camkit run --document HANDLE apply_setup.py [--setup N] [--passes KEY ...]
-    camkit run --document HANDLE apply_setup.py --hold 1,2,3,4:0,1,0
+    camkit run --document HANDLE apply_setup.py [--plan PLAN_ID]
+    camkit run --document HANDLE apply_setup.py --plan PLAN_ID --write
+        [--setup N] [--passes KEY ...] [--hold 1,2,3,4:0,1,0]
+
+Without --write it only previews: nothing is written to Fusion. --write
+(after the user's go on that preview) builds it. --plan takes the id of the
+plan the user approved (plan_top_first.py prints it), or top-only, top-first
+or free to state that request again; without --plan the part's one recorded
+plan is used, and with several it stops and lists them.
 
 Engine: reuse only. The plan and its calculated toolpaths (the CAM export)
 must already be recorded: toolpath-cam-plan's plan_top_first.py and
 calculate_toolpaths.py make them. Otherwise the run stops with ``would_spend``
-or ``toolpaths_required`` before anything metered is sent. Reading a recorded
-export or the maps is unmetered.
+or ``toolpaths_required`` before anything metered is sent; a plan made before
+directions were added to the part stops with ``plan_report_changed`` (plan
+again). Reading a recorded export or the maps is unmetered.
+
+Tools the plan takes from a Fusion library or file are not in the document
+yet: the preview lists them as tools to add, and --write adds them to the
+document library first (by GUID; no tool already there is changed). A design
+with no Manufacture data yet (a part opened from STEP) gets it with --write.
 
 Every pass of the CAM export becomes native Fusion operations through the
 kit's executor (one setup per plan setup, all setups in plan order unless
 --setup is given; each later setup continues from the stock the one before it
 left). --hold SETUPS[:X,Y,Z] puts consecutive plan setups into one Fusion
 setup (3+2), facing X,Y,Z (default: the first setup's direction), each tilted
-setup's operations in a tool orientation of its own. --dry-run stops after the
-preview: nothing is written. Without it the ready passes are built (an
-untested pass kind only with --allow-untested KIND), generated and read back,
-then each operation Fusion flags gets its known fix, one round (--no-fix
-skips it). Nothing is deleted and the Fusion document is not saved.
+setup's operations in a tool orientation of its own. With --write the ready
+passes are built (an untested pass kind only with --allow-untested KIND),
+generated and read back, then each operation Fusion flags gets its known fix,
+one round (--no-fix skips it). Nothing is deleted and the Fusion document is
+not saved.
 """
 
 from __future__ import annotations
@@ -43,9 +55,14 @@ from camkit.workspace.verify import GenerationReport
 
 
 def recorded_plan(
-    job: Workspace, source: Capture, shop: JobShop, which: str, library_id: str | None
+    job: Workspace,
+    source: Capture,
+    shop: JobShop,
+    which: str | None,
+    library_id: str | None,
 ) -> Plan:
-    """The plan plan_top_first.py recorded for these inputs (never a new one)."""
+    """The plan the user approved, as recorded (never a new one): ``which`` is
+    its id, or top-only, top-first or free; None takes the one recorded."""
     crib: LibraryRef | None = None
     if library_id is not None:
         row = job.state.library_snapshot(library_id)
@@ -53,12 +70,22 @@ def recorded_plan(
             raise InvalidInput("unknown_library", f"No snapshot of {library_id}")
         crib = LibraryRef(ToolLibraryId(library_id), row.digest, "recorded crib")
     report = job.engine.analyze(source.step)
-    if which == "free":
-        return job.plan(report, shop=shop, crib=crib)
-    top = report.direction_along(source.to_part_direction(shop.frame.z_axis))
-    if which == "top-only":
-        return job.plan(report, shop=shop, crib=crib, only_directions=[top])
-    return job.plan(report, shop=shop, crib=crib, start_directions=[top])
+    try:
+        return job.select_plan(report, which, source=source, shop=shop, crib=crib)
+    except CamKitError as e:
+        older = [
+            p
+            for p in job.plans()
+            if p.state == "succeeded" and p.report_id != str(report.report_id)
+        ]
+        if e.code == "would_spend" and older:
+            raise InvalidInput(
+                "plan_report_changed",
+                "The part's analysis changed since its recorded plans (directions "
+                "were added): plan again with toolpath-cam-plan, then calculate "
+                "its toolpaths.",
+            ) from e
+        raise
 
 
 def report_error(e: CamKitError) -> int:
@@ -109,7 +136,7 @@ def coverage(
             continue
         for op in p.operations:
             if result is None:
-                status = "ready (dry run, nothing written)"
+                status = "ready (preview, nothing written)"
             else:
                 o = next((x for x in result if x.pass_key == op.pass_key), None)
                 status = "not requested" if o is None else f"{o.status} ({o.code})"
@@ -151,9 +178,12 @@ def run_setup(
         holds=[hold(h) for h in args.hold],
     )
     show_preview(preview, args.limit, args.values)
-    if args.dry_run or not preview.ready:
+    if not args.write or not preview.ready:
         coverage(preview, None, None)
-        print("\nPreview only: nothing was written to Fusion.")
+        print(
+            "\nPreview only: nothing was written to Fusion."
+            + (" With the user's go, rerun with --write." if preview.ready else "")
+        )
         return preview
     wanted = set(args.passes or [])
     chosen = [
@@ -186,10 +216,14 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--setup", type=int, help="one plan setup (default: all)")
     parser.add_argument("--passes", nargs="+", help="signatures, names or action ids")
-    parser.add_argument("--dry-run", action="store_true", help="stop after preview")
+    parser.add_argument(
+        "--write", action="store_true", help="build it in Fusion (else: preview)"
+    )
     parser.add_argument("--values", action="store_true", help="print every value")
     parser.add_argument(
-        "--plan", choices=("top-only", "top-first", "free"), default="top-only"
+        "--plan",
+        metavar="PLAN",
+        help="plan id (or top-only, top-first, free); default: the one recorded",
     )
     parser.add_argument("--library-id", help="reuse a plan made with this upload")
     parser.add_argument("--target", help="occurrence path ('' = root)")
