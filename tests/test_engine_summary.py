@@ -143,6 +143,52 @@ class PlanOnly(unittest.TestCase):
         self.assertEqual(toolpath.diff({}, {}, s, timed)["machiningSeconds"], {"old": None, "new": 9.0})
 
 
+
+class Restate(unittest.TestCase):
+    X, BACK = {"x": 1, "y": 0, "z": 0}, {"x": -1, "y": 0, "z": 0}
+
+    def spec(self):
+        return {"preparationId": "ab", "skippedRegions": [], "additionalDirections": None, "setups": [
+            {"direction": self.X, "exclusiveRegions": [], "features": [
+                {"regions": [0, 1, 2], "featureType": "profile"}, {"regions": [9], "featureType": "through_hole"}]},
+            {"direction": self.BACK, "exclusiveRegions": [], "features": [
+                {"regions": [4, 6, 65], "featureType": "open_pocket"}]},
+        ]}
+
+    def test_regions_grouped_into_one_feature_leave_the_features_they_came_from(self):
+        spec, notes = toolpath.restate(self.spec(), features=[("auto", [0, 1, 4, 6, 65], None)])
+        first, second = spec["setups"]
+        # the setup that held most of them takes the feature; what is left of the profile is the planner's
+        self.assertEqual(first["features"], [{"regions": [9], "featureType": "through_hole"}])
+        self.assertEqual(second["features"], [{"regions": [0, 1, 4, 6, 65]}])
+        self.assertEqual(len(notes), 3)
+        self.assertIn("setup 2 (-X) must machine one feature of regions [0, 1, 4, 6, 65]", notes[-1])
+        typed, _ = toolpath.restate(self.spec(), features=[("1", [9, 4], "pocket")])
+        self.assertEqual(typed["setups"][0]["features"][-1], {"regions": [4, 9], "featureType": "pocket"})
+        self.assertEqual(typed["setups"][1]["features"], [])
+
+    def test_skipping_exclusive_and_added_setups(self):
+        spec, notes = toolpath.restate(self.spec(), skip=[9, 4], exclusive=[("2", [6])],
+                                       add_setups=[{"x": 0, "y": 1, "z": 0}])
+        self.assertEqual(spec["skippedRegions"], [4, 9])
+        self.assertEqual(spec["setups"][0]["features"], [{"regions": [0, 1, 2], "featureType": "profile"}])
+        self.assertEqual((spec["setups"][1]["features"], spec["setups"][1]["exclusiveRegions"]), ([], [6]))
+        self.assertEqual((len(spec["setups"]), spec["setups"][2]["direction"]), (3, {"x": 0, "y": 1, "z": 0}))
+        back, _ = toolpath.restate(spec, unskip=[9], features=[("3", [4], None)])
+        self.assertEqual((back["skippedRegions"], back["setups"][2]["features"]), ([], [{"regions": [4]}]))
+        self.assertEqual(self.spec(), self.spec())   # the spec passed in is not changed
+        with self.assertRaises(SystemExit):
+            toolpath.restate(self.spec(), features=[("5", [0], None)])
+        with self.assertRaises(SystemExit):
+            toolpath.restate(self.spec(), features=[("auto", [77], None)])
+
+    def test_the_restated_request_keeps_everything_but_what_it_stated_about_the_plan(self):
+        request = {"machine": {"maxRpm": 1}, "setupPlan": {}, "doneRegions": {}, "planSpec": {"old": 1}}
+        self.assertEqual(toolpath.restated_request(request, {"new": 1}), {"machine": {"maxRpm": 1}, "planSpec": {"new": 1}})
+        self.assertEqual(toolpath.spec_outline(self.spec())["setups"][1],
+                         {"setup": 2, "direction": "-X", "exclusiveRegions": [], "features": ["open_pocket regions 4, 6, 65"]})
+
+
 class Directions(unittest.TestCase):
     def test_what_a_plan_can_state_and_what_can_be_added(self):
         up, down, side = {"x": 0, "y": 1, "z": 0}, {"x": 0, "y": -1, "z": 0}, {"x": 1, "y": 0, "z": 0}

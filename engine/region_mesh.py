@@ -171,8 +171,10 @@ def machined_by(part: Json, machining: Json) -> Dict[int, Json]:
     finish where there is one, as `{tag, type, direction, setup, setupDirection, regions}`.
     Regions no action cuts are left out. `machining` is the run's plan.json, which is there
     whether or not its toolpaths were calculated (machining-time.json has the same setups and
-    actions, without the setups' directions)."""
-    features = {tag(f["featureTag"]): f for f in part.get("features") or []}
+    actions, without the setups' directions). A plan's own features are among them: one a plan
+    spec stated by its regions, and what is left of a part feature that lost regions to one, which
+    the plan lists as `trimmedFeatures` under tags the part does not have."""
+    features = {tag(f["featureTag"]): f for f in [*(part.get("features") or []), *(machining.get("trimmedFeatures") or [])]}
     found: Dict[int, Json] = {}
     for setup in machining.get("setups") or []:
         for action in setup.get("actions") or []:
