@@ -37,7 +37,7 @@ from camkit.ids import ActionId, NativeOperationId, WorkspaceId
 from . import reconcile
 from ._readback import edit_delta, last_edit, observed_operation, stored_operation
 from .apply import ApplyOutcome, ApplyResult, Host, machine_notes
-from .passes import MAPPING_VERSION
+from .passes import MAPPING_VERSION, NOTE_SUFFIX
 from .preview import InvalidatedBinding
 from .state import MutationKey, MutationRow, WorkspaceState
 
@@ -384,10 +384,18 @@ def verify(
         for r in state.mutations(workspace_id=workspace_id)
         for n in r.native_ids
     }
+    owned = list(host.find_owned())
+    kit_notes = [
+        n
+        for n in owned
+        if reconcile.is_ours(n.attributes, workspace_id)
+        and n.attributes.get("logical_id", "").endswith(NOTE_SUFFIX)
+    ]
     copies = [
         Copy(n.operation_id, n.name, n.kind, n.attributes.get("logical_id"))
-        for n in host.find_owned()
+        for n in owned
         if reconcile.is_ours(n.attributes, workspace_id)
+        and n not in kit_notes
         and (n.kind == "setup", int(n.operation_id)) not in recorded
     ]
     setups = [
@@ -399,6 +407,12 @@ def verify(
     notes = machine_notes(
         host, setups, generated=any(c.state == "valid" for c in checks)
     )
+    if kit_notes:
+        notes = (
+            *notes,
+            f"{len(kit_notes)} kit note(s) in the CAM tree say why a pass has no "
+            "operation: " + "; ".join(n.name for n in kit_notes[:10]),
+        )
     foreign = reconcile.foreign_operations(host, workspace_id, [])
     return VerifyReport(checks, copies, _invalidated(host, state, rows), notes, foreign)
 

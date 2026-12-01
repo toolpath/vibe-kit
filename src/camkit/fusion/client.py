@@ -508,6 +508,8 @@ class Fusion:
         sheets: Mapping[str, bytes] | None = None,
         document: DocumentHandle | str,
         setup_id: int | None = None,
+        stock_mode: _exec.StockMode = "box",
+        previous_setup_id: int | None = None,
     ) -> _exec.PreparedSetup:
         """An owned setup for an export setup (WCS and stock in part mm) with the
         selections of ``specs`` drawn into hidden helper geometry (with
@@ -527,6 +529,30 @@ class Fusion:
             sheets=sheets,
             document=document,
             setup_id=setup_id,
+            stock_mode=stock_mode,
+            previous_setup_id=previous_setup_id,
+        )
+
+    def replace_notes(
+        self,
+        setup_id: int,
+        notes: Sequence[_exec.Note],
+        *,
+        workspace_id: str,
+        mutation_id: str,
+        document: DocumentHandle | str,
+    ) -> tuple[_exec.NoteRow, ...]:
+        """The kit's notes in an owned setup, replaced by ``notes``; see
+        :func:`camkit.fusion.exec.replace_notes`."""
+        from . import exec as ex
+
+        return ex.replace_notes(
+            self,
+            setup_id,
+            notes,
+            workspace_id=workspace_id,
+            mutation_id=mutation_id,
+            document=document,
         )
 
     def execute_operation(

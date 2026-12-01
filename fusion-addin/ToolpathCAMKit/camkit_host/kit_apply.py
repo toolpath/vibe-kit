@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import adsk.cam
@@ -19,6 +19,7 @@ import adsk.core
 import adsk.fusion
 
 from . import kit_cam, targets, upstream
+from .kit_exec_geometry import Axes as HelperAxes
 from .results import Refused, ToolResult, active_design, ok, refuse, refused
 
 MATCH_MM = 0.01
@@ -33,6 +34,11 @@ _Z = (0.0, 0.0, 1.0)
 _SURFACE_LOWS = ("surfaceXLow", "surfaceYLow", "surfaceZLow")
 _SURFACE_HIGHS = ("surfaceXHigh", "surfaceYHigh", "surfaceZHigh")
 _MAX_NAME = 200
+CONTINUE_EXPRESSIONS = (
+    ("job_stockMode", "'previoussetup'"),
+    ("job_continueMachining", "true"),
+)
+"""How a setup continuing from the one before it reads back."""
 
 type Vec = tuple[float, float, float]
 
@@ -336,9 +342,52 @@ def kit_setup_create(
     stock_wcs_lower_mm: list[float] | None = None,
     stock_wcs_upper_mm: list[float] | None = None,
 ) -> ToolResult:
+    """Create a milling setup with an explicit WCS and a fixed box stock (see
+    :func:`create_setup`, which the executor calls with more)."""
+    return create_setup(
+        name=name,
+        target=target,
+        revision=revision,
+        origin_mm=origin_mm,
+        x_axis=x_axis,
+        z_axis=z_axis,
+        stock_lower_mm=stock_lower_mm,
+        stock_upper_mm=stock_upper_mm,
+        stock_wcs_lower_mm=stock_wcs_lower_mm,
+        stock_wcs_upper_mm=stock_wcs_upper_mm,
+    )
+
+
+type AxesSource = Callable[[], HelperAxes]
+"""Draws (or finds) the WCS as helper construction lines, once asked."""
+
+
+def create_setup(
+    name: str = "",
+    target: str = "",
+    revision: str = "",
+    origin_mm: list[float] | None = None,
+    x_axis: list[float] | None = None,
+    z_axis: list[float] | None = None,
+    stock_lower_mm: list[float] | None = None,
+    stock_upper_mm: list[float] | None = None,
+    stock_wcs_lower_mm: list[float] | None = None,
+    stock_wcs_upper_mm: list[float] | None = None,
+    *,
+    stock_mode: str = "box",
+    previous_setup_id: int | None = None,
+    helper_axes: AxesSource | None = None,
+) -> ToolResult:
     """Create a milling setup on one target body with an explicit right-handed
     WCS (world mm origin, unit Z and X) and a fixed-size box stock, then verify
     origin, axes, model and stock by read-back.
+
+    ``stock_mode="continue"`` takes instead what the setup before it left
+    (``job_stockMode 'previoussetup'``, ``job_continueMachining``): it is
+    refused unless ``previous_setup_id`` is the last setup in the CAM tree, the
+    one Fusion continues from. ``helper_axes`` (the executor's) draws the WCS
+    as construction lines in the helper geometry, selected where the body has
+    no face or edge along an axis, or no stock box point at the origin.
 
     The stock is either a world box (``stock_lower_mm``/``stock_upper_mm``,
     only when every WCS axis lies along a world axis) or a box in WCS
@@ -407,11 +456,28 @@ def kit_setup_create(
             "The body revision differs from the expected one; capture again.",
             {"expected": revision, "observed": found.body.revisionId},
         )
-    if any(s.name == name for s in upstream.cam_common().setups(cam)):
+    existing = upstream.cam_common().setups(cam)
+    if any(s.name == name for s in existing):
         return refuse("name_clash", f"A setup named '{name}' already exists.")
+    if stock_mode not in ("box", "continue"):
+        return refuse("invalid_input", "stock_mode must be 'box' or 'continue'.")
+    if stock_mode == "continue":
+        last = existing[-1].operationId if existing else None
+        if previous_setup_id is None or last != previous_setup_id:
+            return refuse(
+                "previous_setup_not_last",
+                f"Setup {previous_setup_id} must be the last setup in the CAM tree "
+                "for a new setup to continue from its stock; the last is "
+                f"{last}. Nothing was written.",
+                {"previous_setup_id": previous_setup_id, "last_setup_id": last},
+            )
     picks: tuple[AxisPick, AxisPick] | None = None
     if not (_close(xa, _X, UNIT_TOLERANCE) and _close(za, _Z, UNIT_TOLERANCE)):
         z_pick, x_pick = pick_axis(found, za), pick_axis(found, xa)
+        if (z_pick is None or x_pick is None) and helper_axes is not None:
+            drawn = helper_axes()
+            z_pick = AxisPick(drawn.z_line, "helper_line", 0, za)
+            x_pick = AxisPick(drawn.x_line, "helper_line", 1, xa)
         if z_pick is None or x_pick is None:
             missing = [n for n, p in (("z_axis", z_pick), ("x_axis", x_pick)) if not p]
             return refuse(
@@ -430,7 +496,9 @@ def kit_setup_create(
     setup_input.models = [body]
     setup_input.name = name
     setup = cam.setups.add(setup_input)
-    request = _SetupRequest(origin, axes, picks, lo, hi, world_box, found)
+    request = _SetupRequest(
+        origin, axes, picks, lo, hi, world_box, found, stock_mode, helper_axes
+    )
     try:
         result = _configure_setup(setup, request)
     except Exception as e:
@@ -452,6 +520,9 @@ class _SetupRequest:
     """The stock box in WCS coordinates (relative to ``origin``)."""
     world_box: tuple[Vec, Vec] | None
     target: targets.Target
+    stock_mode: str = "box"
+    """``box``, or ``continue`` from the setup before it."""
+    helper_axes: AxesSource | None = None
 
 
 def _wcs_frame(setup: adsk.cam.Setup) -> tuple[Vec, tuple[Vec, Vec, Vec]]:
@@ -514,6 +585,8 @@ def _configure_setup(setup: adsk.cam.Setup, request: _SetupRequest) -> ToolResul
             "Fusion did not orient the WCS as requested; the setup was removed.",
             {"problems": off},
         )
+    if request.stock_mode == "continue":
+        return _continue_stock(setup, request)
     surf_lo = [kit_cam.length_mm(params, n) for n in _SURFACE_LOWS]
     surf_hi = [kit_cam.length_mm(params, n) for n in _SURFACE_HIGHS]
     if any(v is None for v in (*surf_lo, *surf_hi)):
@@ -553,12 +626,13 @@ def _configure_setup(setup: adsk.cam.Setup, request: _SetupRequest) -> ToolResul
     if errors:
         return refuse("write_failed", "; ".join(errors))
     point = _choose_box_point(setup, request.origin)
+    origin = "box point"
     if point is None:
-        errors = [e for e in (_set(params, "wcs_origin_mode", "'modelOrigin'"),) if e]
-        if errors or not _close(_wcs_frame(setup)[0], request.origin, MATCH_MM):
+        error, origin = _origin_at(setup, request)
+        if error:
             return refuse(
                 "wcs_origin_unsupported",
-                "The origin is neither a stock box point nor the model origin.",
+                f"{error}; the setup was removed.",
                 {"origin_mm": list(request.origin)},
             )
     back = kit_cam.setup_readback(setup)
@@ -576,13 +650,83 @@ def _configure_setup(setup: adsk.cam.Setup, request: _SetupRequest) -> ToolResul
         {
             **back,
             "origin_box_point": point,
+            "origin": origin,
             "model_lower_mm": model_world_lo,
-            "orientation": "model"
-            if request.picks is None
-            else {
-                "z_from": request.picks[0].describe(),
-                "x_from": request.picks[1].describe(),
-            },
+            "orientation": _orientation(request),
+        }
+    )
+
+
+def _orientation(request: _SetupRequest) -> object:
+    if request.picks is None:
+        return "model"
+    return {
+        "z_from": request.picks[0].describe(),
+        "x_from": request.picks[1].describe(),
+    }
+
+
+def _origin_at(setup: adsk.cam.Setup, request: _SetupRequest) -> tuple[str, str]:
+    """Put the WCS origin at the requested point without a stock box point:
+    the model origin where it stands there, else the helper's origin point.
+    ``(error, how)``: an empty error where it reads back there."""
+    params = setup.parameters
+    if _set(params, "wcs_origin_mode", "'modelOrigin'") is None and _close(
+        _wcs_frame(setup)[0], request.origin, MATCH_MM
+    ):
+        return "", "model origin"
+    if request.helper_axes is None:
+        return "The origin is neither a stock box point nor the model origin", ""
+    drawn = request.helper_axes()
+    error = _set(params, "wcs_origin_mode", "'point'")
+    if error:
+        return error, ""
+    p = params.itemByName("wcs_origin_point")
+    value = adsk.cam.CadObjectParameterValue.cast(p.value) if p else None
+    if value is None:
+        return "wcs_origin_point: not a selection parameter", ""
+    value.value = [drawn.origin]
+    if not _close(_wcs_frame(setup)[0], request.origin, MATCH_MM):
+        return "The helper origin point does not read back at the origin", ""
+    return "", "helper point"
+
+
+def _continue_stock(setup: adsk.cam.Setup, request: _SetupRequest) -> ToolResult:
+    """The stock as what the setup before it left, then the origin; verified
+    by read-back. The mode goes first: ``job_continueMachining`` reads not
+    editable until it lands."""
+    params = setup.parameters
+    errors = [
+        e
+        for e in (
+            _set(params, "job_stockMode", "'previoussetup'"),
+            _set(params, "job_continueMachining", "true"),
+        )
+        if e
+    ]
+    if errors:
+        return refuse("write_failed", "; ".join(errors))
+    error, origin = _origin_at(setup, request)
+    if error:
+        return refuse(
+            "wcs_origin_unsupported",
+            f"{error}; the setup was removed.",
+            {"origin_mm": list(request.origin)},
+        )
+    back = kit_cam.setup_readback(setup)
+    problems = _readback_problems(back, request)
+    if problems:
+        return refuse(
+            "write_unverified",
+            "The setup did not read back as requested; it was removed.",
+            {"problems": problems},
+        )
+    return ok(
+        {
+            **back,
+            "origin_box_point": None,
+            "origin": origin,
+            "orientation": _orientation(request),
         }
     )
 
@@ -607,10 +751,21 @@ def _readback_problems(
         ("origin_mm", wcs.get("origin_mm"), request.origin, "mm"),
         ("x_axis", wcs.get("x_axis"), request.axes[0], "deg"),
         ("z_axis", wcs.get("z_axis"), request.axes[2], "deg"),
-        ("stock_wcs_lower_mm", stock.get("wcs_lower_mm"), request.wcs_lower, "mm"),
-        ("stock_wcs_upper_mm", stock.get("wcs_upper_mm"), request.wcs_upper, "mm"),
     ]
-    if request.world_box is not None:
+    if request.stock_mode == "continue":
+        expressions = back.get("expressions")
+        read = expressions if isinstance(expressions, dict) else {}
+        for name, expected in CONTINUE_EXPRESSIONS:
+            if read.get(name) != expected:
+                problems.append(
+                    {"field": name, "observed": read.get(name), "requested": expected}
+                )
+    else:
+        checks += [
+            ("stock_wcs_lower_mm", stock.get("wcs_lower_mm"), request.wcs_lower, "mm"),
+            ("stock_wcs_upper_mm", stock.get("wcs_upper_mm"), request.wcs_upper, "mm"),
+        ]
+    if request.world_box is not None and request.stock_mode != "continue":
         checks += [
             ("stock_lower_mm", stock.get("world_lower_mm"), request.world_box[0], "mm"),
             ("stock_upper_mm", stock.get("world_upper_mm"), request.world_box[1], "mm"),

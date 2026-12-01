@@ -252,6 +252,7 @@ SETUP_EXPRESSIONS = (
     "wcs_origin_mode",
     "wcs_origin_boxPoint",
     "job_stockMode",
+    "job_continueMachining",
     "job_stockFixedX",
     "job_stockFixedY",
     "job_stockFixedZ",

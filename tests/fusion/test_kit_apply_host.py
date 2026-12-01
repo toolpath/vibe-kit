@@ -422,6 +422,7 @@ class FSetup:
             "wcs_origin_mode": "'modelOrigin'",
             "wcs_origin_boxPoint": "'top center'",
             "job_stockMode": "'default'",
+            "job_continueMachining": "false",
             "job_stockFixedX": "10 mm",
             "job_stockFixedY": "10 mm",
             "job_stockFixedZ": "10 mm",
@@ -924,6 +925,73 @@ def test_setup_refusals_write_nothing(host: Callable[..., Host]) -> None:
     assert h.apply.kit_setup_create(**_setup_args())["isError"] is False
     assert _refusal(h.apply.kit_setup_create(**_setup_args())) == "name_clash"
     assert len(h.world.cam.setups_list) == 1
+
+
+TILTED = {
+    "x_axis": [1.0, 0.0, 0.0],
+    "z_axis": [0.0, -0.5, 0.8660254037844386],
+    "stock_lower_mm": None,
+    "stock_upper_mm": None,
+    "stock_wcs_lower_mm": [-40.0, -40.0, -40.0],
+    "stock_wcs_upper_mm": [40.0, 40.0, 40.0],
+}
+
+
+def test_a_wcs_no_body_face_lies_along_takes_the_helper_lines(
+    host: Callable[..., Host],
+) -> None:
+    """A 3+2 hold's frame can lie along no face or edge of the body: the
+    executor's helper construction lines give the axes instead."""
+    h = host()
+    body = h.world.body
+    drawn: list[str] = []
+    z = cast(Vec, tuple(cast(list[float], TILTED["z_axis"])))
+
+    def helper_axes() -> SimpleNamespace:
+        drawn.append("axes")
+        return SimpleNamespace(
+            z_line=FFace(body, 90, z),
+            x_line=FFace(body, 91, (1.0, 0.0, 0.0)),
+            origin=object(),
+        )
+
+    args = {**_setup_args(origin_mm=[0.0, 0.0, 0.0]), **TILTED}
+    assert _refusal(h.apply.kit_setup_create(**args)) == "wcs_axis_geometry_missing"
+    out = h.apply.create_setup(**args, helper_axes=helper_axes)
+    assert out["isError"] is False, out
+    back = _payload(out)
+    wcs = cast(dict[str, list[float]], back["wcs"])
+    assert wcs["z_axis"] == pytest.approx(list(z))
+    assert back["orientation"] == {
+        "z_from": {"kind": "helper_line", "index": 0, "direction": list(z)},
+        "x_from": {"kind": "helper_line", "index": 1, "direction": [1.0, 0.0, 0.0]},
+    }
+    assert drawn == ["axes"]
+
+
+def test_a_continued_setup_takes_the_stock_of_the_last_setup(
+    host: Callable[..., Host],
+) -> None:
+    h = host()
+    first = _payload(h.apply.kit_setup_create(**_setup_args(name="A")))
+    previous = int(cast(int, first["setup_id"]))
+    later = {**_setup_args(name="B", origin_mm=[0.0, 0.0, 0.0])}
+    refused = h.apply.create_setup(
+        **later, stock_mode="continue", previous_setup_id=previous + 7
+    )
+    assert _refusal(refused) == "previous_setup_not_last"
+    assert len(h.world.cam.setups_list) == 1
+    out = h.apply.create_setup(
+        **later, stock_mode="continue", previous_setup_id=previous
+    )
+    assert out["isError"] is False, out
+    back = _payload(out)
+    expressions = cast(dict[str, str], back["expressions"])
+    assert expressions["job_stockMode"] == "'previoussetup'"
+    assert expressions["job_continueMachining"] == "true"
+    assert back["origin"] == "model origin"
+    # No fixed box is written on it.
+    assert expressions["job_stockFixedX"] == "10 mm"
 
 
 def test_stock_that_misses_the_model_removes_the_setup(

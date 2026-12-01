@@ -39,6 +39,8 @@ FIRST_KEY = "first"
 """Attribute: the entity token of a chain sketch's first curve."""
 SHEET_KEY = "sheet"
 """Attribute naming the export entry an imported sheet came from."""
+AXIS_LENGTH_MM = 10.0
+"""How long the construction lines a frame is selected by run from its origin."""
 OWNER_KEYS = ("workspace_id", "logical_id", "mutation_id")
 CM_PER_MM = 0.1
 ARC_AS_CHORD_MM = 1e-3
@@ -323,6 +325,60 @@ def drawn_points(occ: adsk.fusion.Occurrence, key: str) -> list[adsk.core.Base] 
     sp = sketch.sketchPoints
     pts = [sp.item(i) for i in range(sp.count)]
     return _in_context([p for p in pts if p != origin], occ)
+
+
+@dataclass(frozen=True, slots=True)
+class Axes:
+    """A frame drawn as fixed construction lines along its Z and X from its
+    origin, as the root assembly sees them: what a setup's WCS (``axesZX``,
+    origin ``point``) or an operation's tool orientation selects."""
+
+    z_line: adsk.core.Base
+    x_line: adsk.core.Base
+    origin: adsk.core.Base
+
+
+def draw_axes(
+    occ: adsk.fusion.Occurrence, key: str, origin: Vec, x_axis: Vec, z_axis: Vec
+) -> Axes:
+    """Draw a frame (part mm, unit axes) as ``Axes`` in one sketch keyed ``key``."""
+    sketcher = Sketcher(occ.component, key, {DRAWING_KEY: key, CHAIN_KEY: "0"})
+    sketch = sketcher.sketch
+    start = sketch.sketchPoints.add(point(origin))
+    lines = sketch.sketchCurves.sketchLines
+    drawn: list[adsk.fusion.SketchLine] = []
+    for axis in (z_axis, x_axis):
+        end = tuple(o + AXIS_LENGTH_MM * a for o, a in zip(origin, axis, strict=True))
+        line = lines.addByTwoPoints(start, point(end))
+        line.isConstruction = True
+        line.isFixed = True
+        drawn.append(line)
+    sketcher.done()
+    z_line, x_line = drawn
+    return Axes(
+        z_line.createForAssemblyContext(occ),
+        x_line.createForAssemblyContext(occ),
+        start.createForAssemblyContext(occ),
+    )
+
+
+def drawn_axes(occ: adsk.fusion.Occurrence, key: str) -> Axes | None:
+    """The frame drawn for ``key`` earlier (Z line, then X line); None if none."""
+    found = _sketches(occ, key)
+    if not found:
+        return None
+    curves = found[0][1].sketchCurves
+    if curves.count != 2:
+        return None
+    z_line = adsk.fusion.SketchLine.cast(curves.item(0))
+    x_line = adsk.fusion.SketchLine.cast(curves.item(1))
+    if z_line is None or x_line is None:
+        return None
+    return Axes(
+        z_line.createForAssemblyContext(occ),
+        x_line.createForAssemblyContext(occ),
+        z_line.startSketchPoint.createForAssemblyContext(occ),
+    )
 
 
 # -- sheets of faces ------------------------------------------------------------------

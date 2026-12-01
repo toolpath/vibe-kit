@@ -65,6 +65,8 @@ PREPARE_TIMEOUT_S = 300.0
 OPERATION_TIMEOUT_S = 120.0
 
 type ExecStatus = Literal["created", "refused"]
+type StockMode = Literal["box", "continue"]
+"""A setup's stock: the export's initial box, or what the setup before it left."""
 type GenerationState = Literal["valid", "empty", "invalid", "timeout", "missing"]
 
 
@@ -98,6 +100,14 @@ class ExecTool:
 
 def _vec(v: Vec3) -> list[JSONValue]:
     return [v.x, v.y, v.z]
+
+
+def encode_frame(f: Frame) -> dict[str, JSONValue]:
+    return {
+        "origin_mm": _vec(f.origin),
+        "x_axis": _vec(f.x_axis),
+        "z_axis": _vec(f.z_axis),
+    }
 
 
 def _chain(c: Chain, reversed_: bool) -> dict[str, JSONValue]:
@@ -152,6 +162,11 @@ def encode_spec(
         if spec.selection is None
         else encode_selection(spec.selection),
         "shaft_and_holder_mode": spec.shaft_and_holder_mode,
+        **(
+            {}
+            if spec.tool_orientation is None
+            else {"tool_orientation": encode_frame(spec.tool_orientation)}
+        ),
     }
 
 
@@ -406,6 +421,8 @@ def prepare_setup(
     sheets: Mapping[str, bytes] | None = None,
     document: DocumentHandle | str,
     setup_id: int | None = None,
+    stock_mode: StockMode = "box",
+    previous_setup_id: int | None = None,
 ) -> PreparedSetup:
     """Create the owned setup for an export setup and draw every selection of
     ``specs`` (and import ``sheets``, export entry -> STEP bytes) into the
@@ -414,6 +431,13 @@ def prepare_setup(
     ``wcs`` and the stock box are in part coordinates, as the export states
     them; they are placed through the target's transform. The stock is the
     WCS-aligned box around the part box's corners.
+
+    ``stock_mode="continue"`` takes the stock the setup ``previous_setup_id``
+    left instead of the box; the host refuses it unless that setup is the last
+    in the CAM tree. Where the body has no face or edge along a WCS axis, or no
+    stock box point at its origin, the host selects construction lines drawn
+    in the helper geometry (``wcs`` goes along in part mm for them). A spec's
+    ``tool_orientation`` is drawn as lines there too.
 
     With ``setup_id``, no setup is created: that existing setup (named
     ``name``, unmarked or carrying ``owner``'s markers) is stamped and the
@@ -426,9 +450,21 @@ def prepare_setup(
     )
     lo, hi = box_in_wcs(wcs, stock_lower, stock_upper)
     drawings: list[JSONValue] = [
-        {"key": s.name, "selection": encode_selection(s.selection)}
+        {
+            "key": s.name,
+            **(
+                {}
+                if s.selection is None
+                else {"selection": encode_selection(s.selection)}
+            ),
+            **(
+                {}
+                if s.tool_orientation is None
+                else {"tool_orientation": encode_frame(s.tool_orientation)}
+            ),
+        }
         for s in specs
-        if s.selection is not None
+        if s.selection is not None or s.tool_orientation is not None
     ]
     sheet_rows: list[JSONValue] = [
         {"entry": entry, "step_text": data.decode("utf-8", "replace")}
@@ -448,7 +484,13 @@ def prepare_setup(
             **owner.arguments(),
             "drawings": drawings,
             "sheets": sheet_rows,
+            "wcs_part": encode_frame(wcs),
             **({} if setup_id is None else {"setup_id": setup_id}),
+            **(
+                {}
+                if stock_mode == "box"
+                else {"stock_mode": stock_mode, "previous_setup_id": previous_setup_id}
+            ),
         },
         document=document,
         timeout_s=PREPARE_TIMEOUT_S,
@@ -514,6 +556,69 @@ def execute_operation(
             _json_map(m, f"mismatches[{i}]") for i, m in enumerate(mismatches)
         ),
         shaft_and_holder_mode=opt(d, "shaft_and_holder_mode", "operation", string),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Note:
+    """A kit note: a Manual NC comment in a setup saying why a pass has no
+    operation. ``logical_id`` ends ``#note``."""
+
+    logical_id: str
+    name: str
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class NoteRow:
+    logical_id: str
+    status: str
+    """``kept``, ``created``, ``deleted`` or ``failed``."""
+    operation_id: int | None
+    message: str | None
+
+    @classmethod
+    def decode(cls, value: object, path: str) -> NoteRow:
+        d = obj(value, path)
+        return cls(
+            logical_id=required(d, "logical_id", path, string),
+            status=required(d, "status", path, string),
+            operation_id=opt(d, "operation_id", path, integer),
+            message=opt(d, "message", path, string),
+        )
+
+
+def replace_notes(
+    host: HostCaller,
+    setup_id: int,
+    notes: Sequence[Note],
+    *,
+    workspace_id: str,
+    mutation_id: str,
+    document: DocumentHandle | str,
+) -> tuple[NoteRow, ...]:
+    """Replace the workspace's notes in an owned setup with ``notes``: one the
+    same is kept, every other note of the workspace there is deleted, the
+    missing ones are made (``kit_exec_notes``)."""
+    rows: list[JSONValue] = [
+        {"logical_id": n.logical_id, "name": n.name, "text": n.text} for n in notes
+    ]
+    payload = obj(
+        host.call(
+            "kit_exec_notes",
+            {
+                "setup_id": setup_id,
+                "workspace_id": workspace_id,
+                "mutation_id": mutation_id,
+                "notes": rows,
+            },
+            document=document,
+        ),
+        "notes",
+    )
+    return tuple(
+        NoteRow.decode(r, f"notes[{i}]")
+        for i, r in enumerate(arr(payload.get("notes", []), "notes.notes"))
     )
 
 
@@ -608,18 +713,23 @@ __all__ = [
     "ExecTool",
     "GenerationOutcome",
     "GenerationState",
+    "Note",
+    "NoteRow",
     "OperationOutcome",
     "Ownership",
     "PreparedSetup",
     "SheetRow",
+    "StockMode",
     "ToolpathStats",
     "box_in_wcs",
     "cleanup_helper",
+    "encode_frame",
     "encode_selection",
     "encode_spec",
     "execute_operation",
     "feed_writes",
     "generate",
     "prepare_setup",
+    "replace_notes",
     "toolpath_stats",
 ]

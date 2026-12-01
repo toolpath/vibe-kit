@@ -124,6 +124,7 @@ RELEASE_TOOLS = frozenset(
         "kit_capture",
         "kit_context",
         "kit_exec_cleanup",
+        "kit_exec_notes",
         "kit_exec_operation",
         "kit_exec_prepare",
         "kit_exec_toolpath_stats",
@@ -308,6 +309,12 @@ def test_assembled_artifact_serves_in_a_clean_directory(
                         **owner,
                     },
                     "kit_exec_cleanup": {"workspace_id": "w"},
+                    "kit_exec_notes": {
+                        "setup_id": 1,
+                        "workspace_id": "w",
+                        "mutation_id": "m",
+                        "notes": [],
+                    },
                 }
                 for tool, arguments in writes.items():
                     with pytest.raises(FusionError) as e:

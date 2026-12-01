@@ -48,9 +48,12 @@ from camkit.engine import Records
 from camkit.errors import FusionError, InvalidInput, WorkspaceError
 from camkit.fusion.exec import (
     ExecTool,
+    Note,
+    NoteRow,
     OperationOutcome,
     Ownership,
     PreparedSetup,
+    StockMode,
     box_in_wcs,
 )
 from camkit.fusion.records import (
@@ -74,7 +77,7 @@ from ._readback import (
     same_value,
     stored_operation,
 )
-from .passes import current_pass_key
+from .passes import NOTE_SUFFIX, REFIT_VERSION, current_pass_key
 from .preview import Preview, PreviewContext, ProposedOperation, SetupProposal
 from .reconcile import Candidate
 from .state import MutationKey, MutationRow, WorkspaceState
@@ -85,6 +88,11 @@ type Outcome = Literal[
 type OnExisting = Literal["refuse", "additional_setup"]
 
 POSITION_TOLERANCE_MM = 0.01
+CONTINUE_EXPRESSIONS = (
+    ("job_stockMode", "'previoussetup'"),
+    ("job_continueMachining", "true"),
+)
+"""How a setup continuing from the stock of the one before it reads back."""
 AXIS_TOLERANCE_DEG = 0.1
 
 
@@ -145,7 +153,19 @@ class Host(Protocol):
         sheets: Mapping[str, bytes] | None = None,
         document: DocumentHandle | str,
         setup_id: int | None = None,
+        stock_mode: StockMode = "box",
+        previous_setup_id: int | None = None,
     ) -> PreparedSetup: ...
+
+    def replace_notes(
+        self,
+        setup_id: int,
+        notes: Sequence[Note],
+        *,
+        workspace_id: str,
+        mutation_id: str,
+        document: DocumentHandle | str,
+    ) -> tuple[NoteRow, ...]: ...
 
     def execute_operation(
         self,
@@ -289,6 +309,15 @@ class ApplyResult:
                 return o
         raise KeyError(target)
 
+    def key(self, pass_key: str = "") -> MutationKey:
+        """The record key of one outcome (``""``: the setup); a held member's
+        operation is keyed by its own plan setup."""
+        if not pass_key:
+            return self.context.key()
+        o = self[pass_key]
+        idx = None if o.proposal is None else o.proposal.setup_idx
+        return self.context.key(o.pass_key, idx)
+
     @property
     def applied(self) -> tuple[ApplyOutcome, ...]:
         return tuple(
@@ -376,7 +405,12 @@ def setup_delta(
         delta["wcs.x_axis"] = [_vec(x_axis), _vec(rec.wcs_x_axis)]
     if z_axis.angle_deg_to(rec.wcs_z_axis) > AXIS_TOLERANCE_DEG:
         delta["wcs.z_axis"] = [_vec(z_axis), _vec(rec.wcs_z_axis)]
-    if rec.stock_wcs_lower is None or rec.stock_wcs_upper is None:
+    if proposal.stock == "continue":
+        for name, want in CONTINUE_EXPRESSIONS:
+            got = rec.expressions.get(name)
+            if got != want:
+                delta[f"stock.{name}"] = [want, got]
+    elif rec.stock_wcs_lower is None or rec.stock_wcs_upper is None:
         delta["stock"] = ["box", None]
     return delta
 
@@ -420,17 +454,21 @@ class _Run:
     target: CaptureTarget | None = None
     owned: OwnedList | None = None
 
-    def key(self, pass_key: str = "") -> MutationKey:
-        return self.ctx.key(pass_key)
+    def key(self, pass_key: str = "", setup_idx: int | None = None) -> MutationKey:
+        return self.ctx.key(pass_key, setup_idx)
 
     def owned_now(self) -> OwnedList:
         if self.owned is None:
             self.owned = self.host.find_owned()
         return self.owned
 
-    def ownership(self, pass_key: str, mutation_id: str) -> Ownership:
+    def ownership(
+        self, pass_key: str, mutation_id: str, setup_idx: int | None = None
+    ) -> Ownership:
         return Ownership(
-            self.ctx.workspace_id, self.ctx.logical_id(pass_key), mutation_id
+            self.ctx.workspace_id,
+            self.ctx.logical_id(pass_key, setup_idx),
+            mutation_id,
         )
 
 
@@ -555,12 +593,13 @@ def _apply_locked(
 ) -> ApplyResult:
     ctx = ops[0].context
     run = _Run(host, state, ctx, owner)
-    rows = [
+    members = ctx.setup.member_idxs
+    plan_rows = [
         r
         for r in state.mutations(workspace_id=ctx.workspace_id, plan_id=ctx.plan_id)
-        if r.key.setup_idx == ctx.setup.setup_idx
-        and r.key.capture_target == ctx.capture_target
+        if r.key.capture_target == ctx.capture_target
     ]
+    rows = [r for r in plan_rows if r.key.setup_idx in members]
     applied_before = _applied_passes(rows)
     requested = {o.signature for o in ops}
     outcomes: dict[str, ApplyOutcome] = {}
@@ -658,7 +697,7 @@ def _apply_locked(
         r
         for r in state.mutations(workspace_id=ctx.workspace_id)
         if r.key.capture_target == ctx.capture_target
-        and r.key.setup_idx == ctx.setup.setup_idx
+        and r.key.setup_idx in members
         and r.key.plan_id != ctx.plan_id
         and r.state == "applied"
     ]
@@ -680,7 +719,25 @@ def _apply_locked(
                 "proposed": [o.name for o in todo],
             },
         )
+    grouping = _grouping_conflict(plan_rows, ctx.setup)
+    if grouping is not None:
+        return block_all("conflict", "hold_changed", grouping[0], delta=grouping[1])
     setup_row = state.mutation(run.key())
+    previous: int | None = None
+    if ctx.setup.stock == "continue" and not (
+        setup_row is not None and setup_row.state == "applied"
+    ):
+        previous = _previous_setup(state, run)
+        if previous is None:
+            return block_all(
+                "blocked",
+                "previous_setup_missing",
+                f"this setup continues from the stock setup "
+                f"{ctx.setup.previous_setup_idx} leaves, which is not applied; "
+                "apply that setup first (Fusion continues from the setup before "
+                "it in the CAM tree)",
+                delta={"previous_setup_idx": ctx.setup.previous_setup_idx},
+            )
     if (
         setup_row is not None
         and setup_row.state == "applied"
@@ -699,7 +756,7 @@ def _apply_locked(
                 None, "blocked", "nothing_to_apply", "no requested operation passed"
             )
         )
-    setup = _ensure_setup(run, target, todo)
+    setup = _ensure_setup(run, target, todo, previous)
     if setup.status not in ("applied", "already_applied") or setup.native_id is None:
         for o in todo:
             outcomes[o.pass_key] = _outcome(
@@ -735,7 +792,8 @@ def _apply_locked(
         )
         done[o.signature] = done.get(o.signature, True) and ok
     _supersede(run, rows, outcomes)
-    return finish(setup)
+    note_rows = _write_notes(run, int(setup.native_id), ops, outcomes)
+    return finish(replace(setup, notes=(*setup.notes, *note_rows)))
 
 
 def _supersede(
@@ -749,9 +807,12 @@ def _supersede(
             continue
         now = current_pass_key(r.key.pass_key)
         done = outcomes.get(now)
-        if now == r.key.pass_key or done is None:
+        if now == r.key.pass_key or done is None or done.proposal is None:
             continue
-        if done.status not in ("applied", "already_applied"):
+        if done.proposal.setup_idx != r.key.setup_idx or done.status not in (
+            "applied",
+            "already_applied",
+        ):
             continue
         run.state.release_mutation(
             r.key,
@@ -886,7 +947,10 @@ def _resolution_outcome(
 
 
 def _ensure_setup(
-    run: _Run, target: CaptureTarget, todo: Sequence[ProposedOperation]
+    run: _Run,
+    target: CaptureTarget,
+    todo: Sequence[ProposedOperation],
+    previous: int | None = None,
 ) -> ApplyOutcome:
     ctx, prop = run.ctx, run.ctx.setup
     key = run.key()
@@ -978,6 +1042,8 @@ def _ensure_setup(
             specs=[o.host_spec() for o in todo],
             sheets=_sheets(todo),
             document=ctx.document,
+            stock_mode=prop.stock,
+            previous_setup_id=previous,
         )
     except FusionError as e:
         return _fusion_failure(run, key, row, None, e, landed, None)
@@ -1049,7 +1115,8 @@ def adopted_setup_delta(
     lo, hi = box_in_wcs(proposal.wcs, proposal.stock_lower, proposal.stock_upper)
     got_lo, got_hi = rec.stock_wcs_lower, rec.stock_wcs_upper
     if (
-        got_lo is not None
+        proposal.stock == "box"
+        and got_lo is not None
         and got_hi is not None
         and (
             lo.distance_to(got_lo) > POSITION_TOLERANCE_MM
@@ -1144,6 +1211,7 @@ def _adopt_setup(
             sheets=_sheets(todo),
             document=run.ctx.document,
             setup_id=native,
+            stock_mode=prop.stock,
         )
     except FusionError as e:
         return unresolved(
@@ -1222,7 +1290,7 @@ def _written(o: ProposedOperation, skipped: Collection[str] = ()) -> list[str]:
 
 def _apply_operation(run: _Run, o: ProposedOperation, setup_id: int) -> ApplyOutcome:
     ctx = run.ctx
-    key = run.key(o.pass_key)
+    key = o.key
     digest = o.digest()
     snapshot = _snapshot(
         run,
@@ -1296,14 +1364,19 @@ def _apply_operation(run: _Run, o: ProposedOperation, setup_id: int) -> ApplyOut
             run.target,
             o.host_spec(),
             tool=ExecTool(o.tool.document_index, o.tool.document_entry_sha256),
-            owner=run.ownership(o.pass_key, row.mutation_id),
+            owner=run.ownership(o.pass_key, row.mutation_id, o.setup_idx),
             preset=o.tool.preset,
             document=ctx.document,
         )
     except FusionError as e:
         return _fusion_failure(run, key, row, o, e, [], None)
     if not made.ok or made.operation is None:
-        run.state.update_mutation(key, mutation_id=row.mutation_id, state="failed")
+        run.state.update_mutation(
+            key,
+            mutation_id=row.mutation_id,
+            state="failed",
+            verified={"refused": {"code": made.code, "message": made.message}},
+        )
         return _outcome(
             o,
             "failed",
@@ -1433,7 +1506,7 @@ def _confirm(
             run.host.mark_owned(
                 native,
                 workspace_id=run.ctx.workspace_id,
-                logical_id=run.ctx.logical_id(o.pass_key),
+                logical_id=o.logical_id,
                 mutation_id=row.mutation_id,
                 document=run.ctx.document,
             )
@@ -1461,15 +1534,135 @@ def _confirm(
     )
 
 
+# --------------------------------------------------------------------------
+# Holds, continued stock and notes
+
+
+def _grouping_conflict(
+    rows: Iterable[MutationRow], prop: SetupProposal
+) -> tuple[str, dict[str, JSONValue]] | None:
+    """Why a plan setup of this proposal was applied in another grouping (a
+    hold added, changed or dropped since); None where none was."""
+    want = set(prop.member_idxs)
+    for r in rows:
+        if not r.key.is_setup or r.state != "applied":
+            continue
+        setup = _dict(_dict(r.snapshot).get("setup"))
+        got = setup.get("members")
+        recorded = (
+            {int(x) for x in got if isinstance(x, int)}
+            if isinstance(got, list)
+            else {r.key.setup_idx}
+        )
+        if recorded & want and recorded != want:
+            return (
+                f"plan setups {sorted(recorded)} were applied as one Fusion setup "
+                f"({setup.get('name', '?')!r}); this preview holds "
+                f"{sorted(want)}. Apply with the holds used then, or delete that "
+                "setup in Fusion and job.release_missing() first",
+                {
+                    "applied_as": [int(x) for x in sorted(recorded)],
+                    "proposed": [int(x) for x in sorted(want)],
+                },
+            )
+    return None
+
+
+def _previous_setup(state: WorkspaceState, run: _Run) -> int | None:
+    """The native id of the applied setup this one continues from."""
+    prev = run.ctx.setup.previous_setup_idx
+    if prev is None:
+        return None
+    row = state.mutation(run.ctx.key("", prev))
+    if row is None or row.state != "applied" or not row.native_ids:
+        return None
+    return row.native_ids[0]
+
+
+def _write_notes(
+    run: _Run,
+    setup_id: int,
+    ops: Sequence[ProposedOperation],
+    outcomes: Mapping[str, ApplyOutcome],
+) -> list[str]:
+    """Replace the kit's notes in the setup: one per pass with no operation
+    (unsupported, or failed in tp-rs) and one per operation Fusion refused
+    (its record failed with nothing left). Notes of passes that now apply
+    go. Lines for the setup's outcome."""
+    ctx = run.ctx
+    notes: list[Note] = [
+        Note(
+            ctx.logical_id(f"{n.signature}{NOTE_SUFFIX}", n.setup_idx),
+            _note_name(ctx, n.name, n.setup_idx),
+            n.text,
+        )
+        for n in ctx.pass_notes
+    ]
+    for slot in ctx.slots:
+        row = run.state.mutation(ctx.key(slot.pass_key, slot.setup_idx))
+        refused = None if row is None else _dict(_dict(row.verified).get("refused"))
+        if row is None or row.state != "failed" or row.native_ids or not refused:
+            continue
+        why = f"{refused.get('code')}: {refused.get('message')}"
+        notes.append(
+            Note(
+                ctx.logical_id(f"{slot.pass_key}{NOTE_SUFFIX}", slot.setup_idx),
+                _note_name(ctx, slot.name, slot.setup_idx),
+                f"{slot.name} was not made in Fusion: {why}"[:2000],
+            )
+        )
+    try:
+        rows = run.host.replace_notes(
+            setup_id,
+            notes,
+            workspace_id=ctx.workspace_id,
+            mutation_id=f"notes:{run.owner}",
+            document=ctx.document,
+        )
+    except FusionError as e:
+        return [f"notes not written ({e.code}): {e.message}"]
+    counts: dict[str, int] = {}
+    for r in rows:
+        counts[r.status] = counts.get(r.status, 0) + 1
+    lines = [
+        f"{r.status} note {r.logical_id.rsplit('/', 1)[-1]}: {r.message}"
+        for r in rows
+        if r.status == "failed"
+    ]
+    if counts:
+        tally = ", ".join(f"{v} {k}" for k, v in sorted(counts.items()))
+        lines.insert(0, f"kit notes in the setup: {tally}")
+    return lines
+
+
+def _note_name(ctx: PreviewContext, name: str, setup_idx: int) -> str:
+    return f"{name} (note) [{ctx.plan_id[:8]} s{setup_idx}]"
+
+
 STRUCTURAL = ("kind", "strategy", "name", "selection_sha256", "shaft_and_holder_mode")
 
 
 def _structural(
-    old: Mapping[str, JSONValue], new: Mapping[str, JSONValue]
+    old: Mapping[str, JSONValue],
+    new: Mapping[str, JSONValue],
+    unfitted_sha256: str | None = None,
 ) -> list[str]:
     """What a new proposal changes beyond parameter values: the strategy,
-    selection or tool (by GUID) of an owned operation."""
+    selection or tool (by GUID) of an owned operation. An operation applied
+    before the polyline refit (mapping 2) keeps the selection it drew: its
+    selection is unchanged where it is the new one's before the refit."""
     out = [k for k in STRUCTURAL if old.get(k) != new.get(k)]
+    version = old.get("mapping_version")
+    before_refit = not isinstance(version, int) or version < REFIT_VERSION
+    if (
+        "selection_sha256" in out
+        and before_refit
+        and unfitted_sha256 is not None
+        and old.get("selection_sha256") == unfitted_sha256
+    ):
+        out.remove("selection_sha256")
+    if old.get("tool_orientation") != new.get("tool_orientation"):
+        out.append("tool_orientation")
     if _dict(old.get("tool")).get("guid") != _dict(new.get("tool")).get("guid"):
         out.append("tool")
     return out
@@ -1545,7 +1738,7 @@ def _existing_operation(
         )
     old = _dict(_dict(row.snapshot).get("proposal"))
     new = o.to_json()
-    structural = _structural(old, new)
+    structural = _structural(old, new, o.unfitted_selection_sha256)
     if structural:
         return _outcome(
             o,
@@ -1558,7 +1751,8 @@ def _existing_operation(
             delta={k: [old.get(k), new.get(k)] for k in structural},
             notes=notes,
         )
-    before = _dict(old.get("parameters"))
+    # The values last written (an edit since apply), else the first proposal's.
+    before = _dict(_dict(row.verified).get("written")) or _dict(old.get("parameters"))
     changed = {
         p.name: p.value
         for p in o.parameters
@@ -1566,7 +1760,7 @@ def _existing_operation(
     }
     if not changed:
         run.state.set_mutation_proposal(
-            run.key(o.pass_key), mutation_id=row.mutation_id, proposal_sha256=o.digest()
+            o.key, mutation_id=row.mutation_id, proposal_sha256=o.digest()
         )
         return _outcome(
             o,
@@ -1604,7 +1798,7 @@ def _write_parameters(
     reads now, so the kit's own write is never reported as an edit made in
     Fusion. The proposal is not recorded as applied, so the next apply tries
     the edit again."""
-    key = run.key(o.pass_key)
+    key = o.key
     names = sorted({*_dict(stored.get("parameters")), *values})
     expected: dict[str, JSONValue] = {n: expression(v) for n, v in values.items()}
     try:
@@ -1665,6 +1859,7 @@ def _write_parameters(
             delta=wrong,
             notes=notes,
         )
+    baseline["written"] = {p.name: p.value for p in o.parameters}
     run.state.set_mutation_proposal(
         key, mutation_id=row.mutation_id, proposal_sha256=o.digest()
     )
@@ -1712,7 +1907,7 @@ def _edit_unverified(
         },
     }
     run.state.update_mutation(
-        run.key(o.pass_key),
+        o.key,
         mutation_id=row.mutation_id,
         state="applied",
         verified=verified,

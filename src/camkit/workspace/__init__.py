@@ -8,6 +8,8 @@ with Workspace.active() as job:
     report = job.engine.analyze(source.step)
 """
 
+from camkit.cam_export.translate.holds import Hold
+
 from .recipes import save_recipe
 from .resolver import DocumentIdentity, WorkspaceInfo, workspace_dir
 from .shop import ShopOverrides
@@ -18,6 +20,7 @@ __all__ = [
     "DOCUMENT_ENV",
     "Capture",
     "DocumentIdentity",
+    "Hold",
     "JobShop",
     "ShopOverrides",
     "Workspace",

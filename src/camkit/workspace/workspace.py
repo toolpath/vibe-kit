@@ -30,6 +30,7 @@ from typing import Self
 
 from camkit._json import JSONValue, sha256_hex
 from camkit.cam_export import CamExport
+from camkit.cam_export.translate.holds import Hold
 from camkit.engine import (
     CacheStatus,
     Engine,
@@ -59,6 +60,7 @@ from camkit.verify import CheckParameters, MotionReport, NotCheckedItem
 
 from . import apply as apply_module
 from . import catalog, motion_check, planning, recipes
+from . import fixes as fixes_module
 from . import part_maps as part_maps_module
 from . import preview as preview_module
 from . import reconcile as reconcile_module
@@ -66,6 +68,7 @@ from . import shop as shop_module
 from . import verify as verify_module
 from .apply import ApplyResult, OnExisting
 from .catalog import RecordedPlan, RecordedSnapshot
+from .fixes import FixReport
 from .preview import Preview, ProposedOperation
 from .resolver import (
     HOST,
@@ -1115,9 +1118,17 @@ class Workspace:
         maps: PartMaps | bool = True,
         overrides: preview_module.Overrides | None = None,
         assume_independent: Collection[str] = (),
+        holds: Sequence[Hold] = (),
     ) -> Preview:
-        """Every CAM-export pass of one plan setup as proposed native
+        """Every CAM-export pass of one Fusion setup as proposed native
         operations. Writes nothing to Fusion and starts no metered work.
+
+        Each plan setup is a Fusion setup of its own, unless ``holds`` (3+2)
+        put several in one: ``Hold((1, 2, 3, 4), Vec3(0, 1, 0))`` holds plan
+        setups 1 to 4 in one setup facing +Y, each tilted setup's operations
+        in a tool orientation of its own WCS. ``setup`` is any plan setup of
+        the Fusion setup to preview. Every Fusion setup after the first
+        continues from the stock the one before it left.
 
         The passes come from the plan's CAM export: ``cam_export`` or the one
         already calculated (an unmetered read). When none is calculated this
@@ -1174,6 +1185,7 @@ class Workspace:
             crib=crib,
             overrides=overrides,
             assume_independent=assume_independent,
+            holds=holds,
         )
 
     def maps(
@@ -1278,6 +1290,30 @@ class Workspace:
             timeout_s=timeout_s,
             poll_s=poll_s,
             owner=self._owner,
+        )
+
+    def fix_flagged(
+        self,
+        report: GenerationReport,
+        preview: Preview,
+        *,
+        timeout_s: float = 600.0,
+        poll_s: float = 1.0,
+    ) -> FixReport:
+        """Write the known parameter fix on each operation ``report`` left
+        empty or warned about, generate them once more, and write the old
+        values back where the message stays (one round; see
+        ``camkit.workspace.fixes``). Every change is reported with its old and
+        new value. ``preview`` is the one the operations were applied from."""
+        self.check_active()
+        return fixes_module.fix_flagged(
+            self.fusion,
+            self.state,
+            report,
+            preview,
+            owner=self._owner,
+            timeout_s=timeout_s,
+            poll_s=poll_s,
         )
 
     def verify(self, *, plan: Plan | None = None) -> VerifyReport:
@@ -1435,9 +1471,7 @@ class Workspace:
         """
         if (adopt is None) != release:
             raise InvalidInput("invalid_input", "Pass exactly one of adopt or release")
-        key = (
-            target if isinstance(target, MutationKey) else target.context.key(pass_key)
-        )
+        key = target if isinstance(target, MutationKey) else target.key(pass_key)
         with self.state.write_lock():
             row = self.state.mutation(key)
             if row is None:

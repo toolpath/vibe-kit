@@ -51,9 +51,10 @@ from camkit.cam_export.translate import (
     Selection,
     SheetSelection,
 )
+from camkit.cam_export.translate.holds import Hold, fusion_setups, group_of
 from camkit.engine import Action, FusionToolSource, Plan, Records, Setup
 from camkit.errors import InvalidInput
-from camkit.fusion.exec import encode_selection, feed_writes
+from camkit.fusion.exec import StockMode, encode_frame, encode_selection, feed_writes
 from camkit.fusion.records import (
     DocumentContext,
     OperationList,
@@ -85,6 +86,7 @@ from .passes import (
     ExportPass,
     ExportSetup,
     export_setups,
+    held,
     purpose,
     tag_regions,
     turning_count,
@@ -156,9 +158,15 @@ class ProposedParameter:
 
 @dataclass(frozen=True, slots=True)
 class SetupProposal:
-    """The native setup to create: the export setup's WCS and the export's
-    initial stock, both in part mm (the host places them through the target's
-    transform)."""
+    """The native setup to create: the export setup's WCS (or a 3+2 hold's
+    frame) and the export's initial stock, both in part mm (the host places
+    them through the target's transform).
+
+    ``setup_idx`` is the plan setup the native setup is keyed by: its first
+    member. ``members`` lists every plan setup it holds (a 3+2 hold; empty for
+    one setup). ``stock`` is ``box`` for the first Fusion setup, ``continue``
+    (what the setup before it left, ``previous_setup_idx``) for each later one,
+    as tp-rs's in-process stock continues."""
 
     setup_idx: int
     name: str
@@ -171,18 +179,33 @@ class SetupProposal:
     body_revision: str
     reframed: bool = False
     """The shop frame replaced the export's WCS (same tool axis)."""
+    members: tuple[int, ...] = ()
+    hold: int | None = None
+    stock: StockMode = "box"
+    previous_setup_idx: int | None = None
+
+    @property
+    def member_idxs(self) -> tuple[int, ...]:
+        """The plan setups this native setup holds."""
+        return self.members or (self.setup_idx,)
 
     def line(self) -> str:
         w = self.wcs
         how = " (shop frame)" if self.reframed else " (export WCS)"
+        if self.hold is not None:
+            how = f" (hold {self.hold} of setups {list(self.member_idxs)})"
+        stock = (
+            f"stock {_fmt(self.stock_lower)}...{_fmt(self.stock_upper)} mm (part)"
+            if self.stock == "box"
+            else f"stock continued from setup {self.previous_setup_idx}"
+        )
         return (
             f"{self.name!r}: WCS origin {_fmt(w.origin)} X {_fmt(w.x_axis)} "
-            f"Z {_fmt(w.z_axis)}{how}; stock {_fmt(self.stock_lower)}..."
-            f"{_fmt(self.stock_upper)} mm (part)"
+            f"Z {_fmt(w.z_axis)}{how}; {stock}"
         )
 
     def to_json(self) -> dict[str, JSONValue]:
-        return {
+        out: dict[str, JSONValue] = {
             "setup_idx": self.setup_idx,
             "name": self.name,
             "wcs": {
@@ -194,9 +217,37 @@ class SetupProposal:
             "stock_part_upper_mm": _vec(self.stock_upper),
             "target": [self.occurrence_path, self.body_name, self.body_revision],
         }
+        if self.hold is not None:
+            out["members"] = list(self.member_idxs)
+            out["hold"] = self.hold
+        if self.stock != "box":
+            out["stock"] = self.stock
+            out["previous_setup_idx"] = self.previous_setup_idx
+        return out
 
     def digest(self) -> str:
         return fingerprint(self.to_json())
+
+
+@dataclass(frozen=True, slots=True)
+class PassNote:
+    """Why a pass has no operation in Fusion (unsupported, or tp-rs failed
+    it): apply writes it as a kit note in the setup."""
+
+    setup_idx: int
+    signature: str
+    name: str
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class OperationSlot:
+    """One operation a pass of the setup would make, by record key: apply
+    notes the ones Fusion refused."""
+
+    setup_idx: int
+    pass_key: str
+    name: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -216,25 +267,29 @@ class PreviewContext:
     plan_id: PlanId
     report_id: ReportId
     setup: SetupProposal
+    pass_notes: tuple[PassNote, ...] = ()
+    slots: tuple[OperationSlot, ...] = ()
 
     @property
     def capture_target(self) -> str:
         """The target part of a mutation's logical identity."""
         return f"{self.occurrence_path or '<root>'}/{self.body_name}"
 
-    def key(self, pass_key: str = "") -> MutationKey:
-        """The durable logical identity of one native edit (``""``: the setup)."""
+    def key(self, pass_key: str = "", setup_idx: int | None = None) -> MutationKey:
+        """The durable logical identity of one native edit (``""``: the setup);
+        an operation of a held member is keyed by its own plan setup."""
         return MutationKey(
             self.workspace_id,
             self.capture_target,
             self.plan_id,
-            self.setup.setup_idx,
+            self.setup.setup_idx if setup_idx is None else setup_idx,
             pass_key,
         )
 
-    def logical_id(self, pass_key: str = "") -> str:
+    def logical_id(self, pass_key: str = "", setup_idx: int | None = None) -> str:
         """The ownership marker stamped on the native object."""
-        base = f"{self.plan_id}/setup/{self.setup.setup_idx}"
+        idx = self.setup.setup_idx if setup_idx is None else setup_idx
+        base = f"{self.plan_id}/setup/{idx}"
         return f"{base}/{pass_key}" if pass_key else base
 
 
@@ -248,6 +303,8 @@ class ProposedOperation:
     number: int
     action_id: ActionId | None
     position: int
+    setup_idx: int
+    """The plan setup the pass belongs to (a held member's own)."""
     pass_name: str
     kind: PassKind
     intent: str
@@ -273,6 +330,18 @@ class ProposedOperation:
     edited in Fusion, apply writes only these and keeps the manual edits."""
     sheet: bytes | None = field(default=None, repr=False, compare=False)
     """The export sheet STEP a sheet selection imports (with the setup)."""
+    unfitted_selection_sha256: str | None = field(default=None, compare=False)
+    """The selection digest as mapping 2 drew it, before the polyline refit:
+    an operation applied then keeps its drawing (``apply._structural``)."""
+
+    @property
+    def key(self) -> MutationKey:
+        """The durable logical identity of this operation."""
+        return self.context.key(self.pass_key, self.setup_idx)
+
+    @property
+    def logical_id(self) -> str:
+        return self.context.logical_id(self.pass_key, self.setup_idx)
 
     @property
     def address(self) -> str:
@@ -297,12 +366,19 @@ class ProposedOperation:
             writes=tuple(p.write() for p in self.parameters),
             selection=self.spec.selection,
             shaft_and_holder_mode=self.spec.shaft_and_holder_mode,
+            tool_orientation=self.spec.tool_orientation,
         )
 
     def to_json(self) -> dict[str, JSONValue]:
         """What the proposal is (no action id: that may be re-minted)."""
         selection = self.spec.selection
+        orientation = self.spec.tool_orientation
+        extra: dict[str, JSONValue] = {}
+        if orientation is not None:
+            extra["tool_orientation"] = encode_frame(orientation)
         return {
+            **extra,
+            "mapping_version": MAPPING_VERSION,
             "pass_key": self.pass_key,
             "kind": self.kind,
             "strategy": self.strategy,
@@ -706,6 +782,10 @@ def _related(
     return "yes" if a_regions & b_regions else "no"
 
 
+def _digest(selection: Selection | None) -> str | None:
+    return None if selection is None else fingerprint(encode_selection(selection))
+
+
 def _assumed(p: ExportPass, assumed: frozenset[str]) -> bool:
     return p.signature in assumed or (p.action_id or "") in assumed or p.name in assumed
 
@@ -716,7 +796,7 @@ def _pass_row(
     """A pass's preview before dependencies are closed."""
     sig = p.signature
     base = PassPreview(
-        setup_idx=context.setup.setup_idx,
+        setup_idx=p.setup_idx,
         position=p.position,
         name=p.name,
         intent=p.intent,
@@ -766,7 +846,7 @@ def _pass_row(
         )
         params, divergence = _parameters(spec, feeds, overrides, f"overrides[{sig}]")
         key = p.op_key(n)
-        native_name = f"{spec.name} [{context.plan_id[:8]} s{context.setup.setup_idx}]"
+        native_name = f"{spec.name} [{context.plan_id[:8]} s{p.setup_idx}]"
         op = ProposedOperation(
             context=context,
             pass_key=key,
@@ -774,6 +854,7 @@ def _pass_row(
             number=n,
             action_id=p.action_id,
             position=p.position,
+            setup_idx=p.setup_idx,
             pass_name=p.name,
             kind=p.kind,
             intent=p.intent,
@@ -787,6 +868,9 @@ def _pass_row(
             untested=p.kind not in TESTED_KINDS,
             sheet=inputs.sheets.get(spec.selection.step)
             if isinstance(spec.selection, SheetSelection)
+            else None,
+            unfitted_selection_sha256=_digest(p.unfitted[n - 1])
+            if len(p.unfitted) >= n
             else None,
         )
         owned = inputs.owned.get(key)
@@ -1021,9 +1105,12 @@ def build(
     crib: ToolLibrary | bytes | None = None,
     overrides: Overrides | None = None,
     assume_independent: Collection[str] = (),
+    holds: Sequence[Hold] = (),
 ) -> Preview:
-    """Read the live host and build a preview of ``setup`` (no Fusion writes;
-    the bindings it made are recorded in the workspace)."""
+    """Read the live host and build a preview of the Fusion setup holding
+    ``setup`` (no Fusion writes; the bindings it made are recorded in the
+    workspace). With ``holds`` (3+2), one Fusion setup holds several plan
+    setups; without, each plan setup is its own."""
     problem: SetupProblem | None = None
     notes: list[str] = []
 
@@ -1063,13 +1150,17 @@ def build(
         None if frame is None else frame.transformed(source.placement.inverse())
     )
     setups = export_setups(export, plan, frame=frame_part)
-    es = next((s for s in setups if s.setup_idx == setup.idx), None)
-    if es is None:
+    if not any(s.setup_idx == setup.idx for s in setups):
         raise InvalidInput(
             "unknown_setup",
             f"The CAM export has no milling setup at plan setup {setup.idx} "
             f"({len(setups)} milling setup(s))",
         )
+    groups = fusion_setups([s.wcs for s in setups], holds)
+    group = group_of(groups, setup.idx)
+    order = groups.index(group)
+    es = held(setups, group)
+    members = group.members
     if frame is not None and not es.reframed:
         notes.append(
             "the shop frame is not along this setup's tool axis; the export's "
@@ -1091,9 +1182,22 @@ def build(
             "the report's, so passes are not proven independent by region"
         )
     stock = export.initial_stock
+    name = f"CAM Kit setup {es.setup_idx} {plan.plan_id[:8]}"
+    if group.name is not None:
+        name = f"CAM Kit {group.name} {plan.plan_id[:8]}"
+        notes.append(
+            f"3+2 hold {group.hold}: plan setups {list(members)} in one Fusion "
+            f"setup; setups {list(group.oriented)} in a tool orientation of "
+            "their own WCS"
+        )
+    if order > 0:
+        notes.append(
+            f"the stock continues from setup {groups[order - 1].members[0]} "
+            "(Fusion's previous setup), as tp-rs's in-process stock does"
+        )
     proposal = SetupProposal(
-        setup_idx=setup.idx,
-        name=f"CAM Kit setup {setup.idx} {plan.plan_id[:8]}",
+        setup_idx=es.setup_idx,
+        name=name,
         direction=es.direction,
         wcs=es.wcs,
         stock_lower=stock.bounds_min,
@@ -1102,6 +1206,27 @@ def build(
         body_name=source.body_name,
         body_revision=source.body_revision,
         reframed=es.reframed,
+        members=members if group.hold is not None else (),
+        hold=group.hold if group.name is not None else None,
+        stock="continue" if order > 0 else "box",
+        previous_setup_idx=groups[order - 1].members[0] if order > 0 else None,
+    )
+    pass_notes = tuple(
+        PassNote(
+            p.setup_idx,
+            p.signature,
+            p.name,
+            f"{p.name} has no Fusion operation: {p.unmapped or 'no translation'}",
+        )
+        if not p.specs
+        else PassNote(p.setup_idx, p.signature, p.name, f"{p.name}: {p.note}")
+        for p in es.passes
+        if not p.specs or (p.failed and p.note)
+    )
+    slots = tuple(
+        OperationSlot(p.setup_idx, p.op_key(n), f"{spec.name}")
+        for p in es.passes
+        for n, spec in enumerate(p.specs, start=1)
     )
     context = PreviewContext(
         workspace_id=workspace_id,
@@ -1117,6 +1242,8 @@ def build(
         plan_id=plan.plan_id,
         report_id=plan.report.report_id,
         setup=proposal,
+        pass_notes=pass_notes,
+        slots=slots,
     )
     snapshots: dict[ToolLibraryId, LibrarySnapshot] = {}
     for lib in plan.tool_library_ids:
@@ -1157,6 +1284,7 @@ def build(
         if r.key.capture_target == context.capture_target
     ]
     applied = {(r.key.setup_idx, r.key.pass_key) for r in rows if r.state == "applied"}
+    before = {m for g in groups[:order] for m in g.members}
     prior = tuple(
         PriorPass(
             q.signature,
@@ -1170,7 +1298,7 @@ def build(
             ),
         )
         for s in setups
-        if s.setup_idx < setup.idx
+        if s.setup_idx in before
         for q in s.passes
     )
     legacy = tuple(
@@ -1178,11 +1306,11 @@ def build(
         f"{_name_of(r.verified)!r} ({r.key.pass_key}): recorded by the retired "
         "drill/pocket path and matched to no export pass; review it in Fusion"
         for r in rows
-        if r.key.setup_idx == setup.idx
+        if r.key.setup_idx in members
         and r.key.pass_key.startswith("action:")
         and r.state == "applied"
     )
-    owned = _observe_owned(host, rows, setup.idx)
+    owned = _observe_owned(host, rows, members)
     foreign = foreign_operations(host, workspace_id, [])
     invalidated = _record_bindings(state, context, plan, es, tools, snapshots)
     sheets = {
@@ -1223,7 +1351,7 @@ def _name_of(verified: JSONValue) -> str:
 
 
 def _observe_owned(
-    host: PreviewHost, rows: Sequence[MutationRow], setup_idx: int
+    host: PreviewHost, rows: Sequence[MutationRow], members: Collection[int]
 ) -> dict[str, OwnedObservation]:
     """The applied, kit-owned operations of this setup against their last
     verified values (read only)."""
@@ -1233,7 +1361,7 @@ def _observe_owned(
         if r.state == "applied"
         and r.key.pass_key
         and r.native_ids
-        and r.key.setup_idx == setup_idx
+        and r.key.setup_idx in members
     ]
     if not mine:
         return {}
@@ -1338,10 +1466,12 @@ def binding_changes(
 
 __all__ = [
     "InvalidatedBinding",
+    "OperationSlot",
     "Origin",
     "Override",
     "Overrides",
     "ParamValue",
+    "PassNote",
     "PassPreview",
     "PassStatus",
     "Preview",

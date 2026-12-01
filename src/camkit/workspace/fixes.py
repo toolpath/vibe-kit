@@ -1,0 +1,371 @@
+"""Known fixes for what Fusion flags on generated operations: one round.
+
+``Workspace.fix_flagged(report, preview)`` takes the operations a generation
+left empty or warned about, writes the known parameter fix for each message
+through the authorized edit path (``preview.edit`` then ``apply``), generates
+them once more, and writes the values they had back where the message stays.
+Every change is reported with its old and new value; a message with no known
+fix is reported, not fixed. A fix edits every operation of its pass (an edit
+is per pass) and is never written on an undercut, whose run-on takes the disc
+clear of the groove (``quirks.LEAD_COLLISION``). Nothing a fix writes has been
+simulated.
+
+The table is vibe-kit's, measured on a ten-part fleet (373 operations): short
+leads cleared the lead collision on 38 of 40 contours of one part; the
+boundary overlap is 0 in the translation already (``quirks.SCALLOP_OVERLAP``),
+kept here for an operation translated before.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Literal
+
+from camkit.engine import Records
+from camkit.errors import InvalidInput
+
+from .apply import ApplyResult, Host, apply_proposals, expression
+from .preview import Override, Preview, ProposedOperation
+from .state import WorkspaceState
+from .verify import GenerationReport, GenerationResult, generate_and_verify
+
+type FixOutcome = Literal["cleared", "reverted", "not_fixed", "skipped", "failed"]
+
+
+@dataclass(frozen=True, slots=True)
+class KnownFix:
+    """A parameter fix for a Fusion message on one strategy family."""
+
+    name: str
+    messages: tuple[str, ...]
+    """Fusion's text, matched case-insensitively within its warning or error."""
+    strategies: frozenset[str]
+    writes: tuple[tuple[str, Override], ...]
+    caveat: str
+    on_empty: bool = False
+    """Also for an operation that comes back empty with no message."""
+
+    def matches(self, strategy: str, message: str, empty: bool) -> bool:
+        if strategy not in self.strategies:
+            return False
+        text = message.lower()
+        if any(m.lower() in text for m in self.messages):
+            return True
+        return self.on_empty and empty and not message.strip()
+
+
+KNOWN_FIXES: tuple[KnownFix, ...] = (
+    KnownFix(
+        "short_leads",
+        ("given lead parameters would cause a collision",),
+        frozenset({"contour2d"}),
+        (
+            ("entry_distance", "0 mm"),
+            ("entry_radius", "0.1 mm"),
+            ("entry_verticalRadius", "0 mm"),
+            ("exit_sameAsEntry", True),
+        ),
+        "short leads put the tool almost on the contour where it enters",
+        on_empty=True,
+    ),
+    KnownFix(
+        "no_lead_out",
+        ("lead-out", "lead out"),
+        frozenset({"contour2d"}),
+        (("exit_sameAsEntry", False), ("doLeadOut", False)),
+        "the tool leaves the contour without a lead-out",
+    ),
+    KnownFix(
+        "no_boundary_overlap",
+        ("boundary overlap is not allowed",),
+        frozenset({"scallop"}),
+        (("boundaryOverlap", "0 mm"),),
+        "a scallop pass with no overlap can stop short at its boundary",
+    ),
+)
+"""Fusion messages with a known parameter fix, first match wins."""
+
+NO_KNOWN_FIX: tuple[str, ...] = ("Some contours were not machined",)
+"""Messages measured to have no parameter fix (smaller and no leads both left
+the contour empty): reported, never changed."""
+
+NEVER_FIXED_KINDS = frozenset({"undercut"})
+
+
+def known_fix(strategy: str, message: str, empty: bool) -> KnownFix | None:
+    """The fix for ``message`` on ``strategy``; None where none is known."""
+    if any(m.lower() in message.lower() for m in NO_KNOWN_FIX):
+        return None
+    return next((f for f in KNOWN_FIXES if f.matches(strategy, message, empty)), None)
+
+
+@dataclass(frozen=True, slots=True)
+class Change:
+    name: str
+    old: str | None
+    """The expression Fusion held before, None where it had no such parameter."""
+    new: str
+
+
+@dataclass(frozen=True, slots=True)
+class FixRow:
+    """What became of one flagged operation."""
+
+    pass_key: str
+    name: str
+    message: str
+    outcome: FixOutcome
+    fix: str | None = None
+    changes: tuple[Change, ...] = ()
+    detail: str = ""
+
+    def line(self) -> str:
+        what = f" {self.fix}" if self.fix else ""
+        changed = "; ".join(f"{c.name} {c.old} -> {c.new}" for c in self.changes)
+        tail = f" [{changed}]" if changed else ""
+        detail = f" ({self.detail})" if self.detail else ""
+        return f"{self.name!r} {self.outcome}{what}{tail}{detail}: {self.message}"
+
+
+class FixReport:
+    """One row per flagged operation; ``fixed`` the rows whose message cleared."""
+
+    __slots__ = ("generation", "rows")
+
+    def __init__(
+        self, rows: Iterable[FixRow], generation: GenerationReport | None
+    ) -> None:
+        self.rows: Records[str, FixRow] = Records(
+            rows, key=lambda r: r.pass_key, label="fix"
+        )
+        self.generation = generation
+        """The one generation after the fixes, None where nothing was fixed."""
+
+    def __iter__(self) -> Iterator[FixRow]:
+        return iter(self.rows)
+
+    def __len__(self) -> int:
+        return len(self.rows)
+
+    @property
+    def fixed(self) -> tuple[FixRow, ...]:
+        return tuple(r for r in self.rows if r.outcome == "cleared")
+
+    def summary(self, limit: int = 20) -> str:
+        counts: dict[str, int] = {}
+        for r in self.rows:
+            counts[r.outcome] = counts.get(r.outcome, 0) + 1
+        tally = ", ".join(f"{k}={v}" for k, v in sorted(counts.items())) or "none"
+        lines = [f"Known fixes on {len(self)} flagged operation(s): {tally}"]
+        lines += ["  " + r.line() for r in list(self.rows)[:limit]]
+        caveats = {
+            f.caveat
+            for r in self.rows
+            if r.outcome == "cleared"
+            for f in KNOWN_FIXES
+            if f.name == r.fix
+        }
+        lines += [f"  not simulated: {c}" for c in sorted(caveats)]
+        return "\n".join(lines)
+
+
+def _message(r: GenerationResult) -> str:
+    return " ".join(t.strip() for t in (r.warning, r.error) if t)
+
+
+def _flagged(r: GenerationResult) -> bool:
+    return r.state == "empty" or bool(_message(r))
+
+
+def _still_flagged(before: str, after: GenerationResult | None) -> bool:
+    if after is None or after.state != "valid":
+        return True
+    text = _message(after).lower()
+    return bool(before.strip()) and before.strip().lower()[:60] in text
+
+
+def fix_flagged(
+    host: Host,
+    state: WorkspaceState,
+    report: GenerationReport,
+    preview: Preview,
+    *,
+    owner: str | None = None,
+    timeout_s: float = 600.0,
+    poll_s: float = 1.0,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> FixReport:
+    """Write the known fix on each flagged operation of ``report`` (one round,
+    see the module docstring). ``preview`` is the one the operations were
+    applied from."""
+    rows: dict[str, FixRow] = {}
+    todo: dict[str, tuple[KnownFix, list[ProposedOperation], list[str]]] = {}
+    for r in report:
+        if not _flagged(r):
+            continue
+        message = _message(r) or "empty path"
+        try:
+            row = preview.pass_(r.pass_key)
+        except InvalidInput:
+            rows[r.pass_key] = FixRow(
+                r.pass_key, r.name, message, "skipped", detail="not in this preview"
+            )
+            continue
+        op = next((o for o in row.operations if o.pass_key == r.pass_key), None)
+        if op is None:
+            continue
+        if row.kind in NEVER_FIXED_KINDS:
+            rows[r.pass_key] = FixRow(
+                r.pass_key,
+                r.name,
+                message,
+                "skipped",
+                detail="an undercut keeps its run-on: it takes the disc clear",
+            )
+            continue
+        fix = known_fix(op.strategy, _message(r), r.state == "empty")
+        if fix is None:
+            rows[r.pass_key] = FixRow(
+                r.pass_key, r.name, message, "not_fixed", detail="no known fix"
+            )
+            continue
+        known = todo.setdefault(row.signature, (fix, list(row.operations), []))
+        if known[0] is not fix:
+            rows[r.pass_key] = FixRow(
+                r.pass_key,
+                r.name,
+                message,
+                "not_fixed",
+                detail=f"its pass already takes the {known[0].name} fix this round",
+            )
+            continue
+        known[2].append(r.pass_key)
+        rows[r.pass_key] = FixRow(r.pass_key, r.name, message, "failed", fix.name)
+    if not todo:
+        return FixReport(rows.values(), None)
+    before = _read_values(host, report, todo)
+    edited = preview
+    for sig, (fix, _ops, _keys) in todo.items():
+        edited = edited.edit(sig, **dict(fix.writes))
+    fixed_ops = [o for o in edited.ready if o.signature in todo]
+    applied = apply_proposals(host, state, fixed_ops, owner=owner)
+    landed = {o.pass_key: o for o in applied if o.status == "applied" and o.native_id}
+    generation: GenerationReport | None = None
+    if landed:
+        generation = generate_and_verify(
+            host,
+            state,
+            _only(applied, landed),
+            timeout_s=timeout_s,
+            poll_s=poll_s,
+            owner=owner or "camkit",
+            clock=clock,
+            sleep=sleep,
+        )
+    after = {} if generation is None else {g.pass_key: g for g in generation}
+    revert: dict[str, dict[str, Override]] = {}
+    for sig, (fix, _ops, keys) in todo.items():
+        for key in keys:
+            old = rows[key]
+            changes = tuple(
+                Change(n, before.get(key, {}).get(n), expression(v))
+                for n, v in fix.writes
+            )
+            if key not in landed:
+                out = next((o for o in applied if o.pass_key == key), None)
+                why = "the edit did not apply" if out is None else out.line()
+                rows[key] = FixRow(
+                    key, old.name, old.message, "failed", fix.name, changes, why
+                )
+                continue
+            if _still_flagged(old.message, after.get(key)):
+                rows[key] = FixRow(
+                    key,
+                    old.name,
+                    old.message,
+                    "reverted",
+                    fix.name,
+                    changes,
+                    "the message stayed; the values it had are written back",
+                )
+                values = before.get(key, {})
+                revert.setdefault(sig, {}).update(
+                    {n: values[n] for n, _ in fix.writes if values.get(n) is not None}
+                )
+            else:
+                rows[key] = FixRow(
+                    key, old.name, old.message, "cleared", fix.name, changes
+                )
+    if revert:
+        back = preview
+        for sig, old_values in revert.items():
+            back = back.edit(sig, **old_values)
+        undone = apply_proposals(
+            host, state, [o for o in back.ready if o.signature in revert], owner=owner
+        )
+        failed = {o.pass_key for o in undone if o.status not in ("applied",)}
+        for key in failed & set(rows):
+            kept = rows[key]
+            rows[key] = FixRow(
+                kept.pass_key,
+                kept.name,
+                kept.message,
+                "failed",
+                kept.fix,
+                kept.changes,
+                "the message stayed and writing the old values back did not apply",
+            )
+    return FixReport(rows.values(), generation)
+
+
+def _read_values(
+    host: Host,
+    report: GenerationReport,
+    todo: Mapping[str, tuple[KnownFix, Sequence[ProposedOperation], Sequence[str]]],
+) -> dict[str, dict[str, str]]:
+    """The expressions each flagged operation holds now for its fix's names."""
+    native = {r.pass_key: int(r.native_id) for r in report}
+    names = sorted({n for fix, _o, _k in todo.values() for n, _ in fix.writes})
+    keys = [k for _f, _o, ks in todo.values() for k in ks]
+    found = {
+        int(rec.operation_id): rec
+        for rec in host.operations([native[k] for k in keys], names)
+    }
+    out: dict[str, dict[str, str]] = {}
+    for k in keys:
+        rec = found.get(native[k])
+        if rec is None:
+            continue
+        out[k] = {
+            n: p.expression
+            for n, p in rec.parameters.items()
+            if not p.missing and p.expression is not None
+        }
+    return out
+
+
+def _only(result: ApplyResult, keep: Mapping[str, object]) -> ApplyResult:
+    """``result`` with the outcomes in ``keep`` only (to generate them)."""
+    return ApplyResult(
+        result.context,
+        result.setup,
+        [o for o in result if o.pass_key in keep],
+        result.notes,
+    )
+
+
+__all__ = [
+    "KNOWN_FIXES",
+    "NEVER_FIXED_KINDS",
+    "NO_KNOWN_FIX",
+    "Change",
+    "FixOutcome",
+    "FixReport",
+    "FixRow",
+    "KnownFix",
+    "fix_flagged",
+    "known_fix",
+]

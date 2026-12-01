@@ -1,0 +1,346 @@
+"""Two-setup plans through preview and apply: a 3+2 hold makes one Fusion
+setup with a tool orientation per tilted member, a later setup continues from
+the stock the one before it left, kit notes say why a pass has no operation,
+and a workspace applied before the polyline refit reruns without conflicts.
+
+The fixture is plate A's export and plan with a second setup facing +X that
+drills plate A's holes again (their features swapped between the two drills,
+so no pass key repeats across the setups).
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import uuid
+import zipfile
+from pathlib import Path
+from typing import cast
+
+import pytest
+from host_fakes import (
+    ADAPTIVE,
+    FIXTURES,
+    WALL,
+    WS,
+    ExecHost,
+    make_preview,
+    report,
+    workspace_state,
+)
+from toolpath.generated.models import PlanResponse
+
+from camkit.cam_export import CamExport
+from camkit.cam_export import read as read_export
+from camkit.cam_export.translate import operations as ops
+from camkit.cam_export.translate.holds import Hold
+from camkit.engine import Plan, _decode
+from camkit.errors import InvalidInput
+from camkit.geometry import Frame, Vec3
+from camkit.workspace import apply as apply_module
+from camkit.workspace import passes as passes_module
+from camkit.workspace import preview as preview_module
+from camkit.workspace.apply import apply_proposals
+from camkit.workspace.state import WorkspaceState
+from camkit.workspace.verify import verify
+
+ZIP = FIXTURES / "cam_export" / "plate_a_top.zip"
+PLAN = FIXTURES / "cam_export" / "plate_a_top_plan.json"
+SIDE_WCS: dict[str, list[float]] = {
+    "origin": [25.0, 0.0, -4.0],
+    "x_axis": [0.0, 1.0, 0.0],
+    "z_axis": [1.0, 0.0, 0.0],
+}
+THROUGH_TAGS = ["dd36dbf383759577", "3d3c2feb2d3fd8e6"]
+BLIND_TAGS = ["3c3886665135981c"]
+
+
+def two_setup_export(*, drop_tactic: bool = False) -> CamExport:
+    """Plate A's export with a second setup facing +X drilling its holes;
+    ``drop_tactic`` leaves the second setup's first drill a tactic the kit does not know, which has
+    no translation."""
+    src = zipfile.ZipFile(ZIP)
+    job = json.loads(src.read("job.json"))
+    job["setups"].append(
+        {"direction": [1.0, 0.0, 0.0], "process": "Milling", "wcs": SIDE_WCS}
+    )
+    through, blind = job["actions"][5], job["actions"][6]
+    extra = [
+        {**through, "setup": 1, "features": BLIND_TAGS},
+        {**blind, "setup": 1, "features": THROUGH_TAGS},
+    ]
+    if drop_tactic:
+        extra[0] = {**extra[0], "tactic": {"family": "Mystery"}}
+    job["actions"] += extra
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        for name in src.namelist():
+            z.writestr(name, json.dumps(job) if name == "job.json" else src.read(name))
+    return read_export(out.getvalue())
+
+
+def two_setup_plan(plan_id: str | None = None) -> Plan:
+    raw = json.loads(PLAN.read_text())
+    if plan_id is not None:
+        raw["planId"] = plan_id
+    first = raw["setups"][0]
+    through, blind = first["actions"][-2], first["actions"][-1]
+    raw["setups"].append(
+        {
+            "direction": {"x": 1, "y": 0, "z": 0},
+            "idx": 1,
+            "unmachined": [],
+            "actions": [
+                {
+                    **through,
+                    "actionId": str(uuid.UUID(int=1)),
+                    "featureTags": BLIND_TAGS,
+                    "idx": 7,
+                },
+                {
+                    **blind,
+                    "actionId": str(uuid.UUID(int=2)),
+                    "featureTags": THROUGH_TAGS,
+                    "idx": 8,
+                },
+            ],
+        }
+    )
+    return _decode.plan(PlanResponse.from_dict(raw), report=report())
+
+
+@pytest.fixture
+def state(tmp_path: Path) -> WorkspaceState:
+    return workspace_state(tmp_path)
+
+
+def preview(
+    host: ExecHost, state: WorkspaceState, setup: int = 0, **kw: object
+) -> preview_module.Preview:
+    return make_preview(
+        host,
+        state,
+        the_plan=two_setup_plan(),
+        the_export=cast(CamExport, kw.pop("the_export", None) or two_setup_export()),
+        setup=setup,
+        **kw,  # type: ignore[arg-type]
+    )
+
+
+HOLD = Hold((0, 1), Vec3(0, 0, 1))
+
+
+# -------------------------------------------------------------------- holds
+
+
+def test_a_hold_makes_one_setup_with_a_tool_orientation_per_tilted_member(
+    state: WorkspaceState,
+) -> None:
+    host = ExecHost()
+    pv = preview(host, state, holds=[HOLD])
+    setup = pv.setup
+    assert setup.member_idxs == (0, 1) and setup.hold == 0
+    assert setup.name == "CAM Kit 1 +Z 3+2 71dc3d2f"
+    assert setup.wcs.z_axis == Vec3(0, 0, 1)
+    assert [p.setup_idx for p in pv.passes] == [0] * 7 + [1, 1]
+    side = [o for o in pv.ready if o.setup_idx == 1]
+    assert {o.spec.tool_orientation for o in side} == {
+        Frame(Vec3(25, 0, -4), Vec3(0, 1, 0), Vec3(1, 0, 0))
+    }
+    assert all(o.spec.tool_orientation is None for o in pv.ready if o.setup_idx == 0)
+    assert any("3+2 hold 0" in n for n in pv.notes)
+    res = apply_proposals(host, state, pv)
+    assert res.setup.status == "applied" and len(host.setups) == 1
+    assert [o.status for o in res] == ["applied"] * 9
+    # Only the tilted member's operations carry the orientation to the host.
+    assert sorted(host.orientations) == sorted(o.name for o in side)
+    # Each member's operations are recorded under its own plan setup.
+    rows = [r for r in state.mutations(workspace_id=WS) if r.key.pass_key]
+    assert sorted({r.key.setup_idx for r in rows}) == [0, 1]
+    [setup_row] = [r for r in state.mutations(workspace_id=WS) if r.key.is_setup]
+    assert setup_row.key.setup_idx == 0
+    again = apply_proposals(host, state, preview(host, state, holds=[HOLD]))
+    assert [o.status for o in again] == ["already_applied"] * 9
+    assert len(host.ops) == 9
+
+
+def test_any_member_previews_the_whole_hold(state: WorkspaceState) -> None:
+    host = ExecHost()
+    by_second = preview(host, state, setup=1, holds=[HOLD])
+    assert by_second.setup.member_idxs == (0, 1)
+    assert len(by_second.passes) == 9
+
+
+def test_a_setup_applied_without_the_hold_conflicts_with_it(
+    state: WorkspaceState,
+) -> None:
+    host = ExecHost()
+    apply_proposals(host, state, preview(host, state))
+    res = apply_proposals(host, state, preview(host, state, holds=[HOLD]))
+    assert res.setup.status == "conflict" and res.setup.code == "hold_changed"
+    assert res.setup.delta["applied_as"] == [0]
+    assert len(host.setups) == 1 and len(host.ops) == 7
+
+
+def test_a_pass_key_repeated_across_held_setups_is_refused(
+    state: WorkspaceState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host = ExecHost()
+    monkeypatch.setattr(passes_module, "signature", lambda *a: "same")
+    with pytest.raises(InvalidInput) as e:
+        preview(host, state, holds=[HOLD])
+    assert e.value.code == "hold_pass_clash"
+
+
+# ---------------------------------------------------------- continued stock
+
+
+def test_a_later_setup_continues_from_the_stock_the_first_left(
+    state: WorkspaceState,
+) -> None:
+    host = ExecHost()
+    first = preview(host, state)
+    assert first.setup.stock == "box"
+    second = preview(host, state, setup=1)
+    assert (second.setup.stock, second.setup.previous_setup_idx) == ("continue", 0)
+    assert "continued from setup 0" in second.setup.line()
+    # Applying the second alone is blocked: it would cut air the first
+    # removes. (Its passes wait for the first's on the same features too.)
+    ops = [o for p in second.passes for o in p.operations]
+    alone = apply_proposals(host, state, ops)
+    assert alone.setup.code == "previous_setup_missing"
+    assert {o.code for o in alone} == {"previous_setup_missing"}
+    assert not host.setups
+    apply_proposals(host, state, first)
+    res = apply_proposals(host, state, preview(host, state, setup=1))
+    assert res.setup.status == "applied"
+    made = host.setups[int(res.setup.native_id or 0)]
+    assert made.stock_mode == "previoussetup"
+    assert [o.status for o in res] == ["applied"] * 2
+    rerun = apply_proposals(host, state, preview(host, state, setup=1))
+    assert rerun.setup.status == "already_applied"
+
+
+def test_a_continued_setup_must_follow_its_previous_one_in_the_tree(
+    state: WorkspaceState,
+) -> None:
+    host = ExecHost()
+    apply_proposals(host, state, preview(host, state))
+    # Another setup lands after the first: Fusion would continue from it.
+    other = apply_proposals(
+        host,
+        state,
+        make_preview(
+            host,
+            state,
+            the_plan=two_setup_plan("9b1d6c1e-0000-4000-8000-000000000002"),
+            the_export=two_setup_export(),
+        ),
+        on_existing="additional_setup",
+    )
+    assert other.setup.status == "applied"
+    res = apply_proposals(host, state, preview(host, state, setup=1))
+    assert res.setup.status == "failed"
+    assert res.setup.code == "previous_setup_not_last"
+
+
+# ----------------------------------------------------------------- notes
+
+
+def test_a_pass_with_no_operation_gets_a_kit_note_replaced_on_reapply(
+    state: WorkspaceState,
+) -> None:
+    host = ExecHost()
+    apply_proposals(host, state, preview(host, state))
+    traced = two_setup_export(drop_tactic=True)
+    pv = preview(host, state, setup=1, the_export=traced)
+    [unsupported] = [p for p in pv.passes if p.status == "unsupported"]
+    res = apply_proposals(host, state, pv)
+    [note] = host.notes.values()
+    assert note.text.endswith(
+        "has no Fusion operation: no translation of a Mystery tactic"
+    )
+    assert note.attributes["logical_id"].endswith(
+        f"/setup/1/{unsupported.signature}#note"
+    )
+    assert any("kit notes in the setup: 1 created" in n for n in res.setup.notes)
+    # The same notes again: kept, nothing made twice.
+    again = apply_proposals(
+        host, state, preview(host, state, setup=1, the_export=traced)
+    )
+    assert len(host.notes) == 1
+    assert any("1 kept" in n for n in again.setup.notes)
+    assert not verify(host, state, WS).copies
+
+
+def test_a_refused_operation_gets_a_note_until_it_applies(
+    state: WorkspaceState,
+) -> None:
+    host = ExecHost()
+    pv = preview(host, state)
+    wall = pv.pass_(WALL).operations[0]
+    host.refusals[wall.name] = "parameter_refused"
+    apply_proposals(host, state, pv)
+    [note] = host.notes.values()
+    assert note.text.startswith(f"{wall.spec.name} was not made in Fusion: ")
+    assert "parameter_refused" in note.text
+    assert note.attributes["logical_id"].endswith(f"{wall.pass_key}#note")
+    checked = verify(host, state, WS)
+    assert not checked.copies and any("kit note" in n for n in checked.notes)
+    del host.refusals[wall.name]
+    apply_proposals(host, state, preview(host, state))
+    assert not host.notes
+
+
+# ------------------------------------------------------------ the refit
+
+
+def test_operations_applied_before_the_refit_rerun_without_conflicts(
+    state: WorkspaceState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Mapping 2 drew polylines as given. Its operations keep their drawings:
+    the selection digest changes with the refit, which is no proposal
+    change."""
+    host = ExecHost()
+    real = ops.translate_pass
+    monkeypatch.setattr(
+        passes_module,
+        "translate_pass",
+        lambda p, wcs, refit_curves=True: real(p, wcs, refit_curves=False),
+    )
+    monkeypatch.setattr(preview_module, "MAPPING_VERSION", 2)
+    first = apply_proposals(host, state, make_preview(host, state))
+    assert [o.status for o in first] == ["applied"] * 7
+    old = [o.proposal.to_json()["selection_sha256"] for o in first if o.proposal]
+    monkeypatch.undo()
+    pv = make_preview(host, state)
+    new = [o.to_json()["selection_sha256"] for o in pv.ready]
+    assert old != new  # the adaptive, floor and wall selections are refitted
+    res = apply_proposals(host, state, pv)
+    assert [o.status for o in res] == ["already_applied"] * 7
+    assert len(host.ops) == 7
+    assert any("mapping rules 2 are now 3" in b.line() for b in pv.invalidated)
+    # A selection that really changed still conflicts.
+    assert apply_module._structural(
+        {"selection_sha256": "a", "mapping_version": 2},
+        {"selection_sha256": "b", "mapping_version": 3},
+        "c",
+    ) == ["selection_sha256"]
+
+
+def test_an_edit_written_back_to_the_export_value_is_written(
+    state: WorkspaceState,
+) -> None:
+    """A fix, then its revert: the revert compares with the values last
+    written, not the first proposal's, so it writes."""
+    host = ExecHost()
+    apply_proposals(host, state, make_preview(host, state))
+    op = host.op_named("2 AdaptiveRough")
+    before = op.params["tolerance"]["expression"]
+    edited = make_preview(host, state).edit(ADAPTIVE, tolerance="0.05 mm")
+    done = apply_proposals(host, state, edited)
+    assert done[ADAPTIVE].code == "updated"
+    assert op.params["tolerance"]["expression"] == "0.05 mm"
+    back = apply_proposals(host, state, make_preview(host, state))
+    assert back[ADAPTIVE].code == "updated", back[ADAPTIVE].line()
+    assert op.params["tolerance"]["expression"] == before

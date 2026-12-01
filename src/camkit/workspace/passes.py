@@ -27,23 +27,31 @@ from camkit.cam_export import CamExport
 from camkit.cam_export.records import MillingAction, MillingSetup
 from camkit.cam_export.translate import (
     ActionJoin,
+    CurveSelection,
     OperationSpec,
     PassKind,
+    Selection,
     Unmapped,
     join_plan,
     read_setups,
     reframe,
     translate_pass,
 )
+from camkit.cam_export.translate.holds import FusionSetupGroup
 from camkit.cam_export.translate.passes import PassFeeds, same_axis
 from camkit.engine import Action, Plan
-from camkit.errors import EngineError
+from camkit.errors import EngineError, InvalidInput
 from camkit.geometry import Frame, Vec3
 from camkit.ids import ActionId, FeatureTag, RegionIndex, ToolKey
 
-MAPPING_VERSION: Final = 2
+MAPPING_VERSION: Final = 3
 """Bump when the same export could translate to a different native operation
-(2: translated from the CAM export through the executor)."""
+(2: translated from the CAM export through the executor; 3: curve selections
+refitted to lines and arcs within the pass's arc fit)."""
+NOTE_SUFFIX: Final = "#note"
+"""A kit note's pass key and logical id end so (``Workspace.apply`` notes)."""
+REFIT_VERSION: Final = 3
+"""The first mapping version whose curve selections are refitted."""
 
 TESTED_KINDS: Final[frozenset[PassKind]] = frozenset(
     {"facing", "adaptive", "floor", "wall", "drill"}
@@ -139,6 +147,11 @@ class ExportPass:
     ramp_deg: float
     unmapped: str | None
     note: str | None
+    unfitted: tuple[Selection | None, ...] = ()
+    """Each spec's selection as mapping 2 drew it (before the refit); empty
+    where the refit changes none."""
+    failed: bool = False
+    """tp-rs reported the action failed."""
 
     @property
     def action_id(self) -> ActionId | None:
@@ -208,6 +221,7 @@ def export_setups(
             join = joins.get(p.index)
             aid = None if join is None else join.action_id
             specs: tuple[OperationSpec, ...] = ()
+            unfitted: tuple[Selection | None, ...] = ()
             unmapped: str | None = None
             if p.spec is None:
                 unmapped = "refused before it was planned"
@@ -216,6 +230,12 @@ def export_setups(
                     specs = translate_pass(p.spec, setup.wcs)
                 except Unmapped as e:
                     unmapped = e.reason
+                if specs and any(
+                    isinstance(s.selection, CurveSelection) for s in specs
+                ):
+                    old = translate_pass(p.spec, setup.wcs, refit_curves=False)
+                    if [o.selection for o in old] != [s.selection for s in specs]:
+                        unfitted = tuple(o.selection for o in old)
             note = None
             if p.failed is not None:
                 note = f"tp-rs reported this action failed: {p.failed}"
@@ -239,6 +259,8 @@ def export_setups(
                     ramp_deg=2.0 if p.spec is None else p.spec.ramp_deg,
                     unmapped=unmapped,
                     note=note,
+                    unfitted=unfitted,
+                    failed=p.failed is not None,
                 )
             )
         out.append(
@@ -252,6 +274,39 @@ def export_setups(
             )
         )
     return tuple(out)
+
+
+def held(setups: Sequence[ExportSetup], group: FusionSetupGroup) -> ExportSetup:
+    """The passes of one Fusion setup: a lone plan setup's as they are; a 3+2
+    hold's, member after member, each tilted member's operations in a tool
+    orientation of its own WCS. A pass key repeated across members is refused
+    (``hold_pass_clash``): one Fusion setup cannot tell them apart."""
+    if group.wcs is None:
+        return setups[group.members[0]]
+    passes: list[ExportPass] = []
+    seen: dict[str, int] = {}
+    for m in group.members:
+        member = setups[m]
+        for q in member.passes:
+            if q.signature in seen:
+                raise InvalidInput(
+                    "hold_pass_clash",
+                    f"setups {seen[q.signature]} and {m} each have a pass "
+                    f"{q.signature}; hold them in separate Fusion setups",
+                )
+            seen[q.signature] = m
+            specs = q.specs
+            if m in group.oriented:
+                specs = tuple(replace(x, tool_orientation=member.wcs) for x in specs)
+            passes.append(replace(q, position=len(passes), specs=specs))
+    return ExportSetup(
+        setup_idx=group.members[0],
+        name=group.name or setups[group.members[0]].name,
+        direction=group.wcs.z_axis,
+        wcs=group.wcs,
+        reframed=False,
+        passes=tuple(passes),
+    )
 
 
 def turning_count(export: CamExport) -> int:
@@ -268,11 +323,14 @@ def renamed(spec: OperationSpec, name: str) -> OperationSpec:
 __all__ = [
     "KIND_PURPOSE",
     "MAPPING_VERSION",
+    "NOTE_SUFFIX",
+    "REFIT_VERSION",
     "TESTED_KINDS",
     "ExportPass",
     "ExportSetup",
     "current_pass_key",
     "export_setups",
+    "held",
     "purpose",
     "renamed",
     "signature",

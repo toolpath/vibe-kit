@@ -11,6 +11,7 @@ from ``camkit.cam_export.translate``) as a native Fusion operation.
   mode where offered, then the selection and the after-selection writes. Marked
   owned and read back. A refusal leaves nothing behind; generation is left to
   ``cam_generate``/``cam_get_status`` (which wait on the generation future).
+- ``kit_exec_notes``: the kit's Manual NC notes in a setup, replaced as a set.
 - ``kit_exec_toolpath_stats``: machining time and feed/rapid distances.
 - ``kit_exec_cleanup``: removes the workspace's helper geometry once nothing of
   the workspace selects it.
@@ -54,6 +55,20 @@ MAX_NAME = 200
 MAX_SHEET_CHARS = 20_000_000
 MAX_POINTS = 100_000
 MM_PER_CM = 10.0
+UNIT_TOLERANCE = 1e-6
+ORIENTATION_KEY = "{name} tool orientation"
+"""The helper drawing an operation's tool orientation lines are keyed by."""
+TOOL_ORIENTATION_INPUT: tuple[tuple[str, Scalar], ...] = (
+    ("overrideToolView", True),
+    ("view_orientation_mode", "'axesZX'"),
+    ("view_origin_mode", "'point'"),
+)
+"""An operation's tool orientation by lines along its Z and X, from a point: set
+on the OperationInput; the lines and point are selected once it exists."""
+TOOL_ORIENTATION_AFTER: tuple[tuple[str, Scalar], ...] = (
+    ("view_orientation_flipZ", False),
+    ("view_orientation_flipX", False),
+)
 
 type Scalar = bool | int | str
 
@@ -97,12 +112,23 @@ def drawing_key(name: str, selection: SelectionSpec) -> str:
 
 
 @dataclass(frozen=True, slots=True)
+class FrameSpec:
+    """A frame in part mm: origin and unit X and Z."""
+
+    origin: geo.Vec
+    x_axis: geo.Vec
+    z_axis: geo.Vec
+
+
+@dataclass(frozen=True, slots=True)
 class OpSpec:
     name: str
     strategy: str
     writes: tuple[Write, ...]
     selection: SelectionSpec | None
     shaft_and_holder_mode: str | None
+    tool_orientation: FrameSpec | None = None
+    """The operation's own tool orientation (a 3+2 hold's tilted member)."""
 
 
 def _field(d: Mapping[str, object], key: str, where: str) -> object:
@@ -209,6 +235,20 @@ def decode_selection(value: object, where: str = "selection") -> SelectionSpec:
     return SelectionSpec("cylinders", param, points=pts, tolerance_mm=float(tol))
 
 
+def decode_frame(value: object, where: str) -> FrameSpec:
+    d = _mapping(value, where)
+    origin = _vec(_field(d, "origin_mm", where), f"{where}.origin_mm")
+    x = _vec(_field(d, "x_axis", where), f"{where}.x_axis")
+    z = _vec(_field(d, "z_axis", where), f"{where}.z_axis")
+    if (
+        abs(math.hypot(*x) - 1) > UNIT_TOLERANCE
+        or abs(math.hypot(*z) - 1) > UNIT_TOLERANCE
+        or abs(sum(a * b for a, b in zip(x, z, strict=True))) > UNIT_TOLERANCE
+    ):
+        raise SpecError(f"{where}: x_axis and z_axis must be unit and square")
+    return FrameSpec(origin, x, z)
+
+
 def decode_spec(value: object) -> OpSpec:
     d = _mapping(value, "spec")
     name = _text(_field(d, "name", "spec"), "spec.name")
@@ -231,7 +271,11 @@ def decode_spec(value: object) -> OpSpec:
     mode = d.get("shaft_and_holder_mode")
     if mode is not None and not isinstance(mode, str):
         raise SpecError("spec.shaft_and_holder_mode must be a string or null")
-    return OpSpec(name, strategy, tuple(writes), selection, mode)
+    raw_frame = d.get("tool_orientation")
+    frame = (
+        None if raw_frame is None else decode_frame(raw_frame, "spec.tool_orientation")
+    )
+    return OpSpec(name, strategy, tuple(writes), selection, mode, frame)
 
 
 def _owner(
@@ -335,6 +379,33 @@ def _draw(
     return {**row, "status": "nothing_to_draw"}
 
 
+def _draw_orientation(
+    helper: adsk.fusion.Occurrence, key: str, frame: FrameSpec
+) -> dict[str, object]:
+    """Draw an operation's tool orientation lines unless drawn already."""
+    axes_key = ORIENTATION_KEY.format(name=key)
+    row: dict[str, object] = {"key": axes_key, "kind": "axes"}
+    if geo.drawn_axes(helper, axes_key) is not None:
+        return {**row, "status": "present"}
+    geo.draw_axes(helper, axes_key, frame.origin, frame.x_axis, frame.z_axis)
+    return {**row, "status": "drawn"}
+
+
+def _drawing(value: object) -> tuple[str, SelectionSpec | None, FrameSpec | None]:
+    d = _mapping(value, "drawing")
+    key = _text(_field(d, "key", "drawing"), "drawing.key")
+    raw_sel, raw_frame = d.get("selection"), d.get("tool_orientation")
+    if raw_sel is None and raw_frame is None:
+        raise SpecError("drawing needs a selection or a tool_orientation")
+    return (
+        key,
+        None if raw_sel is None else decode_selection(raw_sel, "drawing.selection"),
+        None
+        if raw_frame is None
+        else decode_frame(raw_frame, "drawing.tool_orientation"),
+    )
+
+
 def kit_exec_prepare(
     name: str = "",
     target: str = "",
@@ -350,12 +421,21 @@ def kit_exec_prepare(
     drawings: list[dict[str, object]] | None = None,
     sheets: list[dict[str, object]] | None = None,
     setup_id: int | None = None,
+    stock_mode: str = "box",
+    previous_setup_id: int | None = None,
+    wcs_part: dict[str, object] | None = None,
 ) -> ToolResult:
-    """Create an owned milling setup on the target (``kit_setup_create``: WCS in
-    world mm, a box stock in WCS coordinates) and the workspace's hidden helper
-    geometry component, then draw every selection in ``drawings``
-    (``{key, selection}``: an operation's name and its spec's selection, part mm)
-    and import every sheet in ``sheets`` (``{entry, step_text}``).
+    """Create an owned milling setup on the target (``kit_apply.create_setup``:
+    WCS in world mm, a box stock in WCS coordinates, or with ``stock_mode=
+    "continue"`` the stock the setup ``previous_setup_id`` left) and the
+    workspace's hidden helper geometry component, then draw every drawing in
+    ``drawings`` (``{key, selection, tool_orientation}``: an operation's name,
+    its spec's selection and its tool orientation, part mm) and import every
+    sheet in ``sheets`` (``{entry, step_text}``).
+
+    ``wcs_part`` (the WCS in part mm) lets the setup's WCS fall back to
+    construction lines drawn in the helper geometry where the body has no face
+    or edge along an axis, or no stock box point at the origin.
 
     With ``setup_id``, nothing is created: the existing setup of that id, named
     ``name`` and unmarked or already carrying these markers (an adopted setup the
@@ -368,15 +448,7 @@ def kit_exec_prepare(
     if isinstance(owner, str):
         return refuse("invalid_input", owner)
     try:
-        wanted = [
-            (
-                _text(_field(_mapping(d, "drawing"), "key", "drawing"), "drawing.key"),
-                decode_selection(
-                    _field(_mapping(d, "drawing"), "selection", "drawing")
-                ),
-            )
-            for d in drawings or []
-        ]
+        wanted = [_drawing(d) for d in drawings or []]
         imports = [
             (
                 _text(_field(_mapping(s, "sheet"), "entry", "sheet"), "sheet.entry"),
@@ -384,6 +456,7 @@ def kit_exec_prepare(
             )
             for s in sheets or []
         ]
+        frame = None if wcs_part is None else decode_frame(wcs_part, "wcs_part")
     except SpecError as e:
         return refuse("invalid_input", str(e))
     if any(not isinstance(t, str) or len(t) > MAX_SHEET_CHARS for _, t in imports):
@@ -398,8 +471,23 @@ def kit_exec_prepare(
             "A part design refuses the helper component and STEP import; make the "
             "design hybrid first.",
         )
+    helper, created = geo.ensure_helper(design, tgt, owner)
     if setup_id is None:
-        made = kit_apply.kit_setup_create(
+        wcs_key = f"{name} WCS"
+        drew_wcs = False
+
+        def helper_axes() -> geo.Axes:
+            nonlocal drew_wcs
+            assert frame is not None
+            known = geo.drawn_axes(helper, wcs_key)
+            if known is not None:
+                return known
+            drew_wcs = True
+            return geo.draw_axes(
+                helper, wcs_key, frame.origin, frame.x_axis, frame.z_axis
+            )
+
+        made = kit_apply.create_setup(
             name=name,
             target=target,
             revision=revision,
@@ -408,8 +496,16 @@ def kit_exec_prepare(
             z_axis=z_axis,
             stock_wcs_lower_mm=stock_wcs_lower_mm,
             stock_wcs_upper_mm=stock_wcs_upper_mm,
+            stock_mode=stock_mode,
+            previous_setup_id=previous_setup_id,
+            helper_axes=None if frame is None else helper_axes,
         )
         if made.get("isError"):
+            # The refused setup is gone: so is what this call drew for it.
+            if drew_wcs:
+                geo.delete_drawing(helper, wcs_key)
+            if created:
+                helper.deleteMe()
             return made
     cam = kit_cam.cam_or_refusal()
     if isinstance(cam, Refused):
@@ -435,11 +531,13 @@ def kit_exec_prepare(
                 f"Setup {setup_id} carries other markers; it was not changed.",
             )
     _stamp(setup.attributes, owner)
-    helper, created = geo.ensure_helper(design, tgt, owner)
     rows: list[dict[str, object]] = []
-    for key, selection in wanted:
+    for key, selection, orientation in wanted:
         try:
-            rows.append(_draw(helper, key, selection))
+            if selection is not None:
+                rows.append(_draw(helper, key, selection))
+            if orientation is not None:
+                rows.append(_draw_orientation(helper, key, orientation))
         except Exception as e:
             rows.append({"key": key, "status": "failed", "message": str(e)})
     sheet_rows: list[dict[str, object]] = []
@@ -800,6 +898,7 @@ def kit_exec_operation(
     helpers = geo.helper_occurrences(design, workspace_id)
     helper = helpers[0] if helpers else None
     drawn_key = "" if selection is None else drawing_key(op_spec.name, selection)
+    axes_key = ORIENTATION_KEY.format(name=op_spec.name)
     # Sketches this call draws go again on a refusal: nothing of a refused spec stays.
     fresh = (
         helper is not None
@@ -807,11 +906,40 @@ def kit_exec_operation(
         and selection.kind in ("curves", "points")
         and not geo.has_drawing(helper, drawn_key)
     )
+    fresh_axes = (
+        helper is not None
+        and op_spec.tool_orientation is not None
+        and not geo.has_drawing(helper, axes_key)
+    )
+
+    def forget() -> None:
+        if helper is None:
+            return
+        if fresh:
+            geo.delete_drawing(helper, drawn_key)
+        if fresh_axes:
+            geo.delete_drawing(helper, axes_key)
 
     def refusal(code: str, message: str) -> ToolResult:
-        if fresh and helper is not None:
-            geo.delete_drawing(helper, drawn_key)
+        forget()
         return refuse(code, message)
+
+    axes: geo.Axes | None = None
+    frame = op_spec.tool_orientation
+    if frame is not None:
+        if helper is None:
+            return refuse(
+                "helper_missing",
+                "No helper geometry for this workspace; call kit_exec_prepare first.",
+            )
+        try:
+            axes = geo.drawn_axes(helper, axes_key) or geo.draw_axes(
+                helper, axes_key, frame.origin, frame.x_axis, frame.z_axis
+            )
+        except Exception as e:
+            return refusal(
+                "orientation_refused", f"Drawing the tool orientation raised: {e}"
+            )
 
     if selection is not None:
         if helper is None and selection.kind != "cylinders":
@@ -827,15 +955,69 @@ def kit_exec_operation(
             return refusal("selection_failed", got)
         resolved = got
     try:
-        result = _create(cam, setup, op_spec, tool, preset_name, owner, resolved)
+        result = _create(cam, setup, op_spec, tool, preset_name, owner, resolved, axes)
     except Exception as e:
         # _create removed any operation it made before re-raising.
         return refusal("operation_failed", f"Creating '{op_spec.name}' raised: {e}")
     if isinstance(result, Refused):
-        if fresh and helper is not None:
-            geo.delete_drawing(helper, drawn_key)
+        forget()
         return result.result
     return ok(result[1])
+
+
+def _orientation_refused(errors: list[dict[str, object]], what: str) -> Refused:
+    return Refused(
+        refuse(
+            "orientation_refused",
+            f"Fusion refused the tool orientation ({what}): {_summary(errors)}; "
+            "nothing was created. The operation would cut in the setup's "
+            "orientation, so it is not made.",
+            {"errors": errors},
+        )
+    )
+
+
+def _orient(op: adsk.cam.Operation, axes: geo.Axes) -> list[dict[str, object]]:
+    """Select the tool orientation lines on a created operation: Z and X
+    unflipped, the origin where they start. The errors, none on success."""
+    params = op.parameters
+    errors, _ = _write_all(
+        params,
+        [Write(n, v, "after_selection") for n, v in TOOL_ORIENTATION_AFTER],
+        strict=True,
+    )
+    for name, entity in (
+        ("view_orientation_axisZ", axes.z_line),
+        ("view_orientation_axisX", axes.x_line),
+        ("view_origin_point", axes.origin),
+    ):
+        p = params.itemByName(name)
+        cad = adsk.cam.CadObjectParameterValue.cast(p.value) if p is not None else None
+        if cad is None:
+            errors.append({"name": name, "value": "", "error": "no selection"})
+            continue
+        try:
+            cad.value = [entity]
+        except Exception as e:
+            errors.append({"name": name, "value": "", "error": str(e)})
+            continue
+        if len(cad.value) != 1:
+            errors.append({"name": name, "value": "", "error": "not selected"})
+    override = params.itemByName("overrideToolView")
+    if not errors and (override is None or override.expression != "true"):
+        got = None if override is None else override.expression
+        errors.append({"name": "overrideToolView", "value": True, "error": f"{got}"})
+    return errors
+
+
+def orientation_readback(op: adsk.cam.Operation) -> dict[str, object]:
+    """What an operation's tool orientation reads: the override flag and the
+    orientation and origin modes."""
+    out: dict[str, object] = {}
+    for name in ("overrideToolView", "view_orientation_mode", "view_origin_mode"):
+        p = op.parameters.itemByName(name)
+        out[name] = None if p is None else p.expression
+    return out
 
 
 def _create(
@@ -846,6 +1028,7 @@ def _create(
     preset_name: str,
     owner: Mapping[str, str],
     resolved: _Resolved | None,
+    axes: geo.Axes | None = None,
 ) -> tuple[adsk.cam.Operation, dict[str, object]] | Refused:
     op_input = setup.operations.createInput(spec.strategy)
     op_input.tool = tool
@@ -874,6 +1057,14 @@ def _create(
     mode_note: str | None = None
     if spec.shaft_and_holder_mode is not None:
         mode_note = _set_mode(params, spec.shaft_and_holder_mode)
+    if axes is not None:
+        refused_view, _ = _write_all(
+            params,
+            [Write(n, v, "input") for n, v in TOOL_ORIENTATION_INPUT],
+            strict=True,
+        )
+        if refused_view:
+            return _orientation_refused(refused_view, "on the input")
     if errors:
         return Refused(
             refuse(
@@ -889,6 +1080,11 @@ def _create(
             refuse("write_failed", "Fusion did not return the new operation.")
         )
     try:
+        if axes is not None:
+            refused_view = _orient(made, axes)
+            if refused_view:
+                made.deleteMe()
+                return _orientation_refused(refused_view, "its lines")
         if spec.selection is not None and resolved is not None:
             problem = _select(made, spec.selection, resolved)
             if problem is not None:
@@ -929,6 +1125,7 @@ def _create(
         "selection": None
         if spec.selection is None
         else selection_readback(made, spec.selection.param),
+        "tool_orientation": None if axes is None else orientation_readback(made),
         "mismatches": mismatches,
     }
 
@@ -944,6 +1141,146 @@ def _set_mode(params: adsk.cam.CAMParameters, mode: str) -> str:
         return f"not offered: choices {values}"
     error = _set(params, SHAFT_AND_HOLDER_MODE, mode)
     return f"refused: {error}" if error else "set"
+
+
+# -- notes ----------------------------------------------------------------------------
+
+NOTE_SUFFIX = "#note"
+"""A kit note's logical id ends so."""
+MAX_NOTE = 2000
+
+
+def _text_expression(value: str) -> str:
+    """Free text as a string expression, backslash and quote escaped: the
+    value setter wraps it in quotes without escaping (``quirks.STRING_ESCAPE``)."""
+    escaped = value.replace("\\", "\\\\").replace("'", "\\'")
+    return f"'{escaped}'"
+
+
+def _note_rows(notes: object) -> dict[str, tuple[str, str]] | str:
+    out: dict[str, tuple[str, str]] = {}
+    if not isinstance(notes, list):
+        return "notes must be an array"
+    for i, n in enumerate(notes):
+        if not isinstance(n, dict):
+            return f"notes[{i}] must be an object"
+        lid, name, text = n.get("logical_id"), n.get("name"), n.get("text")
+        if not isinstance(lid, str) or not lid.endswith(NOTE_SUFFIX):
+            return f"notes[{i}].logical_id must end with {NOTE_SUFFIX!r}"
+        if len(lid) > MAX_NAME or lid in out:
+            return f"notes[{i}].logical_id is too long or repeated"
+        if not isinstance(name, str) or not 0 < len(name) <= MAX_NAME:
+            return f"notes[{i}].name must be 1..{MAX_NAME} characters"
+        if not isinstance(text, str) or not 0 < len(text) <= MAX_NOTE:
+            return f"notes[{i}].text must be 1..{MAX_NOTE} characters"
+        out[lid] = (name, text)
+    return out
+
+
+def kit_exec_notes(
+    setup_id: int = -1,
+    workspace_id: str = "",
+    mutation_id: str = "",
+    notes: list[dict[str, object]] | None = None,
+) -> ToolResult:
+    """Replace the kit's notes in an owned setup with ``notes`` (``{logical_id,
+    name, text}``, each logical id ending ``#note``).
+
+    A note is a Manual NC comment saying why a pass has no operation (a refused
+    operation, an unsupported pass, a pass tp-rs failed): it shows in the CAM
+    tree and posts as a comment. A note of the same logical id, name and text is
+    kept; every other note of this workspace in the setup is deleted (a note
+    selects nothing, so deleting it is safe); the missing ones are made and
+    stamped. One row per note: ``kept``, ``created``, ``deleted`` or ``failed``.
+    """
+    wanted = _note_rows(notes if notes is not None else [])
+    if isinstance(wanted, str):
+        return refuse("invalid_input", wanted)
+    if not mutation_id or len(mutation_id) > MAX_NAME:
+        return refuse("invalid_input", "Pass the mutation_id the notes are made under.")
+    cam = kit_cam.cam_or_refusal()
+    if isinstance(cam, Refused):
+        return cam.result
+    setup = _setup_of(cam, setup_id, workspace_id)
+    if isinstance(setup, Refused):
+        return setup.result
+    rows: list[dict[str, object]] = []
+    kept: set[str] = set()
+    for op in upstream.cam_common().walk_operations(cam):
+        parent = op.parentSetup
+        if parent is None or parent.operationId != setup.operationId:
+            continue
+        marks = kit_cam.camkit_attributes(op.attributes)
+        lid = marks.get("logical_id", "")
+        if marks.get("workspace_id") != workspace_id or not lid.endswith(NOTE_SUFFIX):
+            continue
+        want = wanted.get(lid)
+        comment = op.parameters.itemByName("comment")
+        if (
+            want is not None
+            and lid not in kept
+            and op.name == want[0]
+            and comment is not None
+            and comment.expression == _text_expression(want[1])
+        ):
+            kept.add(lid)
+            rows.append(
+                {"logical_id": lid, "status": "kept", "operation_id": op.operationId}
+            )
+            continue
+        oid, name = op.operationId, op.name
+        if op.deleteMe():
+            rows.append({"logical_id": lid, "status": "deleted", "operation_id": oid})
+        else:
+            rows.append(
+                {
+                    "logical_id": lid,
+                    "status": "failed",
+                    "operation_id": oid,
+                    "message": f"Fusion did not delete note {name!r}",
+                }
+            )
+    for lid, (name, text) in wanted.items():
+        if lid in kept:
+            continue
+        rows.append(_make_note(setup, lid, name, text, workspace_id, mutation_id))
+    return ok({"setup_id": setup.operationId, "notes": rows})
+
+
+def _make_note(
+    setup: adsk.cam.Setup,
+    logical_id: str,
+    name: str,
+    text: str,
+    workspace_id: str,
+    mutation_id: str,
+) -> dict[str, object]:
+    row: dict[str, object] = {"logical_id": logical_id, "name": name}
+    try:
+        op_input = setup.operations.createInput("manual")
+        op_input.displayName = name
+        errors = [
+            e
+            for e in (
+                _set(op_input.parameters, "manualType", "'comment'"),
+                _set(op_input.parameters, "comment", _text_expression(text)),
+            )
+            if e
+        ]
+        if errors:
+            return {**row, "status": "failed", "message": "; ".join(errors)}
+        made = setup.operations.add(op_input)
+        _stamp(
+            made.attributes,
+            {
+                "workspace_id": workspace_id,
+                "logical_id": logical_id,
+                "mutation_id": mutation_id,
+            },
+        )
+    except Exception as e:
+        return {**row, "status": "failed", "message": str(e) or type(e).__name__}
+    return {**row, "status": "created", "operation_id": made.operationId}
 
 
 # -- stats and cleanup ----------------------------------------------------------------
@@ -1115,6 +1452,9 @@ TOOLS: tuple[
             "drawings": {"type": "array", "items": _O},
             "sheets": {"type": "array", "items": _O},
             "setup_id": _I,
+            "stock_mode": {"type": "string", "enum": ["box", "continue"]},
+            "previous_setup_id": _I,
+            "wcs_part": _O,
         },
         (
             "name", "revision", "origin_mm", "x_axis", "z_axis",
@@ -1134,6 +1474,16 @@ TOOLS: tuple[
         "input, selection, ownership, read-back); generation deferred.",
     ),
     (
+        "kit_exec_notes", "write", kit_exec_notes, False,
+        {
+            "setup_id": _I, "workspace_id": _S, "mutation_id": _S,
+            "notes": {"type": "array", "items": _O},
+        },
+        ("setup_id", "workspace_id", "mutation_id", "notes"),
+        "Executor: replace the kit's note operations (Manual NC comments saying "
+        "why a pass has no operation) in an owned setup.",
+    ),
+    (
         "kit_exec_toolpath_stats", "read", kit_exec_toolpath_stats, True,
         {"operation_ids": {"type": "array", "items": _I}}, ("operation_ids",),
         "Executor: state, machining time and feed/rapid distances (mm) per operation.",
@@ -1151,6 +1501,7 @@ __all__: list[str] = [
     "decode_selection",
     "decode_spec",
     "kit_exec_cleanup",
+    "kit_exec_notes",
     "kit_exec_operation",
     "kit_exec_prepare",
     "kit_exec_toolpath_stats",

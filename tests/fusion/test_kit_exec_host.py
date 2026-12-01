@@ -384,6 +384,8 @@ class FParam:
             v.value = text == "true"
         elif isinstance(v, FInt):
             v.value = int(text)
+        elif isinstance(v, FText):
+            v.value = text
         self._expression = text
         self.log.append(f"set:{self.name}")
 
@@ -396,8 +398,21 @@ class FParams:
         return self.by_name.get(name)
 
 
-def _catalog(strategy: str, log: list[str], reject: bool) -> FParams:
+class FText(FValue):
+    def __init__(self) -> None:
+        self.value = ""
+
+
+def _catalog(
+    strategy: str, log: list[str], reject: bool, orientation: bool = True
+) -> FParams:
     """The parameters each simulated strategy has."""
+    if strategy == "manual":
+        manual: dict[str, FValue] = {
+            "manualType": FChoice("comment", ("comment", "stop", "dwell")),
+            "comment": FText(),
+        }
+        return FParams([FParam(n, v, log) for n, v in manual.items()])
     spec: dict[str, FValue] = {
         "tolerance": FFloat(0.01),
         "stockToLeave": FFloat(0.0),
@@ -408,6 +423,15 @@ def _catalog(strategy: str, log: list[str], reject: bool) -> FParams:
         "useShaftAndHolder": FBool(False),
         "tool_feedCutting": FFloat(0.0),
     }
+    if orientation:
+        spec["overrideToolView"] = FBool(False)
+        spec["view_orientation_mode"] = FChoice("tool", ("tool", "axesZX"))
+        spec["view_origin_mode"] = FChoice("wcs", ("wcs", "point"))
+        spec["view_orientation_flipZ"] = FBool(False)
+        spec["view_orientation_flipX"] = FBool(False)
+        spec["view_orientation_axisZ"] = FCad()
+        spec["view_orientation_axisX"] = FCad()
+        spec["view_origin_point"] = FCad()
     if strategy == "adaptive":
         spec["machiningBoundarySel"] = FContours(reject)
         spec["boundaryMode"] = FChoice("silhouette", ("silhouette", "selection"))
@@ -439,9 +463,11 @@ class FTool:
 
 
 class FInput:
-    def __init__(self, strategy: str, log: list[str], reject: bool) -> None:
+    def __init__(
+        self, strategy: str, log: list[str], reject: bool, orientation: bool = True
+    ) -> None:
         self.strategy = strategy
-        self.parameters = _catalog(strategy, log, reject)
+        self.parameters = _catalog(strategy, log, reject, orientation)
         self.log = log
         self._tool: FTool | None = None
         self._preset: object = None
@@ -493,7 +519,12 @@ class FOperations:
     def createInput(self, strategy: str) -> FInput:
         if strategy == "no_such_strategy":
             raise RuntimeError("3 : Unknown strategy")
-        return FInput(strategy, self.world.log, self.world.reject_chains)
+        return FInput(
+            strategy,
+            self.world.log,
+            self.world.reject_chains,
+            not self.world.no_tool_orientation,
+        )
 
     def add(self, op_input: FInput) -> FOperation:
         self.world.log.append("add")
@@ -517,6 +548,7 @@ class World:
     reject_chains: bool = False
     refuse_chord_below_cm: float = 0.0
     part_design: bool = False
+    no_tool_orientation: bool = False
     log: list[str] = field(default_factory=list)
     setups: list[FSetup] = field(default_factory=list)
     operations: list[FOperation] = field(default_factory=list)
@@ -642,6 +674,7 @@ def host(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., Host]]:
             _castable(cam, name, *classes)
         _castable(fusion, "SketchEntity", FEntity)
         _castable(fusion, "SketchCurve", FLine, FArc)
+        _castable(fusion, "SketchLine", FLine)
         _castable(fusion, "SketchPoint", FSketchPoint)
         _castable(fusion, "BRepFace")
         world_ref: list[World] = []
@@ -670,7 +703,7 @@ def host(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., Host]]:
                 world.setups.append(FSetup(world, str(args["name"])))
                 return {"isError": False, "payload": {}}
 
-            monkeypatch.setattr(kit_apply, "kit_setup_create", setup_create)
+            monkeypatch.setattr(kit_apply, "create_setup", setup_create)
             monkeypatch.setattr(
                 kit_cam, "setup_readback", lambda s: {"setup_id": s.operationId}
             )
@@ -1253,3 +1286,151 @@ def test_prepare_with_a_setup_id_completes_an_adopted_setup_without_creating_one
     orphan.attributes.add(GROUP, "mutation_id", "someone-else")
     refused = _prepare(h, _spec(), setup_id=orphan.operationId)
     assert _code(refused) == "ownership_mismatch"
+
+
+# -- tool orientation (3+2 holds) ----------------------------------------------------
+
+TILTED = {
+    "origin_mm": [25.0, 0.0, -4.0],
+    "x_axis": [0.0, 1.0, 0.0],
+    "z_axis": [1.0, 0.0, 0.0],
+}
+
+
+def test_a_tilted_operation_takes_its_tool_orientation_from_helper_lines(
+    host: Callable[..., Host],
+) -> None:
+    h = host()
+    spec = {**_spec(), "tool_orientation": TILTED}
+    drawings = [
+        {
+            "key": spec["name"],
+            "selection": spec["selection"],
+            "tool_orientation": TILTED,
+        }
+    ]
+    prepared = _payload(_prepare(h, drawings=drawings))
+    kinds = [d["kind"] for d in cast(list[dict[str, object]], prepared["drawings"])]
+    assert kinds == ["curves", "axes"]
+    occ = _helper(h)
+    names = [sk.name for sk in occ.component.sketch_list]
+    assert "2 AdaptiveRough tool orientation" in names
+    out = _payload(_operation(h, spec, h.world.setups[0].operationId))
+    assert out["tool_orientation"] == {
+        "overrideToolView": "true",
+        "view_orientation_mode": "'axesZX'",
+        "view_origin_mode": "'point'",
+    }
+    [op] = h.world.operations
+    axes = [sk for sk in occ.component.sketch_list if sk.name.endswith("orientation")]
+    [sketch] = axes
+    z_line, x_line = (cast(FLine, c) for c in sketch.curves)
+
+    def picked(name: str) -> list[object]:
+        return cast(FCad, op.parameters.by_name[name].value).value
+
+    assert picked("view_orientation_axisZ") == [z_line]
+    assert picked("view_orientation_axisX") == [x_line]
+    assert picked("view_origin_point") == [z_line.startSketchPoint]
+    assert getattr(z_line, "isConstruction", False)
+    assert getattr(z_line, "isFixed", False)
+    # Lines along Z and X from the origin, part mm -> cm.
+    start, end = z_line.startSketchPoint.geometry, z_line.endSketchPoint.geometry
+    assert (start.x, start.y, start.z) == pytest.approx((2.5, 0.0, -0.4))
+    assert (end.x, end.y, end.z) == pytest.approx((3.5, 0.0, -0.4))
+    # The orientation goes on the input, before add().
+    assert h.world.log.index("set:overrideToolView") < h.world.log.index("add")
+
+
+def test_a_refused_tool_orientation_refuses_the_operation(
+    host: Callable[..., Host],
+) -> None:
+    """Built in the setup's orientation, a tilted member's operation would cut
+    from the wrong side: Fusion refusing the orientation refuses it."""
+    h = host(no_tool_orientation=True)
+    spec = {**_spec(), "tool_orientation": TILTED}
+    _payload(_prepare(h))
+    out = _operation(h, spec, h.world.setups[0].operationId)
+    assert _code(out) == "orientation_refused"
+    assert "not made" in _message(out) or "nothing was created" in _message(out)
+    assert not h.world.operations
+    # What this call drew for it is gone too.
+    names = [sk.name for sk in _helper(h).component.sketch_list]
+    assert not any(n.endswith("orientation") for n in names)
+    assert "2 AdaptiveRough 1" not in names
+
+
+def test_a_tool_orientation_is_decoded_strictly(host: Callable[..., Host]) -> None:
+    h = host()
+    bad = {**_spec(), "tool_orientation": {**TILTED, "x_axis": [1.0, 0.0, 0.0]}}
+    with pytest.raises(h.exec.SpecError, match="unit and square"):
+        h.exec.decode_spec(bad)
+
+
+# -- notes ----------------------------------------------------------------------------
+
+
+def _notes(h: Host, *notes: tuple[str, str, str]) -> dict[str, object]:
+    return cast(
+        dict[str, object],
+        h.exec.kit_exec_notes(
+            setup_id=h.world.setups[0].operationId,
+            workspace_id="ws",
+            mutation_id="notes:1",
+            notes=[{"logical_id": i, "name": n, "text": t} for i, n, t in notes],
+        ),
+    )
+
+
+def test_notes_are_kit_owned_comments_replaced_as_a_set(
+    host: Callable[..., Host],
+) -> None:
+    h = host()
+    _payload(_prepare(h))
+    a = ("p/setup/0/wall.1#note", "5 FinishWall (note)", "it's not made: x\\y")
+    b = ("p/setup/0/drill.1#1#note", "6 Finish (note)", "refused")
+    rows = _payload(_notes(h, a, b))["notes"]
+    assert [r["status"] for r in cast(list[dict[str, object]], rows)] == [
+        "created",
+        "created",
+    ]
+    first, _ = h.world.operations
+    assert first.strategy == "manual" and first.name == "5 FinishWall (note)"
+    assert first.parameters.by_name["manualType"].expression == "'comment'"
+    assert first.parameters.by_name["comment"].expression == "'it\\'s not made: x\\\\y'"
+    assert first.attributes.plain() == {
+        "workspace_id": "ws",
+        "logical_id": a[0],
+        "mutation_id": "notes:1",
+    }
+    # Again with one the same and one changed: kept, deleted, made anew.
+    changed = (b[0], b[1], "refused again")
+    rows = _payload(_notes(h, a, changed))["notes"]
+    assert sorted(str(r["status"]) for r in cast(list[dict[str, object]], rows)) == [
+        "created",
+        "deleted",
+        "kept",
+    ]
+    assert [o.name for o in h.world.operations] == [a[1], b[1]]
+    assert h.world.operations[0] is first
+    # None wanted: every note of the workspace goes; nothing else does.
+    _payload(_operation(h, _spec(), h.world.setups[0].operationId))
+    _payload(_notes(h))
+    assert [o.strategy for o in h.world.operations] == ["adaptive"]
+
+
+def test_notes_are_checked_before_anything_is_written(
+    host: Callable[..., Host],
+) -> None:
+    h = host()
+    _payload(_prepare(h))
+    assert _code(_notes(h, ("p/setup/0/x", "n", "t"))) == "invalid_input"
+    assert _code(_notes(h, ("p/x#note", "n", ""))) == "invalid_input"
+    other = h.exec.kit_exec_notes(
+        setup_id=h.world.setups[0].operationId,
+        workspace_id="other",
+        mutation_id="m",
+        notes=[],
+    )
+    assert _code(cast(dict[str, object], other)) == "setup_not_owned"
+    assert not h.world.operations

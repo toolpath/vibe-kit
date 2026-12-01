@@ -30,6 +30,7 @@ from camkit._json import JSONValue
 from camkit.cam_export import CamExport
 from camkit.cam_export import read as read_export
 from camkit.cam_export.translate import OperationSpec, ParameterWrite
+from camkit.cam_export.translate.holds import Hold
 from camkit.engine import (
     FusionToolSource,
     Plan,
@@ -249,6 +250,9 @@ def make_preview(
     overrides: Overrides | None = None,
     frame: Frame | None = None,
     assume_independent: Sequence[str] = (),
+    the_export: CamExport | None = None,
+    setup: int = 0,
+    holds: Sequence[Hold] = (),
 ) -> Preview:
     p = the_plan or plan()
     return build(
@@ -258,8 +262,9 @@ def make_preview(
         live=host.context(),
         source=FakeSource(),
         plan=p,
-        setup=p.setups[0],
-        export=export(),
+        setup=p.setups[setup],
+        export=the_export or export(),
+        holds=holds,
         frame=frame,
         shop=ShopView(
             max_rpm=max_rpm,
@@ -297,6 +302,16 @@ class FakeSetup:
     lower: Vec3
     upper: Vec3
     attributes: dict[str, str] = field(default_factory=dict)
+    stock_mode: str = "fixedbox"
+
+
+@dataclass
+class FakeNote:
+    operation_id: int
+    setup_id: int
+    name: str
+    text: str
+    attributes: dict[str, str]
 
 
 def _no_toolpath() -> dict[str, JSONValue]:
@@ -356,6 +371,13 @@ class ExecHost:
         """Spec strategy or name -> refusal code for ``kit_exec_operation``."""
         self.generations: dict[str, int] = {}
         self.listing_ok = True
+        self.notes: dict[str, FakeNote] = {}
+        """Kit notes (Manual NC comments) by logical id."""
+        self.orientations: dict[str, JSONValue] = {}
+        """Operation name -> the tool orientation it was made with."""
+        self.flags: dict[str, Callable[[FakeOp], tuple[bool, str | None]]] = {}
+        """Operation name prefix -> (has a path, warning) once generated, from
+        its parameters: Fusion's verdict on it."""
 
     # -- fault injection -----------------------------------------------------
 
@@ -515,6 +537,16 @@ class ExecHost:
                         "attributes": dict(op.attributes),
                     }
                 )
+        for note in self.notes.values():
+            rows.append(
+                {
+                    "kind": "operation",
+                    "operation_id": note.operation_id,
+                    "name": note.name,
+                    "setup_name": self.setups[note.setup_id].name,
+                    "attributes": dict(note.attributes),
+                }
+            )
         return OwnedList.decode({"owned": rows})
 
     def operation_list(
@@ -540,6 +572,8 @@ class ExecHost:
         sheets: Mapping[str, bytes] | None = None,
         document: DocumentHandle | str,
         setup_id: int | None = None,
+        stock_mode: ex.StockMode = "box",
+        previous_setup_id: int | None = None,
     ) -> ex.PreparedSetup:
         return ex.prepare_setup(
             self,
@@ -553,6 +587,26 @@ class ExecHost:
             sheets=sheets,
             document=document,
             setup_id=setup_id,
+            stock_mode=stock_mode,
+            previous_setup_id=previous_setup_id,
+        )
+
+    def replace_notes(
+        self,
+        setup_id: int,
+        notes: Sequence[ex.Note],
+        *,
+        workspace_id: str,
+        mutation_id: str,
+        document: DocumentHandle | str,
+    ) -> tuple[ex.NoteRow, ...]:
+        return ex.replace_notes(
+            self,
+            setup_id,
+            notes,
+            workspace_id=workspace_id,
+            mutation_id=mutation_id,
+            document=document,
         )
 
     def execute_operation(
@@ -622,6 +676,9 @@ class ExecHost:
         if tool == "kit_exec_operation":
             self._guard(document)
             return cast(JSONValue, self._operation(args))
+        if tool == "kit_exec_notes":
+            self._guard(document)
+            return cast(JSONValue, self._notes(args))
         if tool == "kit_exec_toolpath_stats":
             ids = cast(list[int], args["operation_ids"])
             return cast(JSONValue, {"operations": [self._stats(i) for i in ids]})
@@ -696,6 +753,11 @@ class ExecHost:
         else:
             if any(s.name == name for s in self.setups.values()):
                 raise FusionError("name_clash", f"a setup is named {name!r}")
+            continuing = args.get("stock_mode") == "continue"
+            if continuing:
+                last = max(self.setups) if self.setups else None
+                if last is None or args.get("previous_setup_id") != last:
+                    raise FusionError("previous_setup_not_last", "not the last setup")
             sid = self._new_id()
             wcs = Frame(
                 Vec3.of(cast(list[float], args["origin_mm"])),
@@ -708,6 +770,7 @@ class ExecHost:
                 wcs,
                 Vec3.of(cast(list[float], args["stock_wcs_lower_mm"])),
                 Vec3.of(cast(list[float], args["stock_wcs_upper_mm"])),
+                stock_mode="previoussetup" if continuing else "fixedbox",
             )
             hooks = self.faults.get("kit_exec_prepare:created")
             if hooks:
@@ -720,7 +783,8 @@ class ExecHost:
             key = str(d["key"])
             status = "present" if key in self.drawings else "drawn"
             self.drawings.add(key)
-            kind = cast(dict[str, JSONValue], d["selection"])["kind"]
+            selection = d.get("selection")
+            kind = selection["kind"] if isinstance(selection, dict) else "axes"
             rows.append({"key": key, "kind": kind, "status": status})
         sheets = []
         for s in cast(list[dict[str, JSONValue]], args.get("sheets") or []):
@@ -761,6 +825,8 @@ class ExecHost:
         if sha != args["tool_entry_sha256"]:
             raise FusionError("tool_changed", "the document tool changed")
         selection = spec.get("selection")
+        if "tool_orientation" in spec:
+            self.orientations[name] = spec["tool_orientation"]
         if isinstance(selection, dict) and selection["kind"] in ("curves", "points"):
             if not self.helper:
                 raise FusionError("helper_missing", "call kit_exec_prepare first")
@@ -824,6 +890,71 @@ class ExecHost:
             "mismatches": mismatches,
         }
 
+    def _notes(self, args: dict[str, JSONValue]) -> dict[str, object]:
+        """As the add-in: keep the same, delete the rest of the workspace's
+        notes in the setup, make the missing ones."""
+        sid = int(cast(int, args["setup_id"]))
+        setup = self.setups.get(sid)
+        if (
+            setup is None
+            or setup.attributes.get("workspace_id") != args["workspace_id"]
+        ):
+            raise FusionError("setup_not_owned", "not owned")
+        wanted = {
+            str(n["logical_id"]): (str(n["name"]), str(n["text"]))
+            for n in cast(list[dict[str, JSONValue]], args["notes"])
+        }
+        rows: list[dict[str, object]] = []
+        for lid, note in list(self.notes.items()):
+            if note.setup_id != sid:
+                continue
+            if wanted.get(lid) == (note.name, note.text):
+                rows.append(
+                    {
+                        "logical_id": lid,
+                        "status": "kept",
+                        "operation_id": note.operation_id,
+                    }
+                )
+                continue
+            del self.notes[lid]
+            rows.append(
+                {
+                    "logical_id": lid,
+                    "status": "deleted",
+                    "operation_id": note.operation_id,
+                }
+            )
+        for lid, (name, text) in wanted.items():
+            if lid in self.notes:
+                continue
+            note = FakeNote(
+                self._new_id(),
+                sid,
+                name,
+                text,
+                {
+                    "workspace_id": str(args["workspace_id"]),
+                    "logical_id": lid,
+                    "mutation_id": str(args["mutation_id"]),
+                },
+            )
+            self.notes[lid] = note
+            rows.append(
+                {
+                    "logical_id": lid,
+                    "status": "created",
+                    "operation_id": note.operation_id,
+                }
+            )
+        return {"setup_id": sid, "notes": rows}
+
+    def _flag(self, op: FakeOp) -> tuple[bool, str | None]:
+        for prefix, judge in self.flags.items():
+            if op.name.startswith(prefix):
+                return judge(op)
+        return True, ADAPTIVE_WARNING if op.strategy == "adaptive" else None
+
     def _stats(self, operation_id: int) -> dict[str, object]:
         op = self.ops.get(operation_id)
         if op is None:
@@ -841,21 +972,20 @@ class ExecHost:
             "feed_distance_mm": 100.0 if valid else None,
             "rapid_distance_mm": 10.0 if valid else None,
             "error": None,
-            "warning": ADAPTIVE_WARNING
-            if valid and op.strategy == "adaptive"
-            else None,
+            "warning": self._flag(op)[1] if valid else None,
         }
 
     def _finish(self, operation_id: int) -> None:
         op = self.ops[operation_id]
+        path, warning = self._flag(op)
         op.state.update(
             {
                 "operation_state": 0,
-                "has_toolpath": True,
+                "has_toolpath": path,
                 "is_toolpath_valid": True,
                 "is_generating": False,
-                "has_warning": op.strategy == "adaptive",
-                "machining_time": 6.53,
+                "has_warning": warning is not None,
+                "machining_time": 6.53 if path else 0.0,
             }
         )
 
@@ -887,7 +1017,9 @@ class ExecHost:
                 "matrix_mm": list(s.wcs.to_parent().to_matrix4()),
             },
             "stock": {"wcs_lower_mm": v(s.lower), "wcs_upper_mm": v(s.upper)},
-            "expressions": {},
+            "expressions": {}
+            if s.stock_mode == "fixedbox"
+            else {"job_stockMode": "'previoussetup'", "job_continueMachining": "true"},
         }
 
     def _tree_rows(self) -> list[dict[str, object]]:
