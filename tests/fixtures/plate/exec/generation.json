@@ -1,0 +1,295 @@
+{
+ "generation": [
+  {
+   "address": "1 +Z (executor) / 1 FacingRough",
+   "elapsed_s": 0.641,
+   "operation_id": 3,
+   "state": "valid",
+   "stats": {
+    "error": null,
+    "feed_distance_mm": 625.7484386968267,
+    "feed_time_s": 13.905520859929478,
+    "found": true,
+    "has_toolpath": true,
+    "is_toolpath_valid": true,
+    "machining_time_s": 13.921082,
+    "name": "1 FacingRough",
+    "operation_id": 3,
+    "operation_state": 0,
+    "rapid_distance_mm": 7.781024694442749,
+    "strategy": "face",
+    "warning": null
+   }
+  },
+  {
+   "address": "1 +Z (executor) / 2 AdaptiveRough",
+   "elapsed_s": 1.15,
+   "operation_id": 4,
+   "state": "valid",
+   "stats": {
+    "error": null,
+    "feed_distance_mm": 296.68195417837944,
+    "feed_time_s": 7.596479368271612,
+    "found": true,
+    "has_toolpath": true,
+    "is_toolpath_valid": true,
+    "machining_time_s": 7.668389,
+    "name": "2 AdaptiveRough",
+    "operation_id": 4,
+    "operation_state": 0,
+    "rapid_distance_mm": 35.95492397830769,
+    "strategy": "adaptive",
+    "warning": "Top height is below the stock in the cutting area. First stepdown might exceed Maximum Roughing Stepdown.\n"
+   }
+  },
+  {
+   "address": "1 +Z (executor) / 3 FinishFacing",
+   "elapsed_s": 0.58,
+   "operation_id": 5,
+   "state": "valid",
+   "stats": {
+    "error": null,
+    "feed_distance_mm": 624.002437619258,
+    "feed_time_s": 13.866720835983507,
+    "found": true,
+    "has_toolpath": true,
+    "is_toolpath_valid": true,
+    "machining_time_s": 13.87879,
+    "name": "3 FinishFacing",
+    "operation_id": 5,
+    "operation_state": 0,
+    "rapid_distance_mm": 6.035025954246521,
+    "strategy": "face",
+    "warning": null
+   }
+  },
+  {
+   "address": "1 +Z (executor) / 4 FinishFloor",
+   "elapsed_s": 1.134,
+   "operation_id": 6,
+   "state": "valid",
+   "stats": {
+    "error": null,
+    "feed_distance_mm": 33.542150152177975,
+    "feed_time_s": 0.7453811144928442,
+    "found": true,
+    "has_toolpath": true,
+    "is_toolpath_valid": true,
+    "machining_time_s": 0.758134,
+    "name": "4 FinishFloor",
+    "operation_id": 6,
+    "operation_state": 0,
+    "rapid_distance_mm": 6.376769304275513,
+    "strategy": "flat",
+    "warning": null
+   }
+  },
+  {
+   "address": "1 +Z (executor) / 5 FinishWall",
+   "elapsed_s": 0.595,
+   "operation_id": 7,
+   "state": "valid",
+   "stats": {
+    "error": null,
+    "feed_distance_mm": 49.064016961227814,
+    "feed_time_s": 1.4867883927644792,
+    "found": true,
+    "has_toolpath": true,
+    "is_toolpath_valid": true,
+    "machining_time_s": 1.486788,
+    "name": "5 FinishWall",
+    "operation_id": 7,
+    "operation_state": 0,
+    "rapid_distance_mm": 0.0,
+    "strategy": "contour2d",
+    "warning": null
+   }
+  },
+  {
+   "address": "1 +Z (executor) / 6 Finish",
+   "elapsed_s": 1.163,
+   "operation_id": 8,
+   "state": "valid",
+   "stats": {
+    "error": null,
+    "feed_distance_mm": 29.421200037002563,
+    "feed_time_s": 5.257581835806853,
+    "found": true,
+    "has_toolpath": true,
+    "is_toolpath_valid": true,
+    "machining_time_s": 5.497393,
+    "name": "6 Finish",
+    "operation_id": 8,
+    "operation_state": 0,
+    "rapid_distance_mm": 119.90594840049744,
+    "strategy": "drill",
+    "warning": null
+   }
+  },
+  {
+   "address": "1 +Z (executor) / 7 Finish",
+   "elapsed_s": 1.149,
+   "operation_id": 9,
+   "state": "valid",
+   "stats": {
+    "error": null,
+    "feed_distance_mm": 6.508000016212463,
+    "feed_time_s": 1.1629825646009007,
+    "found": true,
+    "has_toolpath": true,
+    "is_toolpath_valid": true,
+    "machining_time_s": 1.19003,
+    "name": "7 Finish",
+    "operation_id": 9,
+    "operation_state": 0,
+    "rapid_distance_mm": 13.523999571800232,
+    "strategy": "drill",
+    "warning": null
+   }
+  }
+ ],
+ "meta": {
+  "document": "CAM Kit executor plate X (v2)",
+  "export": "tests/fixtures/plate/cam_export/plate_a_top.zip",
+  "fusion_build": "2706.1.17",
+  "poll_s": 0.25,
+  "preset": "Aluminum",
+  "recorded": "2026-11-30",
+  "time_args": "getMachiningTime(op, 100, 10.58, 1.5)"
+ },
+ "state_after": [
+  {
+   "name": "1 FacingRough",
+   "operation_id": 3,
+   "state": {
+    "additive": false,
+    "generating_progress": "",
+    "has_error": false,
+    "has_toolpath": true,
+    "has_warning": false,
+    "is_generating": false,
+    "is_suppressed": false,
+    "is_toolpath_valid": true,
+    "machining_time": 13.921082,
+    "name": "1 FacingRough",
+    "nonfinite_toolpath": false,
+    "operation_state": 0,
+    "strategy": "face"
+   }
+  },
+  {
+   "name": "2 AdaptiveRough",
+   "operation_id": 4,
+   "state": {
+    "additive": false,
+    "generating_progress": "",
+    "has_error": false,
+    "has_toolpath": true,
+    "has_warning": true,
+    "is_generating": false,
+    "is_suppressed": false,
+    "is_toolpath_valid": true,
+    "machining_time": 7.668389,
+    "name": "2 AdaptiveRough",
+    "nonfinite_toolpath": false,
+    "operation_state": 0,
+    "strategy": "adaptive"
+   }
+  },
+  {
+   "name": "3 FinishFacing",
+   "operation_id": 5,
+   "state": {
+    "additive": false,
+    "generating_progress": "",
+    "has_error": false,
+    "has_toolpath": true,
+    "has_warning": false,
+    "is_generating": false,
+    "is_suppressed": false,
+    "is_toolpath_valid": true,
+    "machining_time": 13.87879,
+    "name": "3 FinishFacing",
+    "nonfinite_toolpath": false,
+    "operation_state": 0,
+    "strategy": "face"
+   }
+  },
+  {
+   "name": "4 FinishFloor",
+   "operation_id": 6,
+   "state": {
+    "additive": false,
+    "generating_progress": "",
+    "has_error": false,
+    "has_toolpath": true,
+    "has_warning": false,
+    "is_generating": false,
+    "is_suppressed": false,
+    "is_toolpath_valid": true,
+    "machining_time": 0.758134,
+    "name": "4 FinishFloor",
+    "nonfinite_toolpath": false,
+    "operation_state": 0,
+    "strategy": "flat"
+   }
+  },
+  {
+   "name": "5 FinishWall",
+   "operation_id": 7,
+   "state": {
+    "additive": false,
+    "generating_progress": "",
+    "has_error": false,
+    "has_toolpath": true,
+    "has_warning": false,
+    "is_generating": false,
+    "is_suppressed": false,
+    "is_toolpath_valid": true,
+    "machining_time": 1.486788,
+    "name": "5 FinishWall",
+    "nonfinite_toolpath": false,
+    "operation_state": 0,
+    "strategy": "contour2d"
+   }
+  },
+  {
+   "name": "6 Finish",
+   "operation_id": 8,
+   "state": {
+    "additive": false,
+    "generating_progress": "Deep drilling",
+    "has_error": false,
+    "has_toolpath": true,
+    "has_warning": false,
+    "is_generating": false,
+    "is_suppressed": false,
+    "is_toolpath_valid": true,
+    "machining_time": 5.497393,
+    "name": "6 Finish",
+    "nonfinite_toolpath": false,
+    "operation_state": 0,
+    "strategy": "drill"
+   }
+  },
+  {
+   "name": "7 Finish",
+   "operation_id": 9,
+   "state": {
+    "additive": false,
+    "generating_progress": "0.0%",
+    "has_error": false,
+    "has_toolpath": true,
+    "has_warning": false,
+    "is_generating": true,
+    "is_suppressed": false,
+    "is_toolpath_valid": true,
+    "machining_time": 1.19003,
+    "name": "7 Finish",
+    "nonfinite_toolpath": false,
+    "operation_state": 0,
+    "strategy": "drill"
+   }
+  }
+ ]
+}

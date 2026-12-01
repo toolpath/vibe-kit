@@ -1,0 +1,24 @@
+{
+ "meta": {
+  "document": "CAM Kit executor plate X (v2)",
+  "export": "tests/fixtures/plate/cam_export/plate_a_top.zip",
+  "fusion_build": "2706.1.17",
+  "preset": "Aluminum",
+  "recorded": "2026-11-30"
+ },
+ "operation_count_after": 7,
+ "refusals": [
+  {
+   "code": "parameter_refused",
+   "message": "parameter_refused: Fusion refused 1 parameter write(s) on the input of 'isolation: refused parameter'; nothing was created: noSuchParameter='1 mm': no such parameter",
+   "name": "isolation: refused parameter",
+   "strategy": "adaptive"
+  },
+  {
+   "code": "unknown_strategy",
+   "message": "unknown_strategy: Fusion knows no strategy 'no_such_strategy': 3 : Unknown strategy: no_such_strategy",
+   "name": "isolation: unknown strategy",
+   "strategy": "no_such_strategy"
+  }
+ ]
+}

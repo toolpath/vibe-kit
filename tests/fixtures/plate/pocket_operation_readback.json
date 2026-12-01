@@ -1,0 +1,293 @@
+{
+ "operations": [
+  {
+   "attributes": {
+    "logical_id": "m3/plate/pocket/rough",
+    "mutation_id": "04b7e769-55e3-4808-8964-33acc8144197",
+    "workspace_id": "m3-live-slice"
+   },
+   "found": true,
+   "name": "CAM Kit pocket (M3 rough)",
+   "operation_id": 4,
+   "parameters": {
+    "bottomHeight_mode": {
+     "expression": "'from contour'",
+     "is_editable": true,
+     "value": "from contour"
+    },
+    "bottomHeight_offset": {
+     "expression": "0 mm",
+     "is_editable": true,
+     "value": 0.0,
+     "value_mm": 0.0,
+     "value_type": 1
+    },
+    "clearanceHeight_mode": {
+     "expression": "'from retract height'",
+     "is_editable": true,
+     "value": "from retract height"
+    },
+    "clearanceHeight_offset": {
+     "expression": "10mm",
+     "is_editable": true,
+     "value": 1.0,
+     "value_mm": 10.0,
+     "value_type": 1
+    },
+    "compensation": {
+     "expression": "'left'",
+     "is_editable": true,
+     "value": "left"
+    },
+    "doFinishingPasses": {
+     "expression": "false",
+     "is_editable": true,
+     "value": false
+    },
+    "doMultipleDepths": {
+     "expression": "true",
+     "is_editable": true,
+     "value": true
+    },
+    "feedHeight_mode": {
+     "expression": "'from top'",
+     "is_editable": true,
+     "value": "from top"
+    },
+    "feedHeight_offset": {
+     "expression": "5mm",
+     "is_editable": true,
+     "value": 0.5,
+     "value_mm": 5.0,
+     "value_type": 1
+    },
+    "maximumStepdown": {
+     "expression": "1.5 mm",
+     "is_editable": true,
+     "value": 0.15000000000000002,
+     "value_mm": 1.5000000000000002,
+     "value_type": 1
+    },
+    "maximumStepover": {
+     "expression": "2.4 mm",
+     "is_editable": true,
+     "value": 0.24,
+     "value_mm": 2.4,
+     "value_type": 1
+    },
+    "pockets": {
+     "expression": "true",
+     "is_editable": true,
+     "value": null,
+     "value_kind": "adsk::cam::CadContours2dParameterValue"
+    },
+    "rampType": {
+     "expression": "'helix'",
+     "is_editable": true,
+     "value": "helix"
+    },
+    "retractHeight_mode": {
+     "expression": "'from stock top'",
+     "is_editable": true,
+     "value": "from stock top"
+    },
+    "retractHeight_offset": {
+     "expression": "5mm",
+     "is_editable": true,
+     "value": 0.5,
+     "value_mm": 5.0,
+     "value_type": 1
+    },
+    "stockToLeave": {
+     "expression": "0.3 mm",
+     "is_editable": true,
+     "value": 0.03,
+     "value_mm": 0.3,
+     "value_type": 1
+    },
+    "tolerance": {
+     "expression": "0.1mm",
+     "is_editable": true,
+     "value": 0.010000000000000002,
+     "value_mm": 0.10000000000000002,
+     "value_type": 1
+    },
+    "tool_coolant": {
+     "expression": "'flood'",
+     "is_editable": true,
+     "value": "flood"
+    },
+    "tool_feedCutting": {
+     "expression": "675.0 mm/min",
+     "is_editable": true,
+     "value": 675.0,
+     "value_type": 3
+    },
+    "tool_feedPlunge": {
+     "expression": "(tool_type=='drill' || tool_type=='reamer' || tool_isDepositing)?(40inpm):(tool_feedCutting/3)",
+     "is_editable": true,
+     "value": 225.0,
+     "value_type": 3
+    },
+    "tool_feedRamp": {
+     "expression": "tool_feedPlunge",
+     "is_editable": true,
+     "value": 225.0,
+     "value_type": 3
+    },
+    "tool_spindleSpeed": {
+     "expression": "7500.0 rpm",
+     "is_editable": true,
+     "value": 7500.0,
+     "value_type": 4
+    },
+    "topHeight_mode": {
+     "expression": "'from stock top'",
+     "is_editable": true,
+     "value": "from stock top"
+    },
+    "topHeight_offset": {
+     "expression": "0 mm",
+     "is_editable": true,
+     "value": 0.0,
+     "value_mm": 0.0,
+     "value_type": 1
+    },
+    "useEvenStepdowns": {
+     "expression": "true",
+     "is_editable": true,
+     "value": true
+    },
+    "useStockToLeave": {
+     "expression": "true",
+     "is_editable": true,
+     "value": true
+    },
+    "verticalStockToLeave": {
+     "expression": "0.1 mm",
+     "is_editable": true,
+     "value": 0.010000000000000002,
+     "value_mm": 0.10000000000000002,
+     "value_type": 1
+    }
+   },
+   "preset_name": "Aluminum",
+   "selected_faces": [
+    {
+     "body_name": "Body1",
+     "body_revision": "d8ea030d-3b05-49f3-869b-c1290a52d223",
+     "face_index": 10,
+     "occurrence_path": ""
+    }
+   ],
+   "selected_other_count": 0,
+   "setup": {
+    "expressions": {
+     "job_stockFixedX": "50 mm",
+     "job_stockFixedXMode": "'left'",
+     "job_stockFixedXOffset": "1 mm",
+     "job_stockFixedY": "40 mm",
+     "job_stockFixedYMode": "'front'",
+     "job_stockFixedYOffset": "1 mm",
+     "job_stockFixedZ": "12 mm",
+     "job_stockFixedZMode": "'bottom'",
+     "job_stockFixedZOffset": "0 mm",
+     "job_stockMode": "'fixedbox'",
+     "wcs_orientation_mode": "'modelOrientation'",
+     "wcs_origin_boxPoint": "'top center'",
+     "wcs_origin_mode": "'stockPoint'"
+    },
+    "name": "CAM Kit setup 0 (top)",
+    "setup_id": 2,
+    "stock": {
+     "wcs_lower_mm": [
+      -25.0,
+      -20.0,
+      -12.000000000000002
+     ],
+     "wcs_upper_mm": [
+      25.0,
+      20.0,
+      0.0
+     ],
+     "world_lower_mm": [
+      -25.000000000000004,
+      -20.0,
+      -10.000000000000002
+     ],
+     "world_upper_mm": [
+      24.999999999999996,
+      20.0,
+      2.0
+     ]
+    },
+    "wcs": {
+     "matrix_mm": [
+      1.0,
+      0.0,
+      0.0,
+      -3.552713678800501e-15,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      2.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin_mm": [
+      -3.552713678800501e-15,
+      0.0,
+      2.0
+     ],
+     "x_axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "y_axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "z_axis": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    }
+   },
+   "setup_id": 2,
+   "setup_name": "CAM Kit setup 0 (top)",
+   "state": {
+    "additive": false,
+    "generating_progress": "",
+    "has_error": false,
+    "has_toolpath": true,
+    "has_warning": false,
+    "is_generating": false,
+    "is_suppressed": false,
+    "is_toolpath_valid": true,
+    "machining_time": 87.090784,
+    "name": "CAM Kit pocket (M3 rough)",
+    "nonfinite_toolpath": false,
+    "operation_state": 0,
+    "strategy": "pocket2d"
+   },
+   "strategy": "pocket2d",
+   "tool": {
+    "description": "#5 - \u00d86mm flat (Fixture flat end mill 6mm)",
+    "diameter_mm": 6.000000000000001,
+    "guid": "9a6853dc-022b-59c7-a831-9606b303068e",
+    "json_sha256": "bbaa8c6ee6b122f846213267100b084cc72df9204193901917e07d0c6ef3eb4f",
+    "number": 5,
+    "type": "flat end mill"
+   }
+  }
+ ]
+}

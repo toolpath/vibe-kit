@@ -1,0 +1,103 @@
+{
+ "attributes": {
+  "logical_id": "e4b14493-45c9-5891-892b-d1683f071781/setup/0",
+  "mutation_id": "88ab7c6e-94b2-4e31-8df1-874220cbfb64",
+  "workspace_id": "m1-live-slice"
+ },
+ "expressions": {
+  "job_stockFixedX": "50 mm",
+  "job_stockFixedXMode": "'left'",
+  "job_stockFixedXOffset": "1 mm",
+  "job_stockFixedY": "40 mm",
+  "job_stockFixedYMode": "'front'",
+  "job_stockFixedYOffset": "1 mm",
+  "job_stockFixedZ": "12 mm",
+  "job_stockFixedZMode": "'bottom'",
+  "job_stockFixedZOffset": "0 mm",
+  "job_stockMode": "'fixedbox'",
+  "wcs_orientation_mode": "'modelOrientation'",
+  "wcs_origin_boxPoint": "'top center'",
+  "wcs_origin_mode": "'stockPoint'"
+ },
+ "has_machine": false,
+ "is_active": true,
+ "is_suppressed": false,
+ "machine": null,
+ "models": [
+  {
+   "body_name": "Body1",
+   "body_revision": "d8ea030d-3b05-49f3-869b-c1290a52d223",
+   "occurrence_path": ""
+  }
+ ],
+ "name": "CAM Kit setup 0 (top)",
+ "operation_ids": [
+  3,
+  4
+ ],
+ "session_handle": "session:00000000000000000000000000000000",
+ "setup_id": 2,
+ "stock": {
+  "wcs_lower_mm": [
+   -25.0,
+   -20.0,
+   -12.000000000000002
+  ],
+  "wcs_upper_mm": [
+   25.0,
+   20.0,
+   0.0
+  ],
+  "world_lower_mm": [
+   -25.000000000000004,
+   -20.0,
+   -10.000000000000002
+  ],
+  "world_upper_mm": [
+   24.999999999999996,
+   20.0,
+   2.0
+  ]
+ },
+ "stock_mode": "fixedbox",
+ "wcs": {
+  "matrix_mm": [
+   1.0,
+   0.0,
+   0.0,
+   -3.552713678800501e-15,
+   0.0,
+   1.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   1.0,
+   2.0,
+   0.0,
+   0.0,
+   0.0,
+   1.0
+  ],
+  "origin_mm": [
+   -3.552713678800501e-15,
+   0.0,
+   2.0
+  ],
+  "x_axis": [
+   1.0,
+   0.0,
+   0.0
+  ],
+  "y_axis": [
+   0.0,
+   1.0,
+   0.0
+  ],
+  "z_axis": [
+   0.0,
+   0.0,
+   1.0
+  ]
+ }
+}

@@ -1,0 +1,2482 @@
+{
+ "meta": {
+  "document": "CAM Kit executor plate X (v2)",
+  "export": "tests/fixtures/plate/cam_export/plate_a_top.zip",
+  "fusion_build": "2706.1.17",
+  "preset": "Aluminum",
+  "recorded": "2026-11-30"
+ },
+ "operations": [
+  {
+   "elapsed_s": 0.166,
+   "payload": {
+    "acted_on": {
+     "document_id": "urn:adsk.wipprod:dm.lineage:htuQsqQoTy-NWne7hS694w",
+     "name": "CAM Kit executor plate X"
+    },
+    "attributes": {
+     "logical_id": "plate-a-top/1 FacingRough",
+     "mutation_id": "0b6addb9065946a5a259d1ea51363e35",
+     "workspace_id": "executor-live-plate-x"
+    },
+    "found": true,
+    "is_generation_allowed": true,
+    "mismatches": [],
+    "name": "1 FacingRough",
+    "operation_id": 3,
+    "parameters": {
+     "allowRapidRetract": {
+      "expression": "true",
+      "is_editable": true,
+      "value": true
+     },
+     "bottomHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "bottomHeight_offset": {
+      "expression": "0.127000 mm",
+      "is_editable": true,
+      "value": 0.012700000000000001,
+      "value_mm": 0.127,
+      "value_type": 1
+     },
+     "clearanceHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "clearanceHeight_offset": {
+      "expression": "5.508000 mm",
+      "is_editable": true,
+      "value": 0.5508000000000001,
+      "value_mm": 5.508000000000001,
+      "value_type": 1
+     },
+     "feedHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "feedHeight_offset": {
+      "expression": "2.507975 mm",
+      "is_editable": true,
+      "value": 0.2507975,
+      "value_mm": 2.507975,
+      "value_type": 1
+     },
+     "keepToolDown": {
+      "expression": "true",
+      "is_editable": true,
+      "value": true
+     },
+     "legacySmoothingFilterTolerance": {
+      "missing": true
+     },
+     "passAngle": {
+      "expression": "0.0 deg",
+      "is_editable": true,
+      "value": 0.0,
+      "value_type": 2
+     },
+     "passExtension": {
+      "expression": "3.508000 mm",
+      "is_editable": true,
+      "value": 0.3508,
+      "value_mm": 3.508,
+      "value_type": 1
+     },
+     "retractHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "retractHeight_offset": {
+      "expression": "5.508000 mm",
+      "is_editable": true,
+      "value": 0.5508000000000001,
+      "value_mm": 5.508000000000001,
+      "value_type": 1
+     },
+     "shaftAndHolderMode": {
+      "missing": true
+     },
+     "smoothingFilter": {
+      "missing": true
+     },
+     "stayDownDistance": {
+      "expression": "10000.000000 mm",
+      "is_editable": true,
+      "value": 1000.0,
+      "value_mm": 10000.0,
+      "value_type": 1
+     },
+     "stepover": {
+      "expression": "5.100000 mm",
+      "is_editable": true,
+      "value": 0.51,
+      "value_mm": 5.1,
+      "value_type": 1
+     },
+     "stockOffset": {
+      "expression": "2.550000 mm",
+      "is_editable": true,
+      "value": 0.255,
+      "value_mm": 2.55,
+      "value_type": 1
+     },
+     "tolerance": {
+      "expression": "0.025400 mm",
+      "is_editable": true,
+      "value": 0.0025400000000000006,
+      "value_mm": 0.025400000000000006,
+      "value_type": 1
+     },
+     "tool_feedCutting": {
+      "expression": "2700.000000 mm/min",
+      "is_editable": true,
+      "value": 2700.0,
+      "value_type": 3
+     },
+     "tool_feedEntry": {
+      "expression": "2700.000000 mm/min",
+      "is_editable": true,
+      "value": 2700.0,
+      "value_type": 3
+     },
+     "tool_feedExit": {
+      "expression": "2700.000000 mm/min",
+      "is_editable": true,
+      "value": 2700.0,
+      "value_type": 3
+     },
+     "tool_feedPlunge": {
+      "expression": "2700.000000 mm/min",
+      "is_editable": true,
+      "value": 2700.0,
+      "value_type": 3
+     },
+     "tool_feedRamp": {
+      "expression": "2700.000000 mm/min",
+      "is_editable": true,
+      "value": 2700.0,
+      "value_type": 3
+     },
+     "tool_rampAngle": {
+      "expression": "2.0 deg",
+      "is_editable": false,
+      "value": 2.0,
+      "value_type": 2
+     },
+     "tool_rampSpindleSpeed": {
+      "expression": "15000.000000 rpm",
+      "is_editable": true,
+      "value": 15000.0,
+      "value_type": 4
+     },
+     "tool_spindleSpeed": {
+      "expression": "15000.000000 rpm",
+      "is_editable": true,
+      "value": 15000.0,
+      "value_type": 4
+     },
+     "topHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "topHeight_offset": {
+      "expression": "2.000000 mm",
+      "is_editable": true,
+      "value": 0.2,
+      "value_mm": 2.0,
+      "value_type": 1
+     },
+     "useShaftAndHolder": {
+      "missing": true
+     },
+     "useStockContours": {
+      "expression": "true",
+      "is_editable": false,
+      "value": true
+     },
+     "verticalStockToLeave": {
+      "expression": "0.000000 mm",
+      "is_editable": false,
+      "value": 0.0,
+      "value_mm": 0.0,
+      "value_type": 1
+     }
+    },
+    "preset_name": "Aluminum",
+    "selected_faces": [],
+    "selected_other_count": 0,
+    "selection": {
+     "kind": "curves",
+     "param": "stockContours",
+     "selections": [
+      {
+       "error": null,
+       "has_error": false,
+       "input_count": 4,
+       "is_open": false,
+       "is_reverted": false,
+       "type": "ChainSelection"
+      }
+     ]
+    },
+    "setup": {
+     "expressions": {
+      "job_stockFixedX": "50 mm",
+      "job_stockFixedXMode": "'left'",
+      "job_stockFixedXOffset": "1 mm",
+      "job_stockFixedY": "40 mm",
+      "job_stockFixedYMode": "'front'",
+      "job_stockFixedYOffset": "1 mm",
+      "job_stockFixedZ": "12 mm",
+      "job_stockFixedZMode": "'bottom'",
+      "job_stockFixedZOffset": "0 mm",
+      "job_stockMode": "'fixedbox'",
+      "wcs_orientation_mode": "'modelOrientation'",
+      "wcs_origin_boxPoint": "'bottom side 4'",
+      "wcs_origin_mode": "'modelOrigin'"
+     },
+     "models": [
+      {
+       "body_name": "Body1",
+       "body_revision": "e2636301-fcd2-4ae9-93ab-11623110bfdb",
+       "occurrence_path": ""
+      }
+     ],
+     "name": "1 +Z (executor)",
+     "setup_id": 2,
+     "stock": {
+      "wcs_lower_mm": [
+       -25.0,
+       -20.0,
+       -10.0
+      ],
+      "wcs_upper_mm": [
+       25.0,
+       20.0,
+       2.0
+      ],
+      "world_lower_mm": [
+       -25.0,
+       -20.0,
+       -10.0
+      ],
+      "world_upper_mm": [
+       25.0,
+       20.0,
+       2.0
+      ]
+     },
+     "wcs": {
+      "matrix_mm": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "origin_mm": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "x_axis": [
+       1.0,
+       0.0,
+       0.0
+      ],
+      "y_axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "z_axis": [
+       0.0,
+       0.0,
+       1.0
+      ]
+     }
+    },
+    "setup_id": 2,
+    "setup_name": "1 +Z (executor)",
+    "shaft_and_holder_mode": null,
+    "skipped": [
+     "useShaftAndHolder",
+     "smoothingFilter",
+     "legacySmoothingFilterTolerance"
+    ],
+    "state": {
+     "additive": false,
+     "generating_progress": "",
+     "has_error": false,
+     "has_toolpath": false,
+     "has_warning": false,
+     "is_generating": false,
+     "is_suppressed": false,
+     "is_toolpath_valid": false,
+     "machining_time": null,
+     "name": "1 FacingRough",
+     "nonfinite_toolpath": false,
+     "operation_state": 3,
+     "strategy": "face"
+    },
+    "strategy": "face",
+    "tool": {
+     "description": "#5 - \u00d86mm flat (Fixture flat end mill 6mm)",
+     "diameter_mm": 6.000000000000001,
+     "guid": "9a6853dc-022b-59c7-a831-9606b303068e",
+     "json_sha256": "bbaa8c6ee6b122f846213267100b084cc72df9204193901917e07d0c6ef3eb4f",
+     "number": 5,
+     "type": "flat end mill"
+    }
+   }
+  },
+  {
+   "elapsed_s": 0.331,
+   "payload": {
+    "acted_on": {
+     "document_id": "urn:adsk.wipprod:dm.lineage:htuQsqQoTy-NWne7hS694w",
+     "name": "CAM Kit executor plate X"
+    },
+    "attributes": {
+     "logical_id": "plate-a-top/2 AdaptiveRough",
+     "mutation_id": "0b6addb9065946a5a259d1ea51363e35",
+     "workspace_id": "executor-live-plate-x"
+    },
+    "found": true,
+    "is_generation_allowed": true,
+    "mismatches": [],
+    "name": "2 AdaptiveRough",
+    "operation_id": 4,
+    "parameters": {
+     "allowRapidRetract": {
+      "expression": "true",
+      "is_editable": true,
+      "value": true
+     },
+     "bottomHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "bottomHeight_offset": {
+      "expression": "-3.873000 mm",
+      "is_editable": true,
+      "value": -0.3873,
+      "value_mm": -3.8729999999999998,
+      "value_type": 1
+     },
+     "boundaryContainment": {
+      "expression": "'inside'",
+      "is_editable": true,
+      "value": "inside"
+     },
+     "boundaryMode": {
+      "expression": "'selection'",
+      "is_editable": true,
+      "value": "selection"
+     },
+     "boundaryOffset": {
+      "expression": "-0.127000 mm",
+      "is_editable": true,
+      "value": -0.012700000000000001,
+      "value_mm": -0.127,
+      "value_type": 1
+     },
+     "clearanceHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "clearanceHeight_offset": {
+      "expression": "3.508000 mm",
+      "is_editable": true,
+      "value": 0.3508,
+      "value_mm": 3.508,
+      "value_type": 1
+     },
+     "feedHeight_mode": {
+      "missing": true
+     },
+     "feedHeight_offset": {
+      "missing": true
+     },
+     "fineStepdown": {
+      "expression": "3.873000 mm",
+      "is_editable": true,
+      "value": 0.3873,
+      "value_mm": 3.8729999999999998,
+      "value_type": 1
+     },
+     "flatAreaMachining": {
+      "expression": "false",
+      "is_editable": true,
+      "value": false
+     },
+     "helicalRampDiameter": {
+      "expression": "5.700000 mm",
+      "is_editable": true,
+      "value": 0.5700000000000001,
+      "value_mm": 5.700000000000001,
+      "value_type": 1
+     },
+     "holderClearance": {
+      "expression": "0.635000 mm",
+      "is_editable": true,
+      "value": 0.0635,
+      "value_mm": 0.635,
+      "value_type": 1
+     },
+     "holderCollisionProtectionAgainstStock": {
+      "expression": "true",
+      "is_editable": false,
+      "value": true
+     },
+     "ignoreStockLessThan": {
+      "expression": "0.080010 mm",
+      "is_editable": true,
+      "value": 0.008001,
+      "value_mm": 0.08001,
+      "value_type": 1
+     },
+     "leadRadius": {
+      "expression": "0.000000 mm",
+      "is_editable": true,
+      "value": 0.0,
+      "value_mm": 0.0,
+      "value_type": 1
+     },
+     "legacySmoothingFilterTolerance": {
+      "expression": "0.038100 mm",
+      "is_editable": true,
+      "value": 0.0038100000000000005,
+      "value_mm": 0.0381,
+      "value_type": 1
+     },
+     "loadDeviation": {
+      "expression": "0.324546 mm",
+      "is_editable": true,
+      "value": 0.0324546,
+      "value_mm": 0.324546,
+      "value_type": 1
+     },
+     "maximumStepdown": {
+      "expression": "3.873000 mm",
+      "is_editable": true,
+      "value": 0.3873,
+      "value_mm": 3.8729999999999998,
+      "value_type": 1
+     },
+     "minimumCuttingRadius": {
+      "expression": "0.157895 mm",
+      "is_editable": true,
+      "value": 0.015789500000000005,
+      "value_mm": 0.15789500000000006,
+      "value_type": 1
+     },
+     "minimumRampDiameter": {
+      "expression": "0.600000 mm",
+      "is_editable": true,
+      "value": 0.06,
+      "value_mm": 0.6,
+      "value_type": 1
+     },
+     "optimalLoad": {
+      "expression": "1.298183 mm",
+      "is_editable": true,
+      "value": 0.12981830000000003,
+      "value_mm": 1.2981830000000003,
+      "value_type": 1
+     },
+     "rampClearanceHeight": {
+      "expression": "0.507975 mm",
+      "is_editable": true,
+      "value": 0.05079750000000001,
+      "value_mm": 0.5079750000000001,
+      "value_type": 1
+     },
+     "retractHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "retractHeight_offset": {
+      "expression": "3.508000 mm",
+      "is_editable": true,
+      "value": 0.3508,
+      "value_mm": 3.508,
+      "value_type": 1
+     },
+     "retractionPolicy": {
+      "expression": "'full'",
+      "is_editable": true,
+      "value": "full"
+     },
+     "shaftAndHolderMode": {
+      "expression": "'non trimmed'",
+      "is_editable": true,
+      "value": "non trimmed"
+     },
+     "shaftClearance": {
+      "expression": "0.127000 mm",
+      "is_editable": true,
+      "value": 0.012700000000000001,
+      "value_mm": 0.127,
+      "value_type": 1
+     },
+     "smoothingFilter": {
+      "expression": "true",
+      "is_editable": true,
+      "value": true
+     },
+     "stockToLeave": {
+      "expression": "0.127000 mm",
+      "is_editable": true,
+      "value": 0.012700000000000001,
+      "value_mm": 0.127,
+      "value_type": 1
+     },
+     "tolerance": {
+      "expression": "0.076200 mm",
+      "is_editable": true,
+      "value": 0.007620000000000002,
+      "value_mm": 0.07620000000000002,
+      "value_type": 1
+     },
+     "tool_feedCutting": {
+      "expression": "3630.043671 mm/min",
+      "is_editable": true,
+      "value": 3630.043671,
+      "value_type": 3
+     },
+     "tool_feedEntry": {
+      "expression": "3630.043671 mm/min",
+      "is_editable": true,
+      "value": 3630.043671,
+      "value_type": 3
+     },
+     "tool_feedExit": {
+      "expression": "3630.043671 mm/min",
+      "is_editable": true,
+      "value": 3630.043671,
+      "value_type": 3
+     },
+     "tool_feedPlunge": {
+      "expression": "1724.270744 mm/min",
+      "is_editable": true,
+      "value": 1724.270744,
+      "value_type": 3
+     },
+     "tool_feedRamp": {
+      "expression": "1724.270744 mm/min",
+      "is_editable": true,
+      "value": 1724.270744,
+      "value_type": 3
+     },
+     "tool_rampAngle": {
+      "expression": "2.0 deg",
+      "is_editable": false,
+      "value": 2.0,
+      "value_type": 2
+     },
+     "tool_rampSpindleSpeed": {
+      "expression": "15000.000000 rpm",
+      "is_editable": true,
+      "value": 15000.0,
+      "value_type": 4
+     },
+     "tool_spindleSpeed": {
+      "expression": "15000.000000 rpm",
+      "is_editable": true,
+      "value": 15000.0,
+      "value_type": 4
+     },
+     "topHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "topHeight_offset": {
+      "expression": "0.000000 mm",
+      "is_editable": true,
+      "value": 0.0,
+      "value_mm": 0.0,
+      "value_type": 1
+     },
+     "useHolder": {
+      "expression": "true",
+      "is_editable": true,
+      "value": true
+     },
+     "useShaft": {
+      "expression": "true",
+      "is_editable": true,
+      "value": true
+     },
+     "useShaftAndHolder": {
+      "expression": "true",
+      "is_editable": true,
+      "value": true
+     },
+     "useStockToLeave": {
+      "expression": "true",
+      "is_editable": true,
+      "value": true
+     },
+     "verticalLeadRadius": {
+      "expression": "0.000000 mm",
+      "is_editable": true,
+      "value": 0.0,
+      "value_mm": 0.0,
+      "value_type": 1
+     },
+     "verticalStockToLeave": {
+      "expression": "0.127000 mm",
+      "is_editable": true,
+      "value": 0.012700000000000001,
+      "value_mm": 0.127,
+      "value_type": 1
+     }
+    },
+    "preset_name": "Aluminum",
+    "selected_faces": [],
+    "selected_other_count": 0,
+    "selection": {
+     "kind": "curves",
+     "param": "machiningBoundarySel",
+     "selections": [
+      {
+       "error": null,
+       "has_error": false,
+       "input_count": 104,
+       "is_open": false,
+       "is_reverted": false,
+       "type": "ChainSelection"
+      }
+     ]
+    },
+    "setup": {
+     "expressions": {
+      "job_stockFixedX": "50 mm",
+      "job_stockFixedXMode": "'left'",
+      "job_stockFixedXOffset": "1 mm",
+      "job_stockFixedY": "40 mm",
+      "job_stockFixedYMode": "'front'",
+      "job_stockFixedYOffset": "1 mm",
+      "job_stockFixedZ": "12 mm",
+      "job_stockFixedZMode": "'bottom'",
+      "job_stockFixedZOffset": "0 mm",
+      "job_stockMode": "'fixedbox'",
+      "wcs_orientation_mode": "'modelOrientation'",
+      "wcs_origin_boxPoint": "'bottom side 4'",
+      "wcs_origin_mode": "'modelOrigin'"
+     },
+     "models": [
+      {
+       "body_name": "Body1",
+       "body_revision": "e2636301-fcd2-4ae9-93ab-11623110bfdb",
+       "occurrence_path": ""
+      }
+     ],
+     "name": "1 +Z (executor)",
+     "setup_id": 2,
+     "stock": {
+      "wcs_lower_mm": [
+       -25.0,
+       -20.0,
+       -10.0
+      ],
+      "wcs_upper_mm": [
+       25.0,
+       20.0,
+       2.0
+      ],
+      "world_lower_mm": [
+       -25.0,
+       -20.0,
+       -10.0
+      ],
+      "world_upper_mm": [
+       25.0,
+       20.0,
+       2.0
+      ]
+     },
+     "wcs": {
+      "matrix_mm": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "origin_mm": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "x_axis": [
+       1.0,
+       0.0,
+       0.0
+      ],
+      "y_axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "z_axis": [
+       0.0,
+       0.0,
+       1.0
+      ]
+     }
+    },
+    "setup_id": 2,
+    "setup_name": "1 +Z (executor)",
+    "shaft_and_holder_mode": "not offered: choices (\"'non trimmed'\", \"'detect tool length'\", \"'fail on collision'\")",
+    "skipped": [
+     "feedHeight_mode",
+     "feedHeight_offset"
+    ],
+    "state": {
+     "additive": false,
+     "generating_progress": "",
+     "has_error": false,
+     "has_toolpath": false,
+     "has_warning": false,
+     "is_generating": false,
+     "is_suppressed": false,
+     "is_toolpath_valid": false,
+     "machining_time": null,
+     "name": "2 AdaptiveRough",
+     "nonfinite_toolpath": false,
+     "operation_state": 3,
+     "strategy": "adaptive"
+    },
+    "strategy": "adaptive",
+    "tool": {
+     "description": "#5 - \u00d86mm flat (Fixture flat end mill 6mm)",
+     "diameter_mm": 6.000000000000001,
+     "guid": "9a6853dc-022b-59c7-a831-9606b303068e",
+     "json_sha256": "bbaa8c6ee6b122f846213267100b084cc72df9204193901917e07d0c6ef3eb4f",
+     "number": 5,
+     "type": "flat end mill"
+    }
+   }
+  },
+  {
+   "elapsed_s": 0.113,
+   "payload": {
+    "acted_on": {
+     "document_id": "urn:adsk.wipprod:dm.lineage:htuQsqQoTy-NWne7hS694w",
+     "name": "CAM Kit executor plate X"
+    },
+    "attributes": {
+     "logical_id": "plate-a-top/3 FinishFacing",
+     "mutation_id": "0b6addb9065946a5a259d1ea51363e35",
+     "workspace_id": "executor-live-plate-x"
+    },
+    "found": true,
+    "is_generation_allowed": true,
+    "mismatches": [],
+    "name": "3 FinishFacing",
+    "operation_id": 5,
+    "parameters": {
+     "allowRapidRetract": {
+      "expression": "true",
+      "is_editable": true,
+      "value": true
+     },
+     "bottomHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "bottomHeight_offset": {
+      "expression": "0.000000 mm",
+      "is_editable": true,
+      "value": 0.0,
+      "value_mm": 0.0,
+      "value_type": 1
+     },
+     "clearanceHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "clearanceHeight_offset": {
+      "expression": "3.635000 mm",
+      "is_editable": true,
+      "value": 0.3635,
+      "value_mm": 3.635,
+      "value_type": 1
+     },
+     "feedHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "feedHeight_offset": {
+      "expression": "0.634974 mm",
+      "is_editable": true,
+      "value": 0.06349740000000001,
+      "value_mm": 0.6349740000000001,
+      "value_type": 1
+     },
+     "keepToolDown": {
+      "expression": "true",
+      "is_editable": true,
+      "value": true
+     },
+     "legacySmoothingFilterTolerance": {
+      "missing": true
+     },
+     "passAngle": {
+      "expression": "0.0 deg",
+      "is_editable": true,
+      "value": 0.0,
+      "value_type": 2
+     },
+     "passExtension": {
+      "expression": "3.508000 mm",
+      "is_editable": true,
+      "value": 0.3508,
+      "value_mm": 3.508,
+      "value_type": 1
+     },
+     "retractHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "retractHeight_offset": {
+      "expression": "3.635000 mm",
+      "is_editable": true,
+      "value": 0.3635,
+      "value_mm": 3.635,
+      "value_type": 1
+     },
+     "shaftAndHolderMode": {
+      "missing": true
+     },
+     "smoothingFilter": {
+      "missing": true
+     },
+     "stayDownDistance": {
+      "expression": "10000.000000 mm",
+      "is_editable": true,
+      "value": 1000.0,
+      "value_mm": 10000.0,
+      "value_type": 1
+     },
+     "stepover": {
+      "expression": "5.100000 mm",
+      "is_editable": true,
+      "value": 0.51,
+      "value_mm": 5.1,
+      "value_type": 1
+     },
+     "stockOffset": {
+      "expression": "2.550000 mm",
+      "is_editable": true,
+      "value": 0.255,
+      "value_mm": 2.55,
+      "value_type": 1
+     },
+     "tolerance": {
+      "expression": "0.025400 mm",
+      "is_editable": true,
+      "value": 0.0025400000000000006,
+      "value_mm": 0.025400000000000006,
+      "value_type": 1
+     },
+     "tool_feedCutting": {
+      "expression": "2700.000000 mm/min",
+      "is_editable": true,
+      "value": 2700.0,
+      "value_type": 3
+     },
+     "tool_feedEntry": {
+      "expression": "2700.000000 mm/min",
+      "is_editable": true,
+      "value": 2700.0,
+      "value_type": 3
+     },
+     "tool_feedExit": {
+      "expression": "2700.000000 mm/min",
+      "is_editable": true,
+      "value": 2700.0,
+      "value_type": 3
+     },
+     "tool_feedPlunge": {
+      "expression": "2700.000000 mm/min",
+      "is_editable": true,
+      "value": 2700.0,
+      "value_type": 3
+     },
+     "tool_feedRamp": {
+      "expression": "2700.000000 mm/min",
+      "is_editable": true,
+      "value": 2700.0,
+      "value_type": 3
+     },
+     "tool_rampAngle": {
+      "expression": "2.0 deg",
+      "is_editable": false,
+      "value": 2.0,
+      "value_type": 2
+     },
+     "tool_rampSpindleSpeed": {
+      "expression": "15000.000000 rpm",
+      "is_editable": true,
+      "value": 15000.0,
+      "value_type": 4
+     },
+     "tool_spindleSpeed": {
+      "expression": "15000.000000 rpm",
+      "is_editable": true,
+      "value": 15000.0,
+      "value_type": 4
+     },
+     "topHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "topHeight_offset": {
+      "expression": "0.127000 mm",
+      "is_editable": true,
+      "value": 0.012700000000000001,
+      "value_mm": 0.127,
+      "value_type": 1
+     },
+     "useShaftAndHolder": {
+      "missing": true
+     },
+     "useStockContours": {
+      "expression": "true",
+      "is_editable": false,
+      "value": true
+     },
+     "verticalStockToLeave": {
+      "expression": "0.000000 mm",
+      "is_editable": false,
+      "value": 0.0,
+      "value_mm": 0.0,
+      "value_type": 1
+     }
+    },
+    "preset_name": "Aluminum",
+    "selected_faces": [],
+    "selected_other_count": 0,
+    "selection": {
+     "kind": "curves",
+     "param": "stockContours",
+     "selections": [
+      {
+       "error": null,
+       "has_error": false,
+       "input_count": 4,
+       "is_open": false,
+       "is_reverted": false,
+       "type": "ChainSelection"
+      }
+     ]
+    },
+    "setup": {
+     "expressions": {
+      "job_stockFixedX": "50 mm",
+      "job_stockFixedXMode": "'left'",
+      "job_stockFixedXOffset": "1 mm",
+      "job_stockFixedY": "40 mm",
+      "job_stockFixedYMode": "'front'",
+      "job_stockFixedYOffset": "1 mm",
+      "job_stockFixedZ": "12 mm",
+      "job_stockFixedZMode": "'bottom'",
+      "job_stockFixedZOffset": "0 mm",
+      "job_stockMode": "'fixedbox'",
+      "wcs_orientation_mode": "'modelOrientation'",
+      "wcs_origin_boxPoint": "'bottom side 4'",
+      "wcs_origin_mode": "'modelOrigin'"
+     },
+     "models": [
+      {
+       "body_name": "Body1",
+       "body_revision": "e2636301-fcd2-4ae9-93ab-11623110bfdb",
+       "occurrence_path": ""
+      }
+     ],
+     "name": "1 +Z (executor)",
+     "setup_id": 2,
+     "stock": {
+      "wcs_lower_mm": [
+       -25.0,
+       -20.0,
+       -10.0
+      ],
+      "wcs_upper_mm": [
+       25.0,
+       20.0,
+       2.0
+      ],
+      "world_lower_mm": [
+       -25.0,
+       -20.0,
+       -10.0
+      ],
+      "world_upper_mm": [
+       25.0,
+       20.0,
+       2.0
+      ]
+     },
+     "wcs": {
+      "matrix_mm": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "origin_mm": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "x_axis": [
+       1.0,
+       0.0,
+       0.0
+      ],
+      "y_axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "z_axis": [
+       0.0,
+       0.0,
+       1.0
+      ]
+     }
+    },
+    "setup_id": 2,
+    "setup_name": "1 +Z (executor)",
+    "shaft_and_holder_mode": null,
+    "skipped": [
+     "useShaftAndHolder",
+     "smoothingFilter",
+     "legacySmoothingFilterTolerance"
+    ],
+    "state": {
+     "additive": false,
+     "generating_progress": "",
+     "has_error": false,
+     "has_toolpath": false,
+     "has_warning": false,
+     "is_generating": false,
+     "is_suppressed": false,
+     "is_toolpath_valid": false,
+     "machining_time": null,
+     "name": "3 FinishFacing",
+     "nonfinite_toolpath": false,
+     "operation_state": 3,
+     "strategy": "face"
+    },
+    "strategy": "face",
+    "tool": {
+     "description": "#5 - \u00d86mm flat (Fixture flat end mill 6mm)",
+     "diameter_mm": 6.000000000000001,
+     "guid": "9a6853dc-022b-59c7-a831-9606b303068e",
+     "json_sha256": "bbaa8c6ee6b122f846213267100b084cc72df9204193901917e07d0c6ef3eb4f",
+     "number": 5,
+     "type": "flat end mill"
+    }
+   }
+  },
+  {
+   "elapsed_s": 0.281,
+   "payload": {
+    "acted_on": {
+     "document_id": "urn:adsk.wipprod:dm.lineage:htuQsqQoTy-NWne7hS694w",
+     "name": "CAM Kit executor plate X"
+    },
+    "attributes": {
+     "logical_id": "plate-a-top/4 FinishFloor",
+     "mutation_id": "0b6addb9065946a5a259d1ea51363e35",
+     "workspace_id": "executor-live-plate-x"
+    },
+    "found": true,
+    "is_generation_allowed": true,
+    "mismatches": [],
+    "name": "4 FinishFloor",
+    "operation_id": 6,
+    "parameters": {
+     "allowRapidRetract": {
+      "missing": true
+     },
+     "bottomHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "bottomHeight_offset": {
+      "expression": "-4.000000 mm",
+      "is_editable": true,
+      "value": -0.4,
+      "value_mm": -4.0,
+      "value_type": 1
+     },
+     "boundaryContainment": {
+      "expression": "'outside'",
+      "is_editable": true,
+      "value": "outside"
+     },
+     "boundaryMode": {
+      "expression": "'selection'",
+      "is_editable": true,
+      "value": "selection"
+     },
+     "boundaryOffset": {
+      "expression": "0.000000 mm",
+      "is_editable": true,
+      "value": 0.0,
+      "value_mm": 0.0,
+      "value_type": 1
+     },
+     "clearanceHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "clearanceHeight_offset": {
+      "expression": "0.508000 mm",
+      "is_editable": true,
+      "value": 0.050800000000000005,
+      "value_mm": 0.508,
+      "value_type": 1
+     },
+     "feedHeight_mode": {
+      "missing": true
+     },
+     "feedHeight_offset": {
+      "missing": true
+     },
+     "holderClearance": {
+      "expression": "0.635000 mm",
+      "is_editable": true,
+      "value": 0.0635,
+      "value_mm": 0.635,
+      "value_type": 1
+     },
+     "keepToolDown": {
+      "missing": true
+     },
+     "legacySmoothingFilterTolerance": {
+      "missing": true
+     },
+     "minimumSilhouetteArea": {
+      "expression": "0",
+      "is_editable": true,
+      "value": 0.0,
+      "value_mm": 0.0,
+      "value_type": 1
+     },
+     "removeSmallSegments": {
+      "expression": "false",
+      "is_editable": true,
+      "value": false
+     },
+     "retractHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "retractHeight_offset": {
+      "expression": "0.508000 mm",
+      "is_editable": true,
+      "value": 0.050800000000000005,
+      "value_mm": 0.508,
+      "value_type": 1
+     },
+     "shaftAndHolderMode": {
+      "expression": "'trimmed'",
+      "is_editable": true,
+      "value": "trimmed"
+     },
+     "shaftClearance": {
+      "expression": "0.127000 mm",
+      "is_editable": true,
+      "value": 0.012700000000000001,
+      "value_mm": 0.127,
+      "value_type": 1
+     },
+     "smoothingFilter": {
+      "expression": "true",
+      "is_editable": true,
+      "value": true
+     },
+     "stayDownDistance": {
+      "expression": "1.200000 mm",
+      "is_editable": true,
+      "value": 0.12,
+      "value_mm": 1.2,
+      "value_type": 1
+     },
+     "stepover": {
+      "expression": "2.940000 mm",
+      "is_editable": true,
+      "value": 0.294,
+      "value_mm": 2.94,
+      "value_type": 1
+     },
+     "stockToLeave": {
+      "expression": "0.127000 mm",
+      "is_editable": true,
+      "value": 0.012700000000000001,
+      "value_mm": 0.127,
+      "value_type": 1
+     },
+     "tolerance": {
+      "expression": "0.025400 mm",
+      "is_editable": true,
+      "value": 0.0025400000000000006,
+      "value_mm": 0.025400000000000006,
+      "value_type": 1
+     },
+     "tool_feedCutting": {
+      "expression": "2700.000000 mm/min",
+      "is_editable": true,
+      "value": 2700.0,
+      "value_type": 3
+     },
+     "tool_feedEntry": {
+      "expression": "2700.000000 mm/min",
+      "is_editable": true,
+      "value": 2700.0,
+      "value_type": 3
+     },
+     "tool_feedExit": {
+      "expression": "2700.000000 mm/min",
+      "is_editable": true,
+      "value": 2700.0,
+      "value_type": 3
+     },
+     "tool_feedPlunge": {
+      "expression": "2700.000000 mm/min",
+      "is_editable": true,
+      "value": 2700.0,
+      "value_type": 3
+     },
+     "tool_feedRamp": {
+      "expression": "2700.000000 mm/min",
+      "is_editable": true,
+      "value": 2700.0,
+      "value_type": 3
+     },
+     "tool_feedRetract": {
+      "expression": "2700.000000 mm/min",
+      "is_editable": false,
+      "value": 2700.0,
+      "value_type": 3
+     },
+     "tool_rampAngle": {
+      "expression": "2.0 deg",
+      "is_editable": false,
+      "value": 2.0,
+      "value_type": 2
+     },
+     "tool_rampSpindleSpeed": {
+      "expression": "15000.000000 rpm",
+      "is_editable": true,
+      "value": 15000.0,
+      "value_type": 4
+     },
+     "tool_spindleSpeed": {
+      "expression": "15000.000000 rpm",
+      "is_editable": true,
+      "value": 15000.0,
+      "value_type": 4
+     },
+     "topHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "topHeight_offset": {
+      "expression": "-3.974600 mm",
+      "is_editable": true,
+      "value": -0.39746,
+      "value_mm": -3.9745999999999997,
+      "value_type": 1
+     },
+     "useHolder": {
+      "expression": "true",
+      "is_editable": false,
+      "value": true
+     },
+     "useShaft": {
+      "expression": "true",
+      "is_editable": false,
+      "value": true
+     },
+     "useShaftAndHolder": {
+      "expression": "true",
+      "is_editable": true,
+      "value": true
+     },
+     "useStockToLeave": {
+      "expression": "true",
+      "is_editable": true,
+      "value": true
+     },
+     "verticalStockToLeave": {
+      "expression": "0.000000 mm",
+      "is_editable": true,
+      "value": 0.0,
+      "value_mm": 0.0,
+      "value_type": 1
+     }
+    },
+    "preset_name": "Aluminum",
+    "selected_faces": [],
+    "selected_other_count": 0,
+    "selection": {
+     "kind": "curves",
+     "param": "machiningBoundarySel",
+     "selections": [
+      {
+       "error": null,
+       "has_error": false,
+       "input_count": 8,
+       "is_open": false,
+       "is_reverted": false,
+       "type": "ChainSelection"
+      }
+     ]
+    },
+    "setup": {
+     "expressions": {
+      "job_stockFixedX": "50 mm",
+      "job_stockFixedXMode": "'left'",
+      "job_stockFixedXOffset": "1 mm",
+      "job_stockFixedY": "40 mm",
+      "job_stockFixedYMode": "'front'",
+      "job_stockFixedYOffset": "1 mm",
+      "job_stockFixedZ": "12 mm",
+      "job_stockFixedZMode": "'bottom'",
+      "job_stockFixedZOffset": "0 mm",
+      "job_stockMode": "'fixedbox'",
+      "wcs_orientation_mode": "'modelOrientation'",
+      "wcs_origin_boxPoint": "'bottom side 4'",
+      "wcs_origin_mode": "'modelOrigin'"
+     },
+     "models": [
+      {
+       "body_name": "Body1",
+       "body_revision": "e2636301-fcd2-4ae9-93ab-11623110bfdb",
+       "occurrence_path": ""
+      }
+     ],
+     "name": "1 +Z (executor)",
+     "setup_id": 2,
+     "stock": {
+      "wcs_lower_mm": [
+       -25.0,
+       -20.0,
+       -10.0
+      ],
+      "wcs_upper_mm": [
+       25.0,
+       20.0,
+       2.0
+      ],
+      "world_lower_mm": [
+       -25.0,
+       -20.0,
+       -10.0
+      ],
+      "world_upper_mm": [
+       25.0,
+       20.0,
+       2.0
+      ]
+     },
+     "wcs": {
+      "matrix_mm": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "origin_mm": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "x_axis": [
+       1.0,
+       0.0,
+       0.0
+      ],
+      "y_axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "z_axis": [
+       0.0,
+       0.0,
+       1.0
+      ]
+     }
+    },
+    "setup_id": 2,
+    "setup_name": "1 +Z (executor)",
+    "shaft_and_holder_mode": "set",
+    "skipped": [
+     "feedHeight_mode",
+     "feedHeight_offset",
+     "allowRapidRetract",
+     "keepToolDown",
+     "legacySmoothingFilterTolerance"
+    ],
+    "state": {
+     "additive": false,
+     "generating_progress": "",
+     "has_error": false,
+     "has_toolpath": false,
+     "has_warning": false,
+     "is_generating": false,
+     "is_suppressed": false,
+     "is_toolpath_valid": false,
+     "machining_time": null,
+     "name": "4 FinishFloor",
+     "nonfinite_toolpath": false,
+     "operation_state": 3,
+     "strategy": "flat"
+    },
+    "strategy": "flat",
+    "tool": {
+     "description": "#5 - \u00d86mm flat (Fixture flat end mill 6mm)",
+     "diameter_mm": 6.000000000000001,
+     "guid": "9a6853dc-022b-59c7-a831-9606b303068e",
+     "json_sha256": "bbaa8c6ee6b122f846213267100b084cc72df9204193901917e07d0c6ef3eb4f",
+     "number": 5,
+     "type": "flat end mill"
+    }
+   }
+  },
+  {
+   "elapsed_s": 0.173,
+   "payload": {
+    "acted_on": {
+     "document_id": "urn:adsk.wipprod:dm.lineage:htuQsqQoTy-NWne7hS694w",
+     "name": "CAM Kit executor plate X"
+    },
+    "attributes": {
+     "logical_id": "plate-a-top/5 FinishWall",
+     "mutation_id": "0b6addb9065946a5a259d1ea51363e35",
+     "workspace_id": "executor-live-plate-x"
+    },
+    "found": true,
+    "is_generation_allowed": true,
+    "mismatches": [
+     {
+      "expression": "0",
+      "is_editable": false,
+      "name": "numberOfFinishingStepovers",
+      "read": 1,
+      "written": 0
+     }
+    ],
+    "name": "5 FinishWall",
+    "operation_id": 7,
+    "parameters": {
+     "allowRapidRetract": {
+      "expression": "false",
+      "is_editable": true,
+      "value": false
+     },
+     "bottomHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "bottomHeight_offset": {
+      "expression": "-3.997460 mm",
+      "is_editable": true,
+      "value": -0.399746,
+      "value_mm": -3.99746,
+      "value_type": 1
+     },
+     "clearanceHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "clearanceHeight_offset": {
+      "expression": "3.508000 mm",
+      "is_editable": true,
+      "value": 0.3508,
+      "value_mm": 3.508,
+      "value_type": 1
+     },
+     "compensation": {
+      "expression": "'left'",
+      "is_editable": true,
+      "value": "left"
+     },
+     "feedHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "feedHeight_offset": {
+      "expression": "3.508000 mm",
+      "is_editable": true,
+      "value": 0.3508,
+      "value_mm": 3.508,
+      "value_type": 1
+     },
+     "holderClearance": {
+      "missing": true
+     },
+     "keepToolDown": {
+      "expression": "true",
+      "is_editable": true,
+      "value": true
+     },
+     "legacySmoothingFilterTolerance": {
+      "expression": "0.002540 mm",
+      "is_editable": true,
+      "value": 0.00025400000000000005,
+      "value_mm": 0.0025400000000000006,
+      "value_type": 1
+     },
+     "numberOfFinishingStepovers": {
+      "expression": "0",
+      "is_editable": false,
+      "value": 1
+     },
+     "retractHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "retractHeight_offset": {
+      "expression": "3.508000 mm",
+      "is_editable": true,
+      "value": 0.3508,
+      "value_mm": 3.508,
+      "value_type": 1
+     },
+     "shaftAndHolderMode": {
+      "missing": true
+     },
+     "shaftClearance": {
+      "missing": true
+     },
+     "smoothingFilter": {
+      "expression": "true",
+      "is_editable": true,
+      "value": true
+     },
+     "stayDownDistance": {
+      "expression": "1.200000 mm",
+      "is_editable": true,
+      "value": 0.12,
+      "value_mm": 1.2,
+      "value_type": 1
+     },
+     "stockToLeave": {
+      "expression": "0.000000 mm",
+      "is_editable": false,
+      "value": 0.0,
+      "value_mm": 0.0,
+      "value_type": 1
+     },
+     "tolerance": {
+      "expression": "0.025400 mm",
+      "is_editable": true,
+      "value": 0.0025400000000000006,
+      "value_mm": 0.025400000000000006,
+      "value_type": 1
+     },
+     "tool_feedCutting": {
+      "expression": "1980.000000 mm/min",
+      "is_editable": true,
+      "value": 1980.0,
+      "value_type": 3
+     },
+     "tool_feedEntry": {
+      "expression": "1980.000000 mm/min",
+      "is_editable": true,
+      "value": 1980.0,
+      "value_type": 3
+     },
+     "tool_feedExit": {
+      "expression": "1980.000000 mm/min",
+      "is_editable": true,
+      "value": 1980.0,
+      "value_type": 3
+     },
+     "tool_feedPlunge": {
+      "expression": "1980.000000 mm/min",
+      "is_editable": true,
+      "value": 1980.0,
+      "value_type": 3
+     },
+     "tool_feedRamp": {
+      "expression": "1980.000000 mm/min",
+      "is_editable": true,
+      "value": 1980.0,
+      "value_type": 3
+     },
+     "tool_feedRetract": {
+      "expression": "1980.000000 mm/min",
+      "is_editable": false,
+      "value": 1980.0,
+      "value_type": 3
+     },
+     "tool_rampAngle": {
+      "expression": "2.0 deg",
+      "is_editable": false,
+      "value": 2.0,
+      "value_type": 2
+     },
+     "tool_rampSpindleSpeed": {
+      "expression": "15000.000000 rpm",
+      "is_editable": true,
+      "value": 15000.0,
+      "value_type": 4
+     },
+     "tool_spindleSpeed": {
+      "expression": "15000.000000 rpm",
+      "is_editable": true,
+      "value": 15000.0,
+      "value_type": 4
+     },
+     "topHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "topHeight_offset": {
+      "expression": "0.000000 mm",
+      "is_editable": true,
+      "value": 0.0,
+      "value_mm": 0.0,
+      "value_type": 1
+     },
+     "useHolder": {
+      "missing": true
+     },
+     "useShaft": {
+      "missing": true
+     },
+     "useShaftAndHolder": {
+      "missing": true
+     },
+     "useStockToLeave": {
+      "expression": "false",
+      "is_editable": true,
+      "value": false
+     },
+     "verticalStockToLeave": {
+      "expression": "0.000000 mm",
+      "is_editable": false,
+      "value": 0.0,
+      "value_mm": 0.0,
+      "value_type": 1
+     }
+    },
+    "preset_name": "Aluminum",
+    "selected_faces": [],
+    "selected_other_count": 16,
+    "selection": {
+     "kind": "curves",
+     "param": "contours",
+     "selections": [
+      {
+       "error": null,
+       "has_error": false,
+       "input_count": 8,
+       "is_open": false,
+       "is_reverted": true,
+       "type": "ChainSelection"
+      }
+     ]
+    },
+    "setup": {
+     "expressions": {
+      "job_stockFixedX": "50 mm",
+      "job_stockFixedXMode": "'left'",
+      "job_stockFixedXOffset": "1 mm",
+      "job_stockFixedY": "40 mm",
+      "job_stockFixedYMode": "'front'",
+      "job_stockFixedYOffset": "1 mm",
+      "job_stockFixedZ": "12 mm",
+      "job_stockFixedZMode": "'bottom'",
+      "job_stockFixedZOffset": "0 mm",
+      "job_stockMode": "'fixedbox'",
+      "wcs_orientation_mode": "'modelOrientation'",
+      "wcs_origin_boxPoint": "'bottom side 4'",
+      "wcs_origin_mode": "'modelOrigin'"
+     },
+     "models": [
+      {
+       "body_name": "Body1",
+       "body_revision": "e2636301-fcd2-4ae9-93ab-11623110bfdb",
+       "occurrence_path": ""
+      }
+     ],
+     "name": "1 +Z (executor)",
+     "setup_id": 2,
+     "stock": {
+      "wcs_lower_mm": [
+       -25.0,
+       -20.0,
+       -10.0
+      ],
+      "wcs_upper_mm": [
+       25.0,
+       20.0,
+       2.0
+      ],
+      "world_lower_mm": [
+       -25.0,
+       -20.0,
+       -10.0
+      ],
+      "world_upper_mm": [
+       25.0,
+       20.0,
+       2.0
+      ]
+     },
+     "wcs": {
+      "matrix_mm": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "origin_mm": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "x_axis": [
+       1.0,
+       0.0,
+       0.0
+      ],
+      "y_axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "z_axis": [
+       0.0,
+       0.0,
+       1.0
+      ]
+     }
+    },
+    "setup_id": 2,
+    "setup_name": "1 +Z (executor)",
+    "shaft_and_holder_mode": "not offered",
+    "skipped": [
+     "useShaftAndHolder",
+     "useShaft",
+     "shaftClearance",
+     "useHolder",
+     "holderClearance"
+    ],
+    "state": {
+     "additive": false,
+     "generating_progress": "",
+     "has_error": false,
+     "has_toolpath": false,
+     "has_warning": false,
+     "is_generating": false,
+     "is_suppressed": false,
+     "is_toolpath_valid": false,
+     "machining_time": null,
+     "name": "5 FinishWall",
+     "nonfinite_toolpath": false,
+     "operation_state": 3,
+     "strategy": "contour2d"
+    },
+    "strategy": "contour2d",
+    "tool": {
+     "description": "#5 - \u00d86mm flat (Fixture flat end mill 6mm)",
+     "diameter_mm": 6.000000000000001,
+     "guid": "9a6853dc-022b-59c7-a831-9606b303068e",
+     "json_sha256": "bbaa8c6ee6b122f846213267100b084cc72df9204193901917e07d0c6ef3eb4f",
+     "number": 5,
+     "type": "flat end mill"
+    }
+   }
+  },
+  {
+   "elapsed_s": 0.259,
+   "payload": {
+    "acted_on": {
+     "document_id": "urn:adsk.wipprod:dm.lineage:htuQsqQoTy-NWne7hS694w",
+     "name": "CAM Kit executor plate X"
+    },
+    "attributes": {
+     "logical_id": "plate-a-top/6 Finish",
+     "mutation_id": "0b6addb9065946a5a259d1ea51363e35",
+     "workspace_id": "executor-live-plate-x"
+    },
+    "found": true,
+    "is_generation_allowed": true,
+    "mismatches": [],
+    "name": "6 Finish",
+    "operation_id": 8,
+    "parameters": {
+     "allowRapidRetract": {
+      "missing": true
+     },
+     "bottomHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "bottomHeight_offset": {
+      "expression": "-11.802600 mm",
+      "is_editable": true,
+      "value": -1.1802600000000003,
+      "value_mm": -11.802600000000004,
+      "value_type": 1
+     },
+     "clearanceHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "clearanceHeight_offset": {
+      "expression": "4.016000 mm",
+      "is_editable": true,
+      "value": 0.4016,
+      "value_mm": 4.016,
+      "value_type": 1
+     },
+     "cycleType": {
+      "expression": "'deep-drilling'",
+      "is_editable": true,
+      "value": "deep-drilling"
+     },
+     "feedHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "feedHeight_offset": {
+      "expression": "0.508000 mm",
+      "is_editable": true,
+      "value": 0.050800000000000005,
+      "value_mm": 0.508,
+      "value_type": 1
+     },
+     "holeMode": {
+      "expression": "'selection-points'",
+      "is_editable": true,
+      "value": "selection-points"
+     },
+     "minimumPeckingDepth": {
+      "expression": "6.000000 mm",
+      "is_editable": true,
+      "value": 0.6000000000000001,
+      "value_mm": 6.000000000000001,
+      "value_type": 1
+     },
+     "peckingDepth": {
+      "expression": "6.000000 mm",
+      "is_editable": true,
+      "value": 0.6000000000000001,
+      "value_mm": 6.000000000000001,
+      "value_type": 1
+     },
+     "retractHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "retractHeight_offset": {
+      "expression": "1.016000 mm",
+      "is_editable": true,
+      "value": 0.10160000000000001,
+      "value_mm": 1.016,
+      "value_type": 1
+     },
+     "shaftAndHolderMode": {
+      "expression": "'skip colliding holes'",
+      "is_editable": false,
+      "value": "skip colliding holes"
+     },
+     "smoothingFilter": {
+      "missing": true
+     },
+     "tolerance": {
+      "expression": "0.025400 mm",
+      "is_editable": true,
+      "value": 0.0025400000000000006,
+      "value_mm": 0.025400000000000006,
+      "value_type": 1
+     },
+     "tool_feedCutting": {
+      "expression": "335.757399 mm/min",
+      "is_editable": false,
+      "value": 1016.0,
+      "value_type": 3
+     },
+     "tool_feedEntry": {
+      "expression": "335.757399 mm/min",
+      "is_editable": false,
+      "value": 1016.0,
+      "value_type": 3
+     },
+     "tool_feedExit": {
+      "expression": "335.757399 mm/min",
+      "is_editable": false,
+      "value": 1016.0,
+      "value_type": 3
+     },
+     "tool_feedPlunge": {
+      "expression": "335.757399 mm/min",
+      "is_editable": true,
+      "value": 335.75739899999996,
+      "value_type": 3
+     },
+     "tool_feedRamp": {
+      "expression": "335.757399 mm/min",
+      "is_editable": false,
+      "value": 335.75739899999996,
+      "value_type": 3
+     },
+     "tool_rampAngle": {
+      "missing": true
+     },
+     "tool_rampSpindleSpeed": {
+      "expression": "4042.535555 rpm",
+      "is_editable": false,
+      "value": 4042.5355550000004,
+      "value_type": 4
+     },
+     "tool_spindleSpeed": {
+      "expression": "4042.535555 rpm",
+      "is_editable": true,
+      "value": 4042.5355550000004,
+      "value_type": 4
+     },
+     "topHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "topHeight_offset": {
+      "expression": "0.508000 mm",
+      "is_editable": true,
+      "value": 0.050800000000000005,
+      "value_mm": 0.508,
+      "value_type": 1
+     },
+     "useShaftAndHolder": {
+      "expression": "false",
+      "is_editable": true,
+      "value": false
+     }
+    },
+    "preset_name": "Aluminum",
+    "selected_faces": [],
+    "selected_other_count": 0,
+    "selection": {
+     "count": 2,
+     "kind": "objects",
+     "param": "holePoints",
+     "types": [
+      "SketchPoint"
+     ]
+    },
+    "setup": {
+     "expressions": {
+      "job_stockFixedX": "50 mm",
+      "job_stockFixedXMode": "'left'",
+      "job_stockFixedXOffset": "1 mm",
+      "job_stockFixedY": "40 mm",
+      "job_stockFixedYMode": "'front'",
+      "job_stockFixedYOffset": "1 mm",
+      "job_stockFixedZ": "12 mm",
+      "job_stockFixedZMode": "'bottom'",
+      "job_stockFixedZOffset": "0 mm",
+      "job_stockMode": "'fixedbox'",
+      "wcs_orientation_mode": "'modelOrientation'",
+      "wcs_origin_boxPoint": "'bottom side 4'",
+      "wcs_origin_mode": "'modelOrigin'"
+     },
+     "models": [
+      {
+       "body_name": "Body1",
+       "body_revision": "e2636301-fcd2-4ae9-93ab-11623110bfdb",
+       "occurrence_path": ""
+      }
+     ],
+     "name": "1 +Z (executor)",
+     "setup_id": 2,
+     "stock": {
+      "wcs_lower_mm": [
+       -25.0,
+       -20.0,
+       -10.0
+      ],
+      "wcs_upper_mm": [
+       25.0,
+       20.0,
+       2.0
+      ],
+      "world_lower_mm": [
+       -25.0,
+       -20.0,
+       -10.0
+      ],
+      "world_upper_mm": [
+       25.0,
+       20.0,
+       2.0
+      ]
+     },
+     "wcs": {
+      "matrix_mm": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "origin_mm": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "x_axis": [
+       1.0,
+       0.0,
+       0.0
+      ],
+      "y_axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "z_axis": [
+       0.0,
+       0.0,
+       1.0
+      ]
+     }
+    },
+    "setup_id": 2,
+    "setup_name": "1 +Z (executor)",
+    "shaft_and_holder_mode": null,
+    "skipped": [
+     "allowRapidRetract",
+     "smoothingFilter",
+     "tool_rampAngle"
+    ],
+    "state": {
+     "additive": false,
+     "generating_progress": "Deep drilling",
+     "has_error": false,
+     "has_toolpath": false,
+     "has_warning": false,
+     "is_generating": false,
+     "is_suppressed": false,
+     "is_toolpath_valid": false,
+     "machining_time": null,
+     "name": "6 Finish",
+     "nonfinite_toolpath": false,
+     "operation_state": 3,
+     "strategy": "drill"
+    },
+    "strategy": "drill",
+    "tool": {
+     "description": "#2 - \u00d86mm drill (Fixture drill 6mm)",
+     "diameter_mm": 6.000000000000001,
+     "guid": "112b2bd8-b91c-5e06-ad8c-77af020ab65a",
+     "json_sha256": "901d1a9d94532930a876ca416e5b9d9b4e7f522601305123d122286600db514a",
+     "number": 2,
+     "type": "drill"
+    }
+   }
+  },
+  {
+   "elapsed_s": 0.234,
+   "payload": {
+    "acted_on": {
+     "document_id": "urn:adsk.wipprod:dm.lineage:htuQsqQoTy-NWne7hS694w",
+     "name": "CAM Kit executor plate X"
+    },
+    "attributes": {
+     "logical_id": "plate-a-top/7 Finish",
+     "mutation_id": "0b6addb9065946a5a259d1ea51363e35",
+     "workspace_id": "executor-live-plate-x"
+    },
+    "found": true,
+    "is_generation_allowed": true,
+    "mismatches": [],
+    "name": "7 Finish",
+    "operation_id": 9,
+    "parameters": {
+     "allowRapidRetract": {
+      "missing": true
+     },
+     "bottomHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "bottomHeight_offset": {
+      "expression": "-6.000000 mm",
+      "is_editable": true,
+      "value": -0.6000000000000001,
+      "value_mm": -6.000000000000001,
+      "value_type": 1
+     },
+     "clearanceHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "clearanceHeight_offset": {
+      "expression": "4.016000 mm",
+      "is_editable": true,
+      "value": 0.4016,
+      "value_mm": 4.016,
+      "value_type": 1
+     },
+     "cycleType": {
+      "expression": "'drilling'",
+      "is_editable": true,
+      "value": "drilling"
+     },
+     "feedHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "feedHeight_offset": {
+      "expression": "0.508000 mm",
+      "is_editable": true,
+      "value": 0.050800000000000005,
+      "value_mm": 0.508,
+      "value_type": 1
+     },
+     "holeMode": {
+      "expression": "'selection-points'",
+      "is_editable": true,
+      "value": "selection-points"
+     },
+     "retractHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "retractHeight_offset": {
+      "expression": "1.016000 mm",
+      "is_editable": true,
+      "value": 0.10160000000000001,
+      "value_mm": 1.016,
+      "value_type": 1
+     },
+     "shaftAndHolderMode": {
+      "expression": "'skip colliding holes'",
+      "is_editable": false,
+      "value": "skip colliding holes"
+     },
+     "smoothingFilter": {
+      "missing": true
+     },
+     "tolerance": {
+      "expression": "0.025400 mm",
+      "is_editable": true,
+      "value": 0.0025400000000000006,
+      "value_mm": 0.025400000000000006,
+      "value_type": 1
+     },
+     "tool_feedCutting": {
+      "expression": "335.757399 mm/min",
+      "is_editable": false,
+      "value": 1016.0,
+      "value_type": 3
+     },
+     "tool_feedEntry": {
+      "expression": "335.757399 mm/min",
+      "is_editable": false,
+      "value": 1016.0,
+      "value_type": 3
+     },
+     "tool_feedExit": {
+      "expression": "335.757399 mm/min",
+      "is_editable": false,
+      "value": 1016.0,
+      "value_type": 3
+     },
+     "tool_feedPlunge": {
+      "expression": "335.757399 mm/min",
+      "is_editable": true,
+      "value": 335.75739899999996,
+      "value_type": 3
+     },
+     "tool_feedRamp": {
+      "expression": "335.757399 mm/min",
+      "is_editable": false,
+      "value": 335.75739899999996,
+      "value_type": 3
+     },
+     "tool_rampAngle": {
+      "missing": true
+     },
+     "tool_rampSpindleSpeed": {
+      "expression": "4851.042665 rpm",
+      "is_editable": false,
+      "value": 4851.042665000001,
+      "value_type": 4
+     },
+     "tool_spindleSpeed": {
+      "expression": "4851.042665 rpm",
+      "is_editable": true,
+      "value": 4851.042665000001,
+      "value_type": 4
+     },
+     "topHeight_mode": {
+      "expression": "'from wcs'",
+      "is_editable": true,
+      "value": "from wcs"
+     },
+     "topHeight_offset": {
+      "expression": "0.508000 mm",
+      "is_editable": true,
+      "value": 0.050800000000000005,
+      "value_mm": 0.508,
+      "value_type": 1
+     },
+     "useShaftAndHolder": {
+      "expression": "false",
+      "is_editable": true,
+      "value": false
+     }
+    },
+    "preset_name": "Aluminum",
+    "selected_faces": [],
+    "selected_other_count": 0,
+    "selection": {
+     "count": 1,
+     "kind": "objects",
+     "param": "holePoints",
+     "types": [
+      "SketchPoint"
+     ]
+    },
+    "setup": {
+     "expressions": {
+      "job_stockFixedX": "50 mm",
+      "job_stockFixedXMode": "'left'",
+      "job_stockFixedXOffset": "1 mm",
+      "job_stockFixedY": "40 mm",
+      "job_stockFixedYMode": "'front'",
+      "job_stockFixedYOffset": "1 mm",
+      "job_stockFixedZ": "12 mm",
+      "job_stockFixedZMode": "'bottom'",
+      "job_stockFixedZOffset": "0 mm",
+      "job_stockMode": "'fixedbox'",
+      "wcs_orientation_mode": "'modelOrientation'",
+      "wcs_origin_boxPoint": "'bottom side 4'",
+      "wcs_origin_mode": "'modelOrigin'"
+     },
+     "models": [
+      {
+       "body_name": "Body1",
+       "body_revision": "e2636301-fcd2-4ae9-93ab-11623110bfdb",
+       "occurrence_path": ""
+      }
+     ],
+     "name": "1 +Z (executor)",
+     "setup_id": 2,
+     "stock": {
+      "wcs_lower_mm": [
+       -25.0,
+       -20.0,
+       -10.0
+      ],
+      "wcs_upper_mm": [
+       25.0,
+       20.0,
+       2.0
+      ],
+      "world_lower_mm": [
+       -25.0,
+       -20.0,
+       -10.0
+      ],
+      "world_upper_mm": [
+       25.0,
+       20.0,
+       2.0
+      ]
+     },
+     "wcs": {
+      "matrix_mm": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "origin_mm": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "x_axis": [
+       1.0,
+       0.0,
+       0.0
+      ],
+      "y_axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "z_axis": [
+       0.0,
+       0.0,
+       1.0
+      ]
+     }
+    },
+    "setup_id": 2,
+    "setup_name": "1 +Z (executor)",
+    "shaft_and_holder_mode": null,
+    "skipped": [
+     "allowRapidRetract",
+     "smoothingFilter",
+     "tool_rampAngle"
+    ],
+    "state": {
+     "additive": false,
+     "generating_progress": "Rapid out",
+     "has_error": false,
+     "has_toolpath": false,
+     "has_warning": false,
+     "is_generating": false,
+     "is_suppressed": false,
+     "is_toolpath_valid": false,
+     "machining_time": null,
+     "name": "7 Finish",
+     "nonfinite_toolpath": false,
+     "operation_state": 3,
+     "strategy": "drill"
+    },
+    "strategy": "drill",
+    "tool": {
+     "description": "#3 - \u00d85mm drill (Fixture drill 5mm)",
+     "diameter_mm": 5.0,
+     "guid": "7b11e934-c478-5756-83eb-6001cc94d73e",
+     "json_sha256": "a9be53862e4f6c44feac526afba606779ab02c8bf0f4d62ebcab6c682142c534",
+     "number": 3,
+     "type": "drill"
+    }
+   }
+  }
+ ]
+}

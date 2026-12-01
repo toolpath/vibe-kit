@@ -1,0 +1,198 @@
+{
+ "operations": [
+  {
+   "attributes": {
+    "logical_id": "m3/placed/drill",
+    "mutation_id": "b738cda4-f4f2-49b4-bf41-7cad249724c1",
+    "workspace_id": "m3-live-slice"
+   },
+   "found": true,
+   "name": "CAM Kit drill (placed)",
+   "operation_id": 3,
+   "parameters": {
+    "bottomHeight_mode": {
+     "expression": "'from hole bottom'",
+     "is_editable": true,
+     "value": "from hole bottom"
+    },
+    "bottomHeight_offset": {
+     "expression": "0 mm",
+     "is_editable": true,
+     "value": 0.0,
+     "value_mm": 0.0,
+     "value_type": 1
+    },
+    "breakThroughDepth": {
+     "expression": "1 mm",
+     "is_editable": true,
+     "value": 0.1,
+     "value_mm": 1.0,
+     "value_type": 1
+    },
+    "cycleType": {
+     "expression": "'drilling'",
+     "is_editable": true,
+     "value": "drilling"
+    },
+    "drillTipThroughBottom": {
+     "expression": "true",
+     "is_editable": true,
+     "value": true
+    },
+    "tool_feedPlunge": {
+     "expression": "335.757 mm/min",
+     "is_editable": true,
+     "value": 335.757,
+     "value_type": 3
+    },
+    "tool_feedRetract": {
+     "expression": "335.757 mm/min",
+     "is_editable": true,
+     "value": 335.757,
+     "value_type": 3
+    },
+    "tool_spindleSpeed": {
+     "expression": "4042.54 rpm",
+     "is_editable": true,
+     "value": 4042.54,
+     "value_type": 4
+    },
+    "topHeight_mode": {
+     "expression": "'from hole top'",
+     "is_editable": true,
+     "value": "from hole top"
+    }
+   },
+   "preset_name": "Aluminum",
+   "selected_faces": [
+    {
+     "body_name": "Body1",
+     "body_revision": "9db392ec-6954-4c41-bed1-a5f365b9bcae",
+     "face_index": 14,
+     "occurrence_path": "Fixture plate:1"
+    },
+    {
+     "body_name": "Body1",
+     "body_revision": "9db392ec-6954-4c41-bed1-a5f365b9bcae",
+     "face_index": 13,
+     "occurrence_path": "Fixture plate:1"
+    }
+   ],
+   "selected_other_count": 0,
+   "setup": {
+    "expressions": {
+     "job_stockFixedX": "50 mm",
+     "job_stockFixedXMode": "'left'",
+     "job_stockFixedXOffset": "1 mm",
+     "job_stockFixedY": "40 mm",
+     "job_stockFixedYMode": "'front'",
+     "job_stockFixedYOffset": "1 mm",
+     "job_stockFixedZ": "12 mm",
+     "job_stockFixedZMode": "'bottom'",
+     "job_stockFixedZOffset": "1.421085472e-14 mm",
+     "job_stockMode": "'fixedbox'",
+     "wcs_orientation_mode": "'axesZX'",
+     "wcs_origin_boxPoint": "'top center'",
+     "wcs_origin_mode": "'stockPoint'"
+    },
+    "models": [
+     {
+      "body_name": "Body1",
+      "body_revision": "9db392ec-6954-4c41-bed1-a5f365b9bcae",
+      "occurrence_path": "Fixture plate:1"
+     }
+    ],
+    "name": "CAM Kit setup 0 (top, placed)",
+    "setup_id": 2,
+    "stock": {
+     "wcs_lower_mm": [
+      -25.0,
+      -20.0,
+      -12.000000000000002
+     ],
+     "wcs_upper_mm": [
+      25.0,
+      20.0,
+      0.0
+     ],
+     "world_lower_mm": [
+      15.0,
+      13.00000000000001,
+      9.999999999999993
+     ],
+     "world_upper_mm": [
+      65.0,
+      25.00000000000002,
+      50.0
+     ]
+    },
+    "wcs": {
+     "matrix_mm": [
+      1.0,
+      -0.0,
+      0.0,
+      40.0,
+      0.0,
+      2.220446049250313e-16,
+      -1.0,
+      13.000000000000014,
+      0.0,
+      1.0,
+      2.220446049250313e-16,
+      29.999999999999996,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin_mm": [
+      40.0,
+      13.000000000000014,
+      29.999999999999996
+     ],
+     "x_axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "y_axis": [
+      -0.0,
+      2.220446049250313e-16,
+      1.0
+     ],
+     "z_axis": [
+      0.0,
+      -1.0,
+      2.220446049250313e-16
+     ]
+    }
+   },
+   "setup_id": 2,
+   "setup_name": "CAM Kit setup 0 (top, placed)",
+   "state": {
+    "additive": false,
+    "generating_progress": "Rapid out",
+    "has_error": false,
+    "has_toolpath": true,
+    "has_warning": false,
+    "is_generating": false,
+    "is_suppressed": false,
+    "is_toolpath_valid": true,
+    "machining_time": 6.525876,
+    "name": "CAM Kit drill (placed)",
+    "nonfinite_toolpath": false,
+    "operation_state": 0,
+    "strategy": "drill"
+   },
+   "strategy": "drill",
+   "tool": {
+    "description": "#2 - \u00d86mm drill (Fixture drill 6mm)",
+    "diameter_mm": 6.000000000000001,
+    "guid": "112b2bd8-b91c-5e06-ad8c-77af020ab65a",
+    "json_sha256": "901d1a9d94532930a876ca416e5b9d9b4e7f522601305123d122286600db514a",
+    "number": 2,
+    "type": "drill"
+   }
+  }
+ ]
+}

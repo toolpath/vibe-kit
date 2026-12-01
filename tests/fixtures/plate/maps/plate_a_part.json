@@ -1,0 +1,898 @@
+{
+ "addedDirections": [],
+ "boundingBox": {
+  "lower": {
+   "x": -24.00000000000001,
+   "y": -18.999999999999996,
+   "z": -10.000000000000004
+  },
+  "upper": {
+   "x": 24.00000000000001,
+   "y": 18.999999999999996,
+   "z": 0
+  }
+ },
+ "candidateDirections": [
+  {
+   "x": 0,
+   "y": 0,
+   "z": 1
+  },
+  {
+   "x": 0,
+   "y": 0,
+   "z": -1
+  },
+  {
+   "x": 1,
+   "y": 0,
+   "z": 0
+  },
+  {
+   "x": -1,
+   "y": 0,
+   "z": 0
+  }
+ ],
+ "directionZBounds": [
+  {
+   "direction": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "zMax": 0,
+   "zMin": -10.000000000000004
+  },
+  {
+   "direction": {
+    "x": 0,
+    "y": 0,
+    "z": -1
+   },
+   "zMax": 10.000000000000004,
+   "zMin": 0
+  },
+  {
+   "direction": {
+    "x": 1,
+    "y": 0,
+    "z": 0
+   },
+   "zMax": 24.00000000000001,
+   "zMin": -24.00000000000001
+  },
+  {
+   "direction": {
+    "x": -1,
+    "y": 0,
+    "z": 0
+   },
+   "zMax": 24.00000000000001,
+   "zMin": -24.00000000000001
+  }
+ ],
+ "discoveredDirections": [
+  {
+   "x": 1,
+   "y": 0,
+   "z": 0
+  },
+  {
+   "x": 0,
+   "y": 0,
+   "z": 1
+  },
+  {
+   "x": 0,
+   "y": 0,
+   "z": -1
+  },
+  {
+   "x": -1,
+   "y": 0,
+   "z": 0
+  },
+  {
+   "x": 0,
+   "y": -1,
+   "z": 0
+  },
+  {
+   "x": 0,
+   "y": 1,
+   "z": 0
+  }
+ ],
+ "features": [
+  {
+   "axis": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "featureId": "90a86cd3-0089-440f-9eda-7482f57cfe02",
+   "featureTag": "44f9e9d0eccaea",
+   "featureType": "wall",
+   "machiningDirection": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "regionIdxs": [
+    2
+   ]
+  },
+  {
+   "axis": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "featureId": "4217a6e7-2b28-4d1f-9431-62151a54d6d5",
+   "featureTag": "df48ae2dbc029a6",
+   "featureType": "profile",
+   "machiningDirection": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "regionIdxs": [
+    2,
+    3,
+    4,
+    5
+   ]
+  },
+  {
+   "axis": {
+    "x": -1,
+    "y": 0,
+    "z": 0
+   },
+   "featureId": "991da51d-cec7-4608-9e35-22e7c13618dc",
+   "featureTag": "16562be79cb0de5b",
+   "featureType": "face",
+   "machiningDirection": {
+    "x": -1,
+    "y": 0,
+    "z": 0
+   },
+   "regionIdxs": [
+    2
+   ]
+  },
+  {
+   "axis": {
+    "x": 0,
+    "y": 0,
+    "z": -1
+   },
+   "featureId": "b6ac7bc7-e2d0-4a68-930e-ec3e0a04e22b",
+   "featureTag": "34a28ad8fc848cf9",
+   "featureType": "face",
+   "machiningDirection": {
+    "x": 0,
+    "y": 0,
+    "z": -1
+   },
+   "regionIdxs": [
+    0
+   ]
+  },
+  {
+   "axis": {
+    "x": 0,
+    "y": 0,
+    "z": -1
+   },
+   "featureId": "32dc805a-f3f7-4437-b82e-1b58b9bb8d50",
+   "featureTag": "35e96d11626a3a66",
+   "featureType": "through_hole",
+   "machiningDirection": {
+    "x": 0,
+    "y": 0,
+    "z": -1
+   },
+   "regionIdxs": [
+    7
+   ]
+  },
+  {
+   "axis": {
+    "x": 0,
+    "y": 0,
+    "z": -1
+   },
+   "featureId": "cf4c788f-2b63-4495-a2f0-be5d5532000b",
+   "featureTag": "38e78f20b282a58c",
+   "featureType": "wall",
+   "machiningDirection": {
+    "x": 0,
+    "y": 0,
+    "z": -1
+   },
+   "regionIdxs": [
+    4
+   ]
+  },
+  {
+   "axis": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "featureId": "48f667e1-deef-4aac-8243-8cbbfdebdf70",
+   "featureTag": "3c3886665135981c",
+   "featureType": "blind_hole",
+   "machiningDirection": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "regionIdxs": [
+    8,
+    9
+   ]
+  },
+  {
+   "axis": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "featureId": "9e6b3c89-5eb4-4cff-8e3d-b826b5a0d9c8",
+   "featureTag": "3d3c2feb2d3fd8e6",
+   "featureType": "through_hole",
+   "machiningDirection": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "regionIdxs": [
+    7
+   ]
+  },
+  {
+   "axis": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "featureId": "52bfaf5d-7ad2-4493-9e7b-e3c6393bd015",
+   "featureTag": "403a51fa7d58440c",
+   "featureType": "wall",
+   "machiningDirection": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "regionIdxs": [
+    4
+   ]
+  },
+  {
+   "axis": {
+    "x": 1,
+    "y": 0,
+    "z": 0
+   },
+   "featureId": "3474064e-cda6-4d08-b93c-e9099f56e7ae",
+   "featureTag": "5a633a9250b595fd",
+   "featureType": "face",
+   "machiningDirection": {
+    "x": 1,
+    "y": 0,
+    "z": 0
+   },
+   "regionIdxs": [
+    4
+   ]
+  },
+  {
+   "axis": {
+    "x": -1,
+    "y": 0,
+    "z": 0
+   },
+   "featureId": "b265a053-a0d3-4ce0-a538-86599c05b9b0",
+   "featureTag": "70371068f78c3919",
+   "featureType": "wall",
+   "machiningDirection": {
+    "x": -1,
+    "y": 0,
+    "z": 0
+   },
+   "regionIdxs": [
+    1
+   ]
+  },
+  {
+   "axis": {
+    "x": 1,
+    "y": 0,
+    "z": 0
+   },
+   "featureId": "d50722c9-21ae-4660-b8bf-00fcc1d28727",
+   "featureTag": "7126bd8c602beb4a",
+   "featureType": "blind_hole",
+   "machiningDirection": {
+    "x": 1,
+    "y": 0,
+    "z": 0
+   },
+   "regionIdxs": [
+    19,
+    20
+   ]
+  },
+  {
+   "axis": {
+    "x": 1,
+    "y": 0,
+    "z": 0
+   },
+   "featureId": "46db330f-2086-4a65-8136-52c6d5015d8d",
+   "featureTag": "744ec702ff257799",
+   "featureType": "wall",
+   "machiningDirection": {
+    "x": 1,
+    "y": 0,
+    "z": 0
+   },
+   "regionIdxs": [
+    1
+   ]
+  },
+  {
+   "axis": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "featureId": "3c57b383-f115-4f15-8ff9-e0fd24084a5e",
+   "featureTag": "8d551bf6db7931e8",
+   "featureType": "face",
+   "machiningDirection": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "regionIdxs": [
+    1
+   ]
+  },
+  {
+   "axis": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "featureId": "f6d294d7-3baa-4b2a-874f-ab7e537c2551",
+   "featureTag": "95c4ad6e00e89c2e",
+   "featureType": "pocket",
+   "machiningDirection": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "regionIdxs": [
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18
+   ]
+  },
+  {
+   "axis": {
+    "x": 0,
+    "y": 0,
+    "z": -1
+   },
+   "featureId": "7bd75ca4-e785-44fc-8339-0cfb91e72128",
+   "featureTag": "98ece3185c4ce8fb",
+   "featureType": "wall",
+   "machiningDirection": {
+    "x": 0,
+    "y": 0,
+    "z": -1
+   },
+   "regionIdxs": [
+    3
+   ]
+  },
+  {
+   "axis": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "featureId": "ec96ae69-75b3-4a09-a893-53438298bdcc",
+   "featureTag": "a03fa5f22722877b",
+   "featureType": "wall",
+   "machiningDirection": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "regionIdxs": [
+    3
+   ]
+  },
+  {
+   "axis": {
+    "x": 0,
+    "y": 0,
+    "z": -1
+   },
+   "featureId": "65e2df96-b12f-4087-bb61-5182e37a2299",
+   "featureTag": "a67bc9755f1ec026",
+   "featureType": "profile",
+   "machiningDirection": {
+    "x": 0,
+    "y": 0,
+    "z": -1
+   },
+   "regionIdxs": [
+    2,
+    3,
+    4,
+    5
+   ]
+  },
+  {
+   "axis": {
+    "x": -1,
+    "y": 0,
+    "z": 0
+   },
+   "featureId": "c1a657a0-612a-483e-8562-a77f4b6152fe",
+   "featureTag": "b02c6879a3f7b23b",
+   "featureType": "wall",
+   "machiningDirection": {
+    "x": -1,
+    "y": 0,
+    "z": 0
+   },
+   "regionIdxs": [
+    3
+   ]
+  },
+  {
+   "axis": {
+    "x": -1,
+    "y": 0,
+    "z": 0
+   },
+   "featureId": "831596ed-679a-4711-8531-ede8681e2a5f",
+   "featureTag": "b18276cac6df8641",
+   "featureType": "profile",
+   "machiningDirection": {
+    "x": -1,
+    "y": 0,
+    "z": 0
+   },
+   "regionIdxs": [
+    0,
+    1,
+    3,
+    5
+   ]
+  },
+  {
+   "axis": {
+    "x": 1,
+    "y": 0,
+    "z": 0
+   },
+   "featureId": "75b5e77b-8aa5-41c1-9c5b-e6f08b40e3c5",
+   "featureTag": "b4441f13ab90f0bb",
+   "featureType": "wall",
+   "machiningDirection": {
+    "x": 1,
+    "y": 0,
+    "z": 0
+   },
+   "regionIdxs": [
+    3
+   ]
+  },
+  {
+   "axis": {
+    "x": -1,
+    "y": 0,
+    "z": 0
+   },
+   "featureId": "09e1c016-21f5-4ca5-b602-fa715ea45912",
+   "featureTag": "d03c6460a1567c88",
+   "featureType": "wall",
+   "machiningDirection": {
+    "x": -1,
+    "y": 0,
+    "z": 0
+   },
+   "regionIdxs": [
+    0
+   ]
+  },
+  {
+   "axis": {
+    "x": 1,
+    "y": 0,
+    "z": 0
+   },
+   "featureId": "8c39be77-cd73-4fe2-9333-0d8e669a41e4",
+   "featureTag": "d2b9f63cd87fbcc1",
+   "featureType": "profile",
+   "machiningDirection": {
+    "x": 1,
+    "y": 0,
+    "z": 0
+   },
+   "regionIdxs": [
+    0,
+    1,
+    3,
+    5
+   ]
+  },
+  {
+   "axis": {
+    "x": 1,
+    "y": 0,
+    "z": 0
+   },
+   "featureId": "f349e79b-fad0-44ad-9bd1-0b221569c065",
+   "featureTag": "d4541afaa8efbb08",
+   "featureType": "wall",
+   "machiningDirection": {
+    "x": 1,
+    "y": 0,
+    "z": 0
+   },
+   "regionIdxs": [
+    0
+   ]
+  },
+  {
+   "axis": {
+    "x": 0,
+    "y": 0,
+    "z": -1
+   },
+   "featureId": "99c69a66-3768-4ca7-8fc3-8fbb941fceb1",
+   "featureTag": "d5e41919b89ff6f7",
+   "featureType": "through_hole",
+   "machiningDirection": {
+    "x": 0,
+    "y": 0,
+    "z": -1
+   },
+   "regionIdxs": [
+    6
+   ]
+  },
+  {
+   "axis": {
+    "x": 0,
+    "y": 0,
+    "z": -1
+   },
+   "featureId": "dba40260-d194-4a3f-938e-c8d115455b9b",
+   "featureTag": "d8e23b2908b8621d",
+   "featureType": "wall",
+   "machiningDirection": {
+    "x": 0,
+    "y": 0,
+    "z": -1
+   },
+   "regionIdxs": [
+    5
+   ]
+  },
+  {
+   "axis": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "featureId": "31ca7116-96aa-4aee-adce-0b6f8d0a04bc",
+   "featureTag": "dd36dbf383759577",
+   "featureType": "through_hole",
+   "machiningDirection": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "regionIdxs": [
+    6
+   ]
+  },
+  {
+   "axis": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "featureId": "5188a619-1719-4658-8735-f067e5997bdb",
+   "featureTag": "e034fe02d38e009d",
+   "featureType": "wall",
+   "machiningDirection": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "regionIdxs": [
+    5
+   ]
+  },
+  {
+   "axis": {
+    "x": -1,
+    "y": 0,
+    "z": 0
+   },
+   "featureId": "88eaa353-abe2-44d8-8ca3-11e2a89f2836",
+   "featureTag": "f021c08a50632b5d",
+   "featureType": "wall",
+   "machiningDirection": {
+    "x": -1,
+    "y": 0,
+    "z": 0
+   },
+   "regionIdxs": [
+    5
+   ]
+  },
+  {
+   "axis": {
+    "x": 1,
+    "y": 0,
+    "z": 0
+   },
+   "featureId": "f6895d6d-ad5e-431d-b632-390328fb6905",
+   "featureTag": "f439772457fc69dd",
+   "featureType": "wall",
+   "machiningDirection": {
+    "x": 1,
+    "y": 0,
+    "z": 0
+   },
+   "regionIdxs": [
+    5
+   ]
+  },
+  {
+   "axis": {
+    "x": 0,
+    "y": 0,
+    "z": -1
+   },
+   "featureId": "6ab56fc1-9ca4-4988-bcd5-9cedf784bb63",
+   "featureTag": "f8f2371006172c6a",
+   "featureType": "wall",
+   "machiningDirection": {
+    "x": 0,
+    "y": 0,
+    "z": -1
+   },
+   "regionIdxs": [
+    2
+   ]
+  }
+ ],
+ "filename": "919ac91bcdeea6e854ec2ba572301dceeffb37828831feeee861f10159f3543e.step",
+ "jobId": "0237491b-7afd-4ab6-806e-e4822e8c3dc9",
+ "kernelVersion": "0.36.0",
+ "meshGlbUrl": null,
+ "meshPointCount": 909,
+ "meshStlUrl": null,
+ "meshTriangleCount": 1822,
+ "partId": "2d9598ee-c31b-4529-bfcc-ac401c74045b",
+ "preparationId": "c21fdbd2887ebd6c",
+ "regions": [
+  {
+   "area": 1767.6270072741565,
+   "idx": 0,
+   "shapeKind": "Plane",
+   "splitOrigin": 0,
+   "triangleEnd": 272,
+   "triangleStart": 0
+  },
+  {
+   "area": 1569.905124544251,
+   "idx": 1,
+   "shapeKind": "Plane",
+   "splitOrigin": 1,
+   "triangleEnd": 884,
+   "triangleStart": 272
+  },
+  {
+   "area": 380.00000000000006,
+   "idx": 2,
+   "shapeKind": "Plane",
+   "splitOrigin": 2,
+   "triangleEnd": 892,
+   "triangleStart": 884
+  },
+  {
+   "area": 480.00000000000045,
+   "idx": 3,
+   "shapeKind": "Plane",
+   "splitOrigin": 3,
+   "triangleEnd": 902,
+   "triangleStart": 892
+  },
+  {
+   "area": 367.4908111386643,
+   "idx": 4,
+   "shapeKind": "Plane",
+   "splitOrigin": 4,
+   "triangleEnd": 1024,
+   "triangleStart": 902
+  },
+  {
+   "area": 480.00000000000045,
+   "idx": 5,
+   "shapeKind": "Plane",
+   "splitOrigin": 5,
+   "triangleEnd": 1032,
+   "triangleStart": 1024
+  },
+  {
+   "area": 188.34906088649134,
+   "idx": 6,
+   "shapeKind": "Cylinder",
+   "splitOrigin": 6,
+   "triangleEnd": 1124,
+   "triangleStart": 1032
+  },
+  {
+   "area": 188.34906088649123,
+   "idx": 7,
+   "shapeKind": "Cylinder",
+   "splitOrigin": 7,
+   "triangleEnd": 1216,
+   "triangleStart": 1124
+  },
+  {
+   "area": 19.561797435622893,
+   "idx": 8,
+   "shapeKind": "Plane",
+   "splitOrigin": 8,
+   "triangleEnd": 1282,
+   "triangleStart": 1216
+  },
+  {
+   "area": 94.1599179188946,
+   "idx": 9,
+   "shapeKind": "Cylinder",
+   "splitOrigin": 9,
+   "triangleEnd": 1366,
+   "triangleStart": 1282
+  },
+  {
+   "area": 178.1600852942819,
+   "idx": 10,
+   "shapeKind": "Plane",
+   "splitOrigin": 10,
+   "triangleEnd": 1516,
+   "triangleStart": 1366
+  },
+  {
+   "area": 25.119560362261936,
+   "idx": 11,
+   "shapeKind": "Cylinder",
+   "splitOrigin": 11,
+   "triangleEnd": 1544,
+   "triangleStart": 1516
+  },
+  {
+   "area": 16.00000000000002,
+   "idx": 12,
+   "shapeKind": "Plane",
+   "splitOrigin": 12,
+   "triangleEnd": 1556,
+   "triangleStart": 1544
+  },
+  {
+   "area": 25.119560362261943,
+   "idx": 13,
+   "shapeKind": "Cylinder",
+   "splitOrigin": 13,
+   "triangleEnd": 1584,
+   "triangleStart": 1556
+  },
+  {
+   "area": 32.00000000000002,
+   "idx": 14,
+   "shapeKind": "Plane",
+   "splitOrigin": 14,
+   "triangleEnd": 1600,
+   "triangleStart": 1584
+  },
+  {
+   "area": 25.119560362261943,
+   "idx": 15,
+   "shapeKind": "Cylinder",
+   "splitOrigin": 15,
+   "triangleEnd": 1628,
+   "triangleStart": 1600
+  },
+  {
+   "area": 16.00000000000002,
+   "idx": 16,
+   "shapeKind": "Plane",
+   "splitOrigin": 16,
+   "triangleEnd": 1640,
+   "triangleStart": 1628
+  },
+  {
+   "area": 25.11956036226194,
+   "idx": 17,
+   "shapeKind": "Cylinder",
+   "splitOrigin": 17,
+   "triangleEnd": 1668,
+   "triangleStart": 1640
+  },
+  {
+   "area": 32.00000000000002,
+   "idx": 18,
+   "shapeKind": "Plane",
+   "splitOrigin": 18,
+   "triangleEnd": 1684,
+   "triangleStart": 1668
+  },
+  {
+   "area": 12.509188861335753,
+   "idx": 19,
+   "shapeKind": "Plane",
+   "splitOrigin": 19,
+   "triangleEnd": 1746,
+   "triangleStart": 1684
+  },
+  {
+   "area": 100.4164840943561,
+   "idx": 20,
+   "shapeKind": "Cylinder",
+   "splitOrigin": 20,
+   "triangleEnd": 1822,
+   "triangleStart": 1746
+  }
+ ],
+ "reportId": "93fde222-7337-4334-b74c-8fe1a864c194",
+ "thumbnailUrl": null,
+ "turnability": {
+  "kind": "NoAxis"
+ },
+ "turning": {
+  "axis": {
+   "direction": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "location": {
+    "x": -14.000000000000005,
+    "y": -8.999999999999993,
+    "z": 0
+   },
+   "radial": {
+    "x": 1,
+    "y": 0,
+    "z": 0
+   }
+  },
+  "kind": "BelowThreshold",
+  "turnability": 0.276198304925013
+ },
+ "units": {
+  "angle": "deg",
+  "length": "mm"
+ }
+}

@@ -1,0 +1,588 @@
+{
+ "doneRegions": null,
+ "issues": [
+  {
+   "area": 3588.043491368514,
+   "features": [
+    {
+     "cause": "ToolsRefused",
+     "featureTag": "44f9e9d0eccaea",
+     "owed": [
+      "Rough",
+      "Finish"
+     ],
+     "rejections": []
+    },
+    {
+     "cause": "ToolsRefused",
+     "featureTag": "df48ae2dbc029a6",
+     "owed": [
+      "Rough",
+      "Finish"
+     ],
+     "rejections": []
+    },
+    {
+     "cause": "ToolsRefused",
+     "featureTag": "403a51fa7d58440c",
+     "owed": [
+      "Rough",
+      "Finish"
+     ],
+     "rejections": []
+    },
+    {
+     "cause": "ToolsRefused",
+     "featureTag": "a03fa5f22722877b",
+     "owed": [
+      "Rough",
+      "Finish"
+     ],
+     "rejections": []
+    },
+    {
+     "cause": "ToolsRefused",
+     "featureTag": "e034fe02d38e009d",
+     "owed": [
+      "Rough",
+      "Finish"
+     ],
+     "rejections": []
+    }
+   ],
+   "kind": "OutOfPlay",
+   "regionCount": 7,
+   "unattributedRegionCount": 3
+  }
+ ],
+ "jobId": "97525a61-bedc-414b-b626-d7096f0e776a",
+ "kernelVersion": "0.36.0",
+ "level": "toolpathed",
+ "material": "Aluminum",
+ "partId": "2d9598ee-c31b-4529-bfcc-ac401c74045b",
+ "planId": "71dc3d2f-621b-50fd-8741-8ab28bdcb75a",
+ "planSpec": {
+  "additionalDirections": [],
+  "preparationId": "c21fdbd2887ebd6c",
+  "setups": [
+   {
+    "direction": {
+     "x": 0,
+     "y": 0,
+     "z": 1
+    },
+    "exclusiveRegions": [],
+    "features": [
+     {
+      "featureType": "through_hole",
+      "regions": [
+       6
+      ]
+     },
+     {
+      "featureType": "through_hole",
+      "regions": [
+       7
+      ]
+     },
+     {
+      "featureType": "blind_hole",
+      "regions": [
+       8,
+       9
+      ]
+     },
+     {
+      "featureType": "pocket",
+      "regions": [
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18
+      ]
+     },
+     {
+      "featureType": "face",
+      "regions": [
+       1
+      ]
+     }
+    ]
+   }
+  ],
+  "skippedRegions": []
+ },
+ "setupPlan": {
+  "setups": [
+   {
+    "orientations": [
+     {
+      "direction": {
+       "x": 0,
+       "y": 0,
+       "z": 1
+      },
+      "features": [
+       "dd36dbf383759577",
+       "3d3c2feb2d3fd8e6",
+       "3c3886665135981c",
+       "95c4ad6e00e89c2e",
+       "8d551bf6db7931e8"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "setups": [
+  {
+   "actions": [
+    {
+     "actionId": "d1707c6d-9ffe-4aab-927c-2bca6d3b4c02",
+     "featureTags": [
+      "8d551bf6db7931e8"
+     ],
+     "feedSpeed": {
+      "cuttingFeedRate": 2700,
+      "spindleSpeed": 15000,
+      "stepdown": 5.56118316819828,
+      "stepover": 5.1
+     },
+     "idx": 0,
+     "intent": "Rough",
+     "tool": {
+      "diameter": 6,
+      "fluteCount": 3,
+      "fluteLength": 13,
+      "key": "f16fc51603b85bc2",
+      "kind": "FlatEndmill",
+      "name": "Fixture flat end mill 6mm",
+      "stickout": 20
+     },
+     "toolKey": "f16fc51603b85bc2",
+     "toolName": "Fixture flat end mill 6mm"
+    },
+    {
+     "actionId": "46f397af-1b48-4516-810f-9cfd4d0d9e54",
+     "featureTags": [
+      "95c4ad6e00e89c2e"
+     ],
+     "feedSpeed": {
+      "cuttingFeedRate": 3630.0436710117124,
+      "spindleSpeed": 15000,
+      "stepdown": 4.000000000000002,
+      "stepover": 1.6227287765499898
+     },
+     "idx": 1,
+     "intent": "AdaptiveRough",
+     "tool": {
+      "diameter": 6,
+      "fluteCount": 3,
+      "fluteLength": 13,
+      "key": "f16fc51603b85bc2",
+      "kind": "FlatEndmill",
+      "name": "Fixture flat end mill 6mm",
+      "stickout": 20
+     },
+     "toolKey": "f16fc51603b85bc2",
+     "toolName": "Fixture flat end mill 6mm"
+    },
+    {
+     "actionId": "bb5be216-ec33-45c4-94dc-74e25bc0a4ee",
+     "featureTags": [
+      "8d551bf6db7931e8"
+     ],
+     "feedSpeed": {
+      "cuttingFeedRate": 2700,
+      "spindleSpeed": 15000,
+      "stepdown": 1.074717130946867,
+      "stepover": 5.1
+     },
+     "idx": 2,
+     "intent": "Finish",
+     "tool": {
+      "diameter": 6,
+      "fluteCount": 3,
+      "fluteLength": 13,
+      "key": "f16fc51603b85bc2",
+      "kind": "FlatEndmill",
+      "name": "Fixture flat end mill 6mm",
+      "stickout": 20
+     },
+     "toolKey": "f16fc51603b85bc2",
+     "toolName": "Fixture flat end mill 6mm"
+    },
+    {
+     "actionId": "3ecc9cd0-d463-4957-84a8-57f497203e1f",
+     "featureTags": [
+      "95c4ad6e00e89c2e"
+     ],
+     "feedSpeed": {
+      "cuttingFeedRate": 2700,
+      "spindleSpeed": 15000,
+      "stepdown": 1.074717130946867,
+      "stepover": 2.9399999999999995
+     },
+     "idx": 3,
+     "intent": "FinishFloor",
+     "tool": {
+      "diameter": 6,
+      "fluteCount": 3,
+      "fluteLength": 13,
+      "key": "f16fc51603b85bc2",
+      "kind": "FlatEndmill",
+      "name": "Fixture flat end mill 6mm",
+      "stickout": 20
+     },
+     "toolKey": "f16fc51603b85bc2",
+     "toolName": "Fixture flat end mill 6mm"
+    },
+    {
+     "actionId": "dde439e6-70e1-44a9-94b0-b382811c2989",
+     "featureTags": [
+      "95c4ad6e00e89c2e"
+     ],
+     "feedSpeed": {
+      "cuttingFeedRate": 1979.9999999999998,
+      "spindleSpeed": 15000,
+      "stepdown": 4.000000000000002,
+      "stepover": 0.17
+     },
+     "idx": 4,
+     "intent": "FinishWall",
+     "tool": {
+      "diameter": 6,
+      "fluteCount": 3,
+      "fluteLength": 13,
+      "key": "f16fc51603b85bc2",
+      "kind": "FlatEndmill",
+      "name": "Fixture flat end mill 6mm",
+      "stickout": 20
+     },
+     "toolKey": "f16fc51603b85bc2",
+     "toolName": "Fixture flat end mill 6mm"
+    },
+    {
+     "actionId": "dab6f49d-827b-4e64-b06e-196357f4cfad",
+     "featureTags": [
+      "dd36dbf383759577",
+      "3d3c2feb2d3fd8e6"
+     ],
+     "feedSpeed": {
+      "cuttingFeedRate": 335.75739897236525,
+      "spindleSpeed": 4042.5355545341417,
+      "stepdown": 10.000000000000004
+     },
+     "idx": 5,
+     "intent": "Finish",
+     "tool": {
+      "diameter": 6,
+      "fluteCount": 2,
+      "fluteLength": 28,
+      "key": "9febe7b3dc4b2837",
+      "kind": "DrillBit",
+      "name": "Fixture drill 6mm",
+      "stickout": 32,
+      "tipAngleDeg": 118
+     },
+     "toolKey": "9febe7b3dc4b2837",
+     "toolName": "Fixture drill 6mm"
+    },
+    {
+     "actionId": "e68cfbdd-8062-4a9e-a6b0-731aae7a4460",
+     "featureTags": [
+      "3c3886665135981c"
+     ],
+     "feedSpeed": {
+      "cuttingFeedRate": 335.75739897236537,
+      "spindleSpeed": 4851.042665440971,
+      "stepdown": 6.000000000000003
+     },
+     "idx": 6,
+     "intent": "Finish",
+     "tool": {
+      "diameter": 5,
+      "fluteCount": 2,
+      "fluteLength": 26,
+      "key": "2a98821ad5ece5d1",
+      "kind": "DrillBit",
+      "name": "Fixture drill 5mm",
+      "stickout": 30,
+      "tipAngleDeg": 118
+     },
+     "toolKey": "2a98821ad5ece5d1",
+     "toolName": "Fixture drill 5mm"
+    }
+   ],
+   "direction": {
+    "x": 0,
+    "y": 0,
+    "z": 1
+   },
+   "idx": 0,
+   "unmachined": []
+  }
+ ],
+ "spoilboardHeight": null,
+ "stock": {
+  "input": {
+   "frame": {
+    "axis": {
+     "x": 0,
+     "y": 0,
+     "z": 1
+    },
+    "location": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "refDirection": {
+     "x": 1,
+     "y": 0,
+     "z": 0
+    }
+   },
+   "lower": {
+    "x": -25,
+    "y": -20,
+    "z": -10
+   },
+   "mode": "placedBox",
+   "upper": {
+    "x": 25,
+    "y": 20,
+    "z": 2
+   }
+  },
+  "resolved": {
+   "frame": {
+    "axis": {
+     "x": 0,
+     "y": 0,
+     "z": 1
+    },
+    "location": {
+     "x": 0,
+     "y": 0,
+     "z": 0
+    },
+    "refDirection": {
+     "x": 1,
+     "y": 0,
+     "z": 0
+    }
+   },
+   "lower": {
+    "x": -25,
+    "y": -20,
+    "z": -10
+   },
+   "shape": "box",
+   "upper": {
+    "x": 25,
+    "y": 20,
+    "z": 2
+   }
+  }
+ },
+ "toolLibraries": [
+  {
+   "toolLibraryId": "92a58884-3d8b-4d7f-b0bc-d4967576a011"
+  }
+ ],
+ "tools": {
+  "2a98821ad5ece5d1": {
+   "assembly": {
+    "collet": null,
+    "holder": {
+     "boreDiameter": 5,
+     "clamping": "bore",
+     "description": "Synthetic collet holder",
+     "gaugeLength": 60,
+     "guid": "da97981c-3e7d-59c7-bbf3-816df9ed29df",
+     "layers": [
+      {
+       "bottomDiameter": 20,
+       "thickness": 20,
+       "topDiameter": 32
+      },
+      {
+       "bottomDiameter": 32,
+       "thickness": 25,
+       "topDiameter": 32
+      },
+      {
+       "bottomDiameter": 44,
+       "thickness": 15,
+       "topDiameter": 44
+      }
+     ],
+     "name": "Synthetic collet holder",
+     "unitSystem": "millimeters"
+    },
+    "number": 3,
+    "stickout": 30,
+    "tool": {
+     "coolantThrough": false,
+     "description": "Fixture drill 5mm",
+     "diameter": 5,
+     "fluteCount": 2,
+     "fluteLength": 26,
+     "guid": "7b11e934-c478-5756-83eb-6001cc94d73e",
+     "hand": "right",
+     "kind": "DrillBit",
+     "name": "Fixture drill 5mm",
+     "shaft": [
+      {
+       "bottomDiameter": 5,
+       "thickness": 36,
+       "topDiameter": 5
+      }
+     ],
+     "substrate": "carbide",
+     "tipAngleDeg": 118,
+     "type": "solid",
+     "unitSystem": "millimeters"
+    }
+   },
+   "key": "2a98821ad5ece5d1",
+   "source": {
+    "entry": 2,
+    "guid": "7b11e934-c478-5756-83eb-6001cc94d73e",
+    "kind": "fusion",
+    "toolLibraryId": "92a58884-3d8b-4d7f-b0bc-d4967576a011"
+   }
+  },
+  "9febe7b3dc4b2837": {
+   "assembly": {
+    "collet": null,
+    "holder": {
+     "boreDiameter": 6,
+     "clamping": "bore",
+     "description": "Synthetic collet holder",
+     "gaugeLength": 60,
+     "guid": "da97981c-3e7d-59c7-bbf3-816df9ed29df",
+     "layers": [
+      {
+       "bottomDiameter": 20,
+       "thickness": 20,
+       "topDiameter": 32
+      },
+      {
+       "bottomDiameter": 32,
+       "thickness": 25,
+       "topDiameter": 32
+      },
+      {
+       "bottomDiameter": 44,
+       "thickness": 15,
+       "topDiameter": 44
+      }
+     ],
+     "name": "Synthetic collet holder",
+     "unitSystem": "millimeters"
+    },
+    "number": 2,
+    "stickout": 32,
+    "tool": {
+     "coolantThrough": false,
+     "description": "Fixture drill 6mm",
+     "diameter": 6,
+     "fluteCount": 2,
+     "fluteLength": 28,
+     "guid": "112b2bd8-b91c-5e06-ad8c-77af020ab65a",
+     "hand": "right",
+     "kind": "DrillBit",
+     "name": "Fixture drill 6mm",
+     "shaft": [
+      {
+       "bottomDiameter": 6,
+       "thickness": 38,
+       "topDiameter": 6
+      }
+     ],
+     "substrate": "carbide",
+     "tipAngleDeg": 118,
+     "type": "solid",
+     "unitSystem": "millimeters"
+    }
+   },
+   "key": "9febe7b3dc4b2837",
+   "source": {
+    "entry": 1,
+    "guid": "112b2bd8-b91c-5e06-ad8c-77af020ab65a",
+    "kind": "fusion",
+    "toolLibraryId": "92a58884-3d8b-4d7f-b0bc-d4967576a011"
+   }
+  },
+  "f16fc51603b85bc2": {
+   "assembly": {
+    "collet": null,
+    "holder": {
+     "boreDiameter": 6,
+     "clamping": "bore",
+     "description": "Synthetic collet holder",
+     "gaugeLength": 60,
+     "guid": "da97981c-3e7d-59c7-bbf3-816df9ed29df",
+     "layers": [
+      {
+       "bottomDiameter": 20,
+       "thickness": 20,
+       "topDiameter": 32
+      },
+      {
+       "bottomDiameter": 32,
+       "thickness": 25,
+       "topDiameter": 32
+      },
+      {
+       "bottomDiameter": 44,
+       "thickness": 15,
+       "topDiameter": 44
+      }
+     ],
+     "name": "Synthetic collet holder",
+     "unitSystem": "millimeters"
+    },
+    "number": 5,
+    "stickout": 20,
+    "tool": {
+     "coolantThrough": false,
+     "description": "Fixture flat end mill 6mm",
+     "diameter": 6,
+     "fluteCount": 3,
+     "fluteLength": 13,
+     "guid": "9a6853dc-022b-59c7-a831-9606b303068e",
+     "hand": "right",
+     "kind": "FlatEndmill",
+     "name": "Fixture flat end mill 6mm",
+     "shaft": [
+      {
+       "bottomDiameter": 6,
+       "thickness": 44,
+       "topDiameter": 6
+      }
+     ],
+     "substrate": "carbide",
+     "type": "solid",
+     "unitSystem": "millimeters"
+    }
+   },
+   "key": "f16fc51603b85bc2",
+   "source": {
+    "entry": 4,
+    "guid": "9a6853dc-022b-59c7-a831-9606b303068e",
+    "kind": "fusion",
+    "toolLibraryId": "92a58884-3d8b-4d7f-b0bc-d4967576a011"
+   }
+  }
+ },
+ "trimmedFeatures": [],
+ "workholding": "syntheticVise"
+}

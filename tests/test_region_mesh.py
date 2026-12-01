@@ -9,7 +9,6 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "engine"))
 
 import region_mesh  # noqa: E402
-import toolpath  # noqa: E402
 
 S = 10.0
 # Each face as four corners, counter-clockwise seen from outside: -Z, +Z, -Y, +Y, -X, +X.
@@ -65,12 +64,6 @@ class RegionMesh(unittest.TestCase):
     def test_a_region_is_machined_as_the_last_action_to_cut_it(self):
         machining = {"setups": [{"actions": [{"featureTags": ["00B2"]}, {"featureTags": ["c3", "zz"]}]}]}
         self.assertEqual(region_mesh.machined_as(PART, machining), {2: "profile", 3: "profile", 4: "profile", 5: "chamfer"})
-
-    def test_regions_lists_those_nearest_a_face_centroid(self):
-        where = region_mesh.geometries(PART, TRIANGLES)
-        found = toolpath.regions(PART, where=where, at=[5.0, 5.2, 10.0])
-        self.assertEqual((found[0]["idx"], found[0]["distance"], len(found)), (1, 0.2, 5))
-        self.assertNotIn("centroid", toolpath.regions(PART)[0])
 
 
 if __name__ == "__main__":

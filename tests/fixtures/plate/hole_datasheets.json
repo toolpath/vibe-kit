@@ -1,0 +1,218 @@
+{
+ "drill_actions": [
+  {
+   "action_id": "4c6ac08d-87c8-4504-932d-7ab3150c526e",
+   "feature_tags": [
+    "dd36dbf383759577",
+    "3d3c2feb2d3fd8e6"
+   ],
+   "intent": "Finish",
+   "tool_entry": 1,
+   "tool_guid": "112b2bd8-b91c-5e06-ad8c-77af020ab65a"
+  },
+  {
+   "action_id": "9e5869e9-6ced-42be-aca4-45c4c38fe81c",
+   "feature_tags": [
+    "3c3886665135981c"
+   ],
+   "intent": "Finish",
+   "tool_entry": 2,
+   "tool_guid": "7b11e934-c478-5756-83eb-6001cc94d73e"
+  }
+ ],
+ "holes": [
+  {
+   "diameter_mm": 5.999999999999978,
+   "feature_id": "48c0702b-15e6-4f6a-a0f0-25080f2fb927",
+   "feature_type": "through_hole",
+   "is_counterbore": false,
+   "tag": "35e96d11626a3a66",
+   "threaded": false,
+   "tool_frame": {
+    "axis": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "location": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "ref_direction": [
+     -1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "top_center": [
+    -14.000000000000005,
+    8.999999999999993,
+    -10.000000000000004
+   ],
+   "z_max_mm": 10.000000000000004,
+   "z_min_mm": 0.0
+  },
+  {
+   "diameter_mm": 5.0,
+   "feature_id": "ae1c799d-18f4-4af1-9a24-306a6fd9dcab",
+   "feature_type": "blind_hole",
+   "is_counterbore": false,
+   "tag": "3c3886665135981c",
+   "threaded": false,
+   "tool_frame": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "location": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "ref_direction": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "top_center": [
+    2.000000000000001,
+    -8.999999999999993,
+    0.0
+   ],
+   "z_max_mm": 0.0,
+   "z_min_mm": -6.000000000000003
+  },
+  {
+   "diameter_mm": 5.999999999999978,
+   "feature_id": "26276906-389b-40ed-a888-eb388eaba7eb",
+   "feature_type": "through_hole",
+   "is_counterbore": false,
+   "tag": "3d3c2feb2d3fd8e6",
+   "threaded": false,
+   "tool_frame": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "location": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "ref_direction": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "top_center": [
+    -14.000000000000005,
+    8.999999999999993,
+    0.0
+   ],
+   "z_max_mm": 0.0,
+   "z_min_mm": -10.000000000000004
+  },
+  {
+   "diameter_mm": 3.9999999999999964,
+   "feature_id": "566e0de8-ae98-433d-9b4c-442ab3c47616",
+   "feature_type": "blind_hole",
+   "is_counterbore": false,
+   "tag": "7126bd8c602beb4a",
+   "threaded": false,
+   "tool_frame": {
+    "axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "location": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "ref_direction": [
+     0.0,
+     -1.0,
+     0.0
+    ]
+   },
+   "top_center": [
+    24.00000000000001,
+    -8.999999999999993,
+    -4.999999999999989
+   ],
+   "z_max_mm": 24.00000000000001,
+   "z_min_mm": 16.000000000000007
+  },
+  {
+   "diameter_mm": 5.999999999999978,
+   "feature_id": "345d3560-ef59-46bf-b652-172ac279158e",
+   "feature_type": "through_hole",
+   "is_counterbore": false,
+   "tag": "d5e41919b89ff6f7",
+   "threaded": false,
+   "tool_frame": {
+    "axis": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "location": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "ref_direction": [
+     -1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "top_center": [
+    -14.000000000000005,
+    -8.999999999999993,
+    -10.000000000000004
+   ],
+   "z_max_mm": 10.000000000000004,
+   "z_min_mm": 0.0
+  },
+  {
+   "diameter_mm": 5.999999999999978,
+   "feature_id": "1d31107d-76d2-4908-a53d-5259cf9d5432",
+   "feature_type": "through_hole",
+   "is_counterbore": false,
+   "tag": "dd36dbf383759577",
+   "threaded": false,
+   "tool_frame": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "location": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "ref_direction": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "top_center": [
+    -14.000000000000005,
+    -8.999999999999993,
+    0.0
+   ],
+   "z_max_mm": 0.0,
+   "z_min_mm": -10.000000000000004
+  }
+ ],
+ "source": "Engine datasheets of the CAM Kit fixture plate (kernel 0.36.0, report 9ac75b6f-44f9-4947-8eaf-16fa14e038a7)"
+}

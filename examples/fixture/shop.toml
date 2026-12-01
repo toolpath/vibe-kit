@@ -1,0 +1,24 @@
+# Synthetic shop inputs for the CAM Kit fixture plate (the plan's sample).
+# Stock axes and origin are in part space and its corners in that stock frame;
+# the setup frame is in Fusion world space (the root-body plate is at identity).
+schema_version = 1
+material = "Aluminum"
+workholding = "syntheticVise"
+
+[stock]
+origin_mm = [0, 0, 0]
+x_axis = [1, 0, 0]
+z_axis = [0, 0, 1]
+lower_mm = [-25, -20, -10]
+upper_mm = [25, 20, 2]
+
+[frame]
+origin_mm = [0, 0, 2]
+x_axis = [1, 0, 0]
+z_axis = [0, 0, 1]
+
+[library]
+source = "document"
+
+[machine]
+max_rpm = 8000

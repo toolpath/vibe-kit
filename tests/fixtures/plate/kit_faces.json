@@ -1,0 +1,3623 @@
+{
+ "body_name": "Body1",
+ "body_revision": "d8ea030d-3b05-49f3-869b-c1290a52d223",
+ "faces": [
+  {
+   "area_mm2": 100.53096491487335,
+   "cylinder": {
+    "axis": [
+     -1.0,
+     0.0,
+     0.0
+    ],
+    "origin_mm": [
+     24.000000000000004,
+     -9.0,
+     -5.0
+    ],
+    "radius_mm": 1.9999999999999996
+   },
+   "face_index": 0,
+   "is_param_reversed": true,
+   "loops": [
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 1,
+       "circle": {
+        "center_mm": [
+         16.000000000000004,
+         -9.0,
+         -5.0
+        ],
+        "normal": [
+         -1.0,
+         -0.0,
+         -0.0
+        ],
+        "radius_mm": 1.9999999999999996
+       },
+       "curve_type": "circle",
+       "end_mm": [
+        16.000000000000004,
+        -9.0,
+        -3.0000000000000004
+       ],
+       "length_mm": 12.56637061435917,
+       "mid_mm": [
+        16.000000000000004,
+        -9.0,
+        -7.0
+       ],
+       "opposed_to_edge": false,
+       "start_mm": [
+        16.000000000000004,
+        -9.0,
+        -3.0000000000000004
+       ]
+      }
+     ],
+     "is_outer": true
+    },
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 16,
+       "circle": {
+        "center_mm": [
+         24.000000000000004,
+         -9.0,
+         -5.0
+        ],
+        "normal": [
+         -1.0,
+         0.0,
+         -0.0
+        ],
+        "radius_mm": 1.9999999999999996
+       },
+       "curve_type": "circle",
+       "end_mm": [
+        24.000000000000004,
+        -9.0,
+        -3.0000000000000004
+       ],
+       "length_mm": 12.56637061435917,
+       "mid_mm": [
+        24.000000000000004,
+        -9.0,
+        -7.0
+       ],
+       "opposed_to_edge": true,
+       "start_mm": [
+        24.000000000000004,
+        -9.0,
+        -3.0000000000000004
+       ]
+      }
+     ],
+     "is_outer": true
+    }
+   ],
+   "normal_at_point": [
+    0.0,
+    1.0,
+    6.123233995736766e-17
+   ],
+   "point_mm": [
+    20.000000000000004,
+    -11.0,
+    -5.0
+   ],
+   "surface_type": "cylinder"
+  },
+  {
+   "area_mm2": 12.566370614359165,
+   "face_index": 1,
+   "is_param_reversed": false,
+   "loops": [
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 0,
+       "circle": {
+        "center_mm": [
+         16.000000000000004,
+         -9.0,
+         -5.0
+        ],
+        "normal": [
+         -1.0,
+         -0.0,
+         -0.0
+        ],
+        "radius_mm": 1.9999999999999996
+       },
+       "curve_type": "circle",
+       "end_mm": [
+        16.000000000000004,
+        -9.0,
+        -3.0000000000000004
+       ],
+       "length_mm": 12.56637061435917,
+       "mid_mm": [
+        16.000000000000004,
+        -9.0,
+        -7.0
+       ],
+       "opposed_to_edge": true,
+       "start_mm": [
+        16.000000000000004,
+        -9.0,
+        -3.0000000000000004
+       ]
+      }
+     ],
+     "is_outer": true
+    }
+   ],
+   "normal_at_point": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "plane": {
+    "normal": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "origin_mm": [
+     16.000000000000004,
+     -9.000000000000002,
+     -5.0
+    ]
+   },
+   "point_mm": [
+    16.000000000000004,
+    -9.000000000000002,
+    -5.0
+   ],
+   "surface_type": "plane"
+  },
+  {
+   "area_mm2": 32.00000000000001,
+   "face_index": 2,
+   "is_param_reversed": true,
+   "loops": [
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 19,
+       "curve_type": "line",
+       "end_mm": [
+        7.999999999999999,
+        0.9999999999999998,
+        0.0
+       ],
+       "length_mm": 8.000000000000002,
+       "line": {
+        "end_mm": [
+         7.999999999999999,
+         0.9999999999999998,
+         0.0
+        ],
+        "start_mm": [
+         16.0,
+         0.9999999999999998,
+         0.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        16.0,
+        0.9999999999999998,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 3,
+       "curve_type": "line",
+       "end_mm": [
+        16.0,
+        0.9999999999999998,
+        -4.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         16.0,
+         0.9999999999999998,
+         -4.0
+        ],
+        "start_mm": [
+         16.0,
+         0.9999999999999998,
+         0.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        16.0,
+        0.9999999999999998,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 10,
+       "curve_type": "line",
+       "end_mm": [
+        7.999999999999999,
+        0.9999999999999998,
+        -4.0
+       ],
+       "length_mm": 8.0,
+       "line": {
+        "end_mm": [
+         7.999999999999999,
+         0.9999999999999998,
+         -4.0
+        ],
+        "start_mm": [
+         16.0,
+         0.9999999999999998,
+         -4.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        16.0,
+        0.9999999999999998,
+        -4.0
+       ]
+      },
+      {
+       "adjacent_face_index": 9,
+       "curve_type": "line",
+       "end_mm": [
+        7.999999999999999,
+        0.9999999999999998,
+        -4.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         7.999999999999999,
+         0.9999999999999998,
+         -4.0
+        ],
+        "start_mm": [
+         7.999999999999999,
+         0.9999999999999998,
+         0.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        7.999999999999999,
+        0.9999999999999998,
+        0.0
+       ]
+      }
+     ],
+     "is_outer": true
+    }
+   ],
+   "normal_at_point": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "plane": {
+    "normal": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "origin_mm": [
+     16.0,
+     1.0,
+     0.0
+    ]
+   },
+   "point_mm": [
+    12.0,
+    1.0,
+    -2.0
+   ],
+   "surface_type": "plane"
+  },
+  {
+   "area_mm2": 25.13274122871835,
+   "cylinder": {
+    "axis": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "origin_mm": [
+     16.0,
+     5.0,
+     0.0
+    ],
+    "radius_mm": 4.0
+   },
+   "face_index": 3,
+   "is_param_reversed": true,
+   "loops": [
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 19,
+       "arc": {
+        "center_mm": [
+         16.0,
+         5.0,
+         0.0
+        ],
+        "end_mm": [
+         16.0,
+         0.9999999999999998,
+         0.0
+        ],
+        "normal": [
+         0.0,
+         -0.0,
+         -1.0
+        ],
+        "radius_mm": 4.0,
+        "start_mm": [
+         20.0,
+         5.0,
+         0.0
+        ]
+       },
+       "curve_type": "arc",
+       "end_mm": [
+        16.0,
+        0.9999999999999998,
+        0.0
+       ],
+       "length_mm": 6.283185307179586,
+       "mid_mm": [
+        18.82842712474619,
+        2.1715728752538093,
+        0.0
+       ],
+       "opposed_to_edge": true,
+       "start_mm": [
+        20.0,
+        5.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 4,
+       "curve_type": "line",
+       "end_mm": [
+        20.0,
+        5.0,
+        -4.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         20.0,
+         5.0,
+         -4.0
+        ],
+        "start_mm": [
+         20.0,
+         5.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        20.0,
+        5.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 10,
+       "arc": {
+        "center_mm": [
+         16.0,
+         5.0,
+         -4.0
+        ],
+        "end_mm": [
+         16.0,
+         0.9999999999999998,
+         -4.0
+        ],
+        "normal": [
+         0.0,
+         -0.0,
+         -1.0
+        ],
+        "radius_mm": 4.0,
+        "start_mm": [
+         20.0,
+         5.0,
+         -4.0
+        ]
+       },
+       "curve_type": "arc",
+       "end_mm": [
+        16.0,
+        0.9999999999999998,
+        -4.0
+       ],
+       "length_mm": 6.283185307179586,
+       "mid_mm": [
+        18.82842712474619,
+        2.1715728752538093,
+        -4.0
+       ],
+       "opposed_to_edge": false,
+       "start_mm": [
+        20.0,
+        5.0,
+        -4.0
+       ]
+      },
+      {
+       "adjacent_face_index": 2,
+       "curve_type": "line",
+       "end_mm": [
+        16.0,
+        0.9999999999999998,
+        -4.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         16.0,
+         0.9999999999999998,
+         -4.0
+        ],
+        "start_mm": [
+         16.0,
+         0.9999999999999998,
+         0.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        16.0,
+        0.9999999999999998,
+        0.0
+       ]
+      }
+     ],
+     "is_outer": true
+    }
+   ],
+   "normal_at_point": [
+    -0.7071067811865475,
+    0.7071067811865477,
+    0.0
+   ],
+   "point_mm": [
+    18.82842712474619,
+    2.1715728752538093,
+    -2.0
+   ],
+   "surface_type": "cylinder"
+  },
+  {
+   "area_mm2": 16.000000000000004,
+   "face_index": 4,
+   "is_param_reversed": true,
+   "loops": [
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 19,
+       "curve_type": "line",
+       "end_mm": [
+        20.0,
+        5.0,
+        0.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         20.0,
+         5.0,
+         0.0
+        ],
+        "start_mm": [
+         20.0,
+         9.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        20.0,
+        9.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 5,
+       "curve_type": "line",
+       "end_mm": [
+        20.0,
+        9.0,
+        -4.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         20.0,
+         9.0,
+         -4.0
+        ],
+        "start_mm": [
+         20.0,
+         9.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        20.0,
+        9.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 10,
+       "curve_type": "line",
+       "end_mm": [
+        20.0,
+        5.0,
+        -4.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         20.0,
+         5.0,
+         -4.0
+        ],
+        "start_mm": [
+         20.0,
+         9.0,
+         -4.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        20.0,
+        9.0,
+        -4.0
+       ]
+      },
+      {
+       "adjacent_face_index": 3,
+       "curve_type": "line",
+       "end_mm": [
+        20.0,
+        5.0,
+        -4.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         20.0,
+         5.0,
+         -4.0
+        ],
+        "start_mm": [
+         20.0,
+         5.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        20.0,
+        5.0,
+        0.0
+       ]
+      }
+     ],
+     "is_outer": true
+    }
+   ],
+   "normal_at_point": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "plane": {
+    "normal": [
+     1.0,
+     -0.0,
+     0.0
+    ],
+    "origin_mm": [
+     20.0,
+     9.0,
+     0.0
+    ]
+   },
+   "point_mm": [
+    20.0,
+    7.0,
+    -2.0
+   ],
+   "surface_type": "plane"
+  },
+  {
+   "area_mm2": 25.13274122871834,
+   "cylinder": {
+    "axis": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "origin_mm": [
+     16.0,
+     9.0,
+     0.0
+    ],
+    "radius_mm": 3.999999999999999
+   },
+   "face_index": 5,
+   "is_param_reversed": true,
+   "loops": [
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 19,
+       "arc": {
+        "center_mm": [
+         16.0,
+         9.0,
+         0.0
+        ],
+        "end_mm": [
+         20.0,
+         9.0,
+         0.0
+        ],
+        "normal": [
+         0.0,
+         0.0,
+         -1.0
+        ],
+        "radius_mm": 3.999999999999999,
+        "start_mm": [
+         16.0,
+         12.999999999999998,
+         0.0
+        ]
+       },
+       "curve_type": "arc",
+       "end_mm": [
+        20.0,
+        9.0,
+        0.0
+       ],
+       "length_mm": 6.283185307179585,
+       "mid_mm": [
+        18.82842712474619,
+        11.828427124746188,
+        0.0
+       ],
+       "opposed_to_edge": true,
+       "start_mm": [
+        16.0,
+        12.999999999999998,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 6,
+       "curve_type": "line",
+       "end_mm": [
+        16.0,
+        12.999999999999998,
+        -4.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         16.0,
+         12.999999999999998,
+         -4.0
+        ],
+        "start_mm": [
+         16.0,
+         12.999999999999998,
+         0.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        16.0,
+        12.999999999999998,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 10,
+       "arc": {
+        "center_mm": [
+         16.0,
+         9.0,
+         -4.0
+        ],
+        "end_mm": [
+         20.0,
+         9.0,
+         -4.0
+        ],
+        "normal": [
+         0.0,
+         0.0,
+         -1.0
+        ],
+        "radius_mm": 3.999999999999999,
+        "start_mm": [
+         16.0,
+         12.999999999999998,
+         -4.0
+        ]
+       },
+       "curve_type": "arc",
+       "end_mm": [
+        20.0,
+        9.0,
+        -4.0
+       ],
+       "length_mm": 6.283185307179585,
+       "mid_mm": [
+        18.82842712474619,
+        11.828427124746188,
+        -4.0
+       ],
+       "opposed_to_edge": false,
+       "start_mm": [
+        16.0,
+        12.999999999999998,
+        -4.0
+       ]
+      },
+      {
+       "adjacent_face_index": 4,
+       "curve_type": "line",
+       "end_mm": [
+        20.0,
+        9.0,
+        -4.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         20.0,
+         9.0,
+         -4.0
+        ],
+        "start_mm": [
+         20.0,
+         9.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        20.0,
+        9.0,
+        0.0
+       ]
+      }
+     ],
+     "is_outer": true
+    }
+   ],
+   "normal_at_point": [
+    -0.7071067811865477,
+    -0.7071067811865475,
+    0.0
+   ],
+   "point_mm": [
+    18.82842712474619,
+    11.828427124746188,
+    -2.0
+   ],
+   "surface_type": "cylinder"
+  },
+  {
+   "area_mm2": 32.00000000000001,
+   "face_index": 6,
+   "is_param_reversed": true,
+   "loops": [
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 19,
+       "curve_type": "line",
+       "end_mm": [
+        16.0,
+        12.999999999999998,
+        0.0
+       ],
+       "length_mm": 8.000000000000002,
+       "line": {
+        "end_mm": [
+         16.0,
+         12.999999999999998,
+         0.0
+        ],
+        "start_mm": [
+         8.0,
+         13.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        8.0,
+        13.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 7,
+       "curve_type": "line",
+       "end_mm": [
+        8.0,
+        13.0,
+        -4.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         8.0,
+         13.0,
+         -4.0
+        ],
+        "start_mm": [
+         8.0,
+         13.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        8.0,
+        13.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 10,
+       "curve_type": "line",
+       "end_mm": [
+        16.0,
+        12.999999999999998,
+        -4.0
+       ],
+       "length_mm": 8.0,
+       "line": {
+        "end_mm": [
+         16.0,
+         12.999999999999998,
+         -4.0
+        ],
+        "start_mm": [
+         8.0,
+         13.0,
+         -4.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        8.0,
+        13.0,
+        -4.0
+       ]
+      },
+      {
+       "adjacent_face_index": 5,
+       "curve_type": "line",
+       "end_mm": [
+        16.0,
+        12.999999999999998,
+        -4.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         16.0,
+         12.999999999999998,
+         -4.0
+        ],
+        "start_mm": [
+         16.0,
+         12.999999999999998,
+         0.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        16.0,
+        12.999999999999998,
+        0.0
+       ]
+      }
+     ],
+     "is_outer": true
+    }
+   ],
+   "normal_at_point": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "plane": {
+    "normal": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "origin_mm": [
+     8.0,
+     13.0,
+     0.0
+    ]
+   },
+   "point_mm": [
+    12.0,
+    13.0,
+    -2.0
+   ],
+   "surface_type": "plane"
+  },
+  {
+   "area_mm2": 25.13274122871835,
+   "cylinder": {
+    "axis": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "origin_mm": [
+     8.0,
+     9.0,
+     0.0
+    ],
+    "radius_mm": 4.0
+   },
+   "face_index": 7,
+   "is_param_reversed": true,
+   "loops": [
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 19,
+       "arc": {
+        "center_mm": [
+         8.0,
+         9.0,
+         0.0
+        ],
+        "end_mm": [
+         8.0,
+         13.0,
+         0.0
+        ],
+        "normal": [
+         -0.0,
+         0.0,
+         -1.0
+        ],
+        "radius_mm": 4.0,
+        "start_mm": [
+         4.0,
+         9.0,
+         0.0
+        ]
+       },
+       "curve_type": "arc",
+       "end_mm": [
+        8.0,
+        13.0,
+        0.0
+       ],
+       "length_mm": 6.283185307179586,
+       "mid_mm": [
+        5.17157287525381,
+        11.82842712474619,
+        0.0
+       ],
+       "opposed_to_edge": true,
+       "start_mm": [
+        4.0,
+        9.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 8,
+       "curve_type": "line",
+       "end_mm": [
+        4.0,
+        9.0,
+        -4.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         4.0,
+         9.0,
+         -4.0
+        ],
+        "start_mm": [
+         4.0,
+         9.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        4.0,
+        9.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 10,
+       "arc": {
+        "center_mm": [
+         8.0,
+         9.0,
+         -4.0
+        ],
+        "end_mm": [
+         8.0,
+         13.0,
+         -4.0
+        ],
+        "normal": [
+         0.0,
+         0.0,
+         -1.0
+        ],
+        "radius_mm": 4.0,
+        "start_mm": [
+         4.0,
+         9.0,
+         -4.0
+        ]
+       },
+       "curve_type": "arc",
+       "end_mm": [
+        8.0,
+        13.0,
+        -4.0
+       ],
+       "length_mm": 6.283185307179586,
+       "mid_mm": [
+        5.17157287525381,
+        11.82842712474619,
+        -4.0
+       ],
+       "opposed_to_edge": false,
+       "start_mm": [
+        4.0,
+        9.0,
+        -4.0
+       ]
+      },
+      {
+       "adjacent_face_index": 6,
+       "curve_type": "line",
+       "end_mm": [
+        8.0,
+        13.0,
+        -4.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         8.0,
+         13.0,
+         -4.0
+        ],
+        "start_mm": [
+         8.0,
+         13.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        8.0,
+        13.0,
+        0.0
+       ]
+      }
+     ],
+     "is_outer": true
+    }
+   ],
+   "normal_at_point": [
+    0.7071067811865471,
+    -0.7071067811865479,
+    0.0
+   ],
+   "point_mm": [
+    5.171572875253812,
+    11.828427124746192,
+    -2.0
+   ],
+   "surface_type": "cylinder"
+  },
+  {
+   "area_mm2": 16.000000000000004,
+   "face_index": 8,
+   "is_param_reversed": true,
+   "loops": [
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 19,
+       "curve_type": "line",
+       "end_mm": [
+        4.0,
+        9.0,
+        0.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         4.0,
+         9.0,
+         0.0
+        ],
+        "start_mm": [
+         4.0,
+         5.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        4.0,
+        5.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 9,
+       "curve_type": "line",
+       "end_mm": [
+        4.0,
+        5.0,
+        -4.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         4.0,
+         5.0,
+         -4.0
+        ],
+        "start_mm": [
+         4.0,
+         5.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        4.0,
+        5.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 10,
+       "curve_type": "line",
+       "end_mm": [
+        4.0,
+        9.0,
+        -4.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         4.0,
+         9.0,
+         -4.0
+        ],
+        "start_mm": [
+         4.0,
+         5.0,
+         -4.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        4.0,
+        5.0,
+        -4.0
+       ]
+      },
+      {
+       "adjacent_face_index": 7,
+       "curve_type": "line",
+       "end_mm": [
+        4.0,
+        9.0,
+        -4.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         4.0,
+         9.0,
+         -4.0
+        ],
+        "start_mm": [
+         4.0,
+         9.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        4.0,
+        9.0,
+        0.0
+       ]
+      }
+     ],
+     "is_outer": true
+    }
+   ],
+   "normal_at_point": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "plane": {
+    "normal": [
+     -1.0,
+     -0.0,
+     0.0
+    ],
+    "origin_mm": [
+     4.0,
+     5.0,
+     0.0
+    ]
+   },
+   "point_mm": [
+    4.0,
+    7.0,
+    -2.0
+   ],
+   "surface_type": "plane"
+  },
+  {
+   "area_mm2": 25.13274122871835,
+   "cylinder": {
+    "axis": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "origin_mm": [
+     8.0,
+     5.0,
+     0.0
+    ],
+    "radius_mm": 4.0
+   },
+   "face_index": 9,
+   "is_param_reversed": true,
+   "loops": [
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 19,
+       "arc": {
+        "center_mm": [
+         8.0,
+         5.0,
+         0.0
+        ],
+        "end_mm": [
+         4.0,
+         5.0,
+         0.0
+        ],
+        "normal": [
+         -0.0,
+         0.0,
+         -1.0
+        ],
+        "radius_mm": 4.0,
+        "start_mm": [
+         7.999999999999999,
+         0.9999999999999998,
+         0.0
+        ]
+       },
+       "curve_type": "arc",
+       "end_mm": [
+        4.0,
+        5.0,
+        0.0
+       ],
+       "length_mm": 6.283185307179586,
+       "mid_mm": [
+        5.171572875253809,
+        2.17157287525381,
+        0.0
+       ],
+       "opposed_to_edge": true,
+       "start_mm": [
+        7.999999999999999,
+        0.9999999999999998,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 2,
+       "curve_type": "line",
+       "end_mm": [
+        7.999999999999999,
+        0.9999999999999998,
+        -4.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         7.999999999999999,
+         0.9999999999999998,
+         -4.0
+        ],
+        "start_mm": [
+         7.999999999999999,
+         0.9999999999999998,
+         0.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        7.999999999999999,
+        0.9999999999999998,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 10,
+       "arc": {
+        "center_mm": [
+         8.0,
+         5.0,
+         -4.0
+        ],
+        "end_mm": [
+         4.0,
+         5.0,
+         -4.0
+        ],
+        "normal": [
+         -0.0,
+         0.0,
+         -1.0
+        ],
+        "radius_mm": 4.0,
+        "start_mm": [
+         7.999999999999999,
+         0.9999999999999998,
+         -4.0
+        ]
+       },
+       "curve_type": "arc",
+       "end_mm": [
+        4.0,
+        5.0,
+        -4.0
+       ],
+       "length_mm": 6.283185307179586,
+       "mid_mm": [
+        5.171572875253809,
+        2.17157287525381,
+        -4.0
+       ],
+       "opposed_to_edge": false,
+       "start_mm": [
+        7.999999999999999,
+        0.9999999999999998,
+        -4.0
+       ]
+      },
+      {
+       "adjacent_face_index": 8,
+       "curve_type": "line",
+       "end_mm": [
+        4.0,
+        5.0,
+        -4.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         4.0,
+         5.0,
+         -4.0
+        ],
+        "start_mm": [
+         4.0,
+         5.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        4.0,
+        5.0,
+        0.0
+       ]
+      }
+     ],
+     "is_outer": true
+    }
+   ],
+   "normal_at_point": [
+    0.7071067811865476,
+    0.7071067811865475,
+    0.0
+   ],
+   "point_mm": [
+    5.171572875253809,
+    2.17157287525381,
+    -2.0
+   ],
+   "surface_type": "cylinder"
+  },
+  {
+   "area_mm2": 178.26548245743666,
+   "face_index": 10,
+   "is_param_reversed": false,
+   "loops": [
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 9,
+       "arc": {
+        "center_mm": [
+         8.0,
+         5.0,
+         -4.0
+        ],
+        "end_mm": [
+         4.0,
+         5.0,
+         -4.0
+        ],
+        "normal": [
+         -0.0,
+         0.0,
+         -1.0
+        ],
+        "radius_mm": 4.0,
+        "start_mm": [
+         7.999999999999999,
+         0.9999999999999998,
+         -4.0
+        ]
+       },
+       "curve_type": "arc",
+       "end_mm": [
+        4.0,
+        5.0,
+        -4.0
+       ],
+       "length_mm": 6.283185307179586,
+       "mid_mm": [
+        5.171572875253809,
+        2.17157287525381,
+        -4.0
+       ],
+       "opposed_to_edge": true,
+       "start_mm": [
+        7.999999999999999,
+        0.9999999999999998,
+        -4.0
+       ]
+      },
+      {
+       "adjacent_face_index": 2,
+       "curve_type": "line",
+       "end_mm": [
+        7.999999999999999,
+        0.9999999999999998,
+        -4.0
+       ],
+       "length_mm": 8.0,
+       "line": {
+        "end_mm": [
+         7.999999999999999,
+         0.9999999999999998,
+         -4.0
+        ],
+        "start_mm": [
+         16.0,
+         0.9999999999999998,
+         -4.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        16.0,
+        0.9999999999999998,
+        -4.0
+       ]
+      },
+      {
+       "adjacent_face_index": 3,
+       "arc": {
+        "center_mm": [
+         16.0,
+         5.0,
+         -4.0
+        ],
+        "end_mm": [
+         16.0,
+         0.9999999999999998,
+         -4.0
+        ],
+        "normal": [
+         0.0,
+         -0.0,
+         -1.0
+        ],
+        "radius_mm": 4.0,
+        "start_mm": [
+         20.0,
+         5.0,
+         -4.0
+        ]
+       },
+       "curve_type": "arc",
+       "end_mm": [
+        16.0,
+        0.9999999999999998,
+        -4.0
+       ],
+       "length_mm": 6.283185307179586,
+       "mid_mm": [
+        18.82842712474619,
+        2.1715728752538093,
+        -4.0
+       ],
+       "opposed_to_edge": true,
+       "start_mm": [
+        20.0,
+        5.0,
+        -4.0
+       ]
+      },
+      {
+       "adjacent_face_index": 4,
+       "curve_type": "line",
+       "end_mm": [
+        20.0,
+        5.0,
+        -4.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         20.0,
+         5.0,
+         -4.0
+        ],
+        "start_mm": [
+         20.0,
+         9.0,
+         -4.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        20.0,
+        9.0,
+        -4.0
+       ]
+      },
+      {
+       "adjacent_face_index": 5,
+       "arc": {
+        "center_mm": [
+         16.0,
+         9.0,
+         -4.0
+        ],
+        "end_mm": [
+         20.0,
+         9.0,
+         -4.0
+        ],
+        "normal": [
+         0.0,
+         0.0,
+         -1.0
+        ],
+        "radius_mm": 3.999999999999999,
+        "start_mm": [
+         16.0,
+         12.999999999999998,
+         -4.0
+        ]
+       },
+       "curve_type": "arc",
+       "end_mm": [
+        20.0,
+        9.0,
+        -4.0
+       ],
+       "length_mm": 6.283185307179585,
+       "mid_mm": [
+        18.82842712474619,
+        11.828427124746188,
+        -4.0
+       ],
+       "opposed_to_edge": true,
+       "start_mm": [
+        16.0,
+        12.999999999999998,
+        -4.0
+       ]
+      },
+      {
+       "adjacent_face_index": 6,
+       "curve_type": "line",
+       "end_mm": [
+        16.0,
+        12.999999999999998,
+        -4.0
+       ],
+       "length_mm": 8.0,
+       "line": {
+        "end_mm": [
+         16.0,
+         12.999999999999998,
+         -4.0
+        ],
+        "start_mm": [
+         8.0,
+         13.0,
+         -4.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        8.0,
+        13.0,
+        -4.0
+       ]
+      },
+      {
+       "adjacent_face_index": 7,
+       "arc": {
+        "center_mm": [
+         8.0,
+         9.0,
+         -4.0
+        ],
+        "end_mm": [
+         8.0,
+         13.0,
+         -4.0
+        ],
+        "normal": [
+         0.0,
+         0.0,
+         -1.0
+        ],
+        "radius_mm": 4.0,
+        "start_mm": [
+         4.0,
+         9.0,
+         -4.0
+        ]
+       },
+       "curve_type": "arc",
+       "end_mm": [
+        8.0,
+        13.0,
+        -4.0
+       ],
+       "length_mm": 6.283185307179586,
+       "mid_mm": [
+        5.17157287525381,
+        11.82842712474619,
+        -4.0
+       ],
+       "opposed_to_edge": true,
+       "start_mm": [
+        4.0,
+        9.0,
+        -4.0
+       ]
+      },
+      {
+       "adjacent_face_index": 8,
+       "curve_type": "line",
+       "end_mm": [
+        4.0,
+        9.0,
+        -4.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         4.0,
+         9.0,
+         -4.0
+        ],
+        "start_mm": [
+         4.0,
+         5.0,
+         -4.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        4.0,
+        5.0,
+        -4.0
+       ]
+      }
+     ],
+     "is_outer": true
+    }
+   ],
+   "normal_at_point": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "plane": {
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "origin_mm": [
+     12.0,
+     7.000000000000002,
+     -4.0
+    ]
+   },
+   "point_mm": [
+    12.0,
+    7.0,
+    -4.0
+   ],
+   "surface_type": "plane"
+  },
+  {
+   "area_mm2": 94.24777960769379,
+   "cylinder": {
+    "axis": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "origin_mm": [
+     2.0,
+     -9.0,
+     0.0
+    ],
+    "radius_mm": 2.5
+   },
+   "face_index": 11,
+   "is_param_reversed": true,
+   "loops": [
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 12,
+       "circle": {
+        "center_mm": [
+         2.0,
+         -9.0,
+         -6.000000000000001
+        ],
+        "normal": [
+         0.0,
+         0.0,
+         -1.0
+        ],
+        "radius_mm": 2.5
+       },
+       "curve_type": "circle",
+       "end_mm": [
+        -0.4999999999999999,
+        -9.0,
+        -6.000000000000001
+       ],
+       "length_mm": 15.707963267948966,
+       "mid_mm": [
+        4.5,
+        -9.0,
+        -6.000000000000001
+       ],
+       "opposed_to_edge": false,
+       "start_mm": [
+        -0.4999999999999999,
+        -9.0,
+        -6.000000000000001
+       ]
+      }
+     ],
+     "is_outer": true
+    },
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 19,
+       "circle": {
+        "center_mm": [
+         2.0,
+         -9.0,
+         0.0
+        ],
+        "normal": [
+         0.0,
+         0.0,
+         -1.0
+        ],
+        "radius_mm": 2.5
+       },
+       "curve_type": "circle",
+       "end_mm": [
+        -0.4999999999999999,
+        -9.0,
+        0.0
+       ],
+       "length_mm": 15.707963267948966,
+       "mid_mm": [
+        4.5,
+        -9.0,
+        0.0
+       ],
+       "opposed_to_edge": true,
+       "start_mm": [
+        -0.4999999999999999,
+        -9.0,
+        0.0
+       ]
+      }
+     ],
+     "is_outer": true
+    }
+   ],
+   "normal_at_point": [
+    -6.123233995736766e-17,
+    1.0,
+    0.0
+   ],
+   "point_mm": [
+    2.0000000000000004,
+    -11.5,
+    -3.0000000000000004
+   ],
+   "surface_type": "cylinder"
+  },
+  {
+   "area_mm2": 19.634954084936208,
+   "face_index": 12,
+   "is_param_reversed": false,
+   "loops": [
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 11,
+       "circle": {
+        "center_mm": [
+         2.0,
+         -9.0,
+         -6.000000000000001
+        ],
+        "normal": [
+         0.0,
+         0.0,
+         -1.0
+        ],
+        "radius_mm": 2.5
+       },
+       "curve_type": "circle",
+       "end_mm": [
+        -0.4999999999999999,
+        -9.0,
+        -6.000000000000001
+       ],
+       "length_mm": 15.707963267948966,
+       "mid_mm": [
+        4.5,
+        -9.0,
+        -6.000000000000001
+       ],
+       "opposed_to_edge": true,
+       "start_mm": [
+        -0.4999999999999999,
+        -9.0,
+        -6.000000000000001
+       ]
+      }
+     ],
+     "is_outer": true
+    }
+   ],
+   "normal_at_point": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "plane": {
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "origin_mm": [
+     2.0,
+     -9.0,
+     -6.000000000000001
+    ]
+   },
+   "point_mm": [
+    2.0,
+    -9.0,
+    -6.000000000000001
+   ],
+   "surface_type": "plane"
+  },
+  {
+   "area_mm2": 188.4955592153876,
+   "cylinder": {
+    "axis": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "origin_mm": [
+     -14.000000000000002,
+     9.0,
+     0.0
+    ],
+    "radius_mm": 3.0000000000000004
+   },
+   "face_index": 13,
+   "is_param_reversed": true,
+   "loops": [
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 20,
+       "circle": {
+        "center_mm": [
+         -14.000000000000002,
+         9.0,
+         -10.0
+        ],
+        "normal": [
+         0.0,
+         -0.0,
+         1.0
+        ],
+        "radius_mm": 3.0000000000000004
+       },
+       "curve_type": "circle",
+       "end_mm": [
+        -17.0,
+        9.0,
+        -10.0
+       ],
+       "length_mm": 18.849555921538762,
+       "mid_mm": [
+        -11.0,
+        9.0,
+        -10.0
+       ],
+       "opposed_to_edge": true,
+       "start_mm": [
+        -17.0,
+        9.0,
+        -10.0
+       ]
+      }
+     ],
+     "is_outer": true
+    },
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 19,
+       "circle": {
+        "center_mm": [
+         -14.000000000000002,
+         9.0,
+         0.0
+        ],
+        "normal": [
+         0.0,
+         0.0,
+         -1.0
+        ],
+        "radius_mm": 3.0000000000000004
+       },
+       "curve_type": "circle",
+       "end_mm": [
+        -17.0,
+        9.0,
+        0.0
+       ],
+       "length_mm": 18.849555921538762,
+       "mid_mm": [
+        -11.0,
+        9.0,
+        0.0
+       ],
+       "opposed_to_edge": true,
+       "start_mm": [
+        -17.0,
+        9.0,
+        0.0
+       ]
+      }
+     ],
+     "is_outer": true
+    }
+   ],
+   "normal_at_point": [
+    -6.123233995736766e-17,
+    1.0,
+    0.0
+   ],
+   "point_mm": [
+    -14.000000000000002,
+    6.0,
+    -5.0
+   ],
+   "surface_type": "cylinder"
+  },
+  {
+   "area_mm2": 188.4955592153876,
+   "cylinder": {
+    "axis": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "origin_mm": [
+     -14.000000000000002,
+     -9.0,
+     0.0
+    ],
+    "radius_mm": 3.0000000000000004
+   },
+   "face_index": 14,
+   "is_param_reversed": true,
+   "loops": [
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 20,
+       "circle": {
+        "center_mm": [
+         -14.000000000000002,
+         -9.0,
+         -10.0
+        ],
+        "normal": [
+         0.0,
+         -0.0,
+         1.0
+        ],
+        "radius_mm": 3.0000000000000004
+       },
+       "curve_type": "circle",
+       "end_mm": [
+        -17.0,
+        -9.0,
+        -10.0
+       ],
+       "length_mm": 18.849555921538762,
+       "mid_mm": [
+        -11.0,
+        -9.0,
+        -10.0
+       ],
+       "opposed_to_edge": true,
+       "start_mm": [
+        -17.0,
+        -9.0,
+        -10.0
+       ]
+      }
+     ],
+     "is_outer": true
+    },
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 19,
+       "circle": {
+        "center_mm": [
+         -14.000000000000002,
+         -9.0,
+         0.0
+        ],
+        "normal": [
+         0.0,
+         0.0,
+         -1.0
+        ],
+        "radius_mm": 3.0000000000000004
+       },
+       "curve_type": "circle",
+       "end_mm": [
+        -17.0,
+        -9.0,
+        0.0
+       ],
+       "length_mm": 18.849555921538762,
+       "mid_mm": [
+        -11.0,
+        -9.0,
+        0.0
+       ],
+       "opposed_to_edge": true,
+       "start_mm": [
+        -17.0,
+        -9.0,
+        0.0
+       ]
+      }
+     ],
+     "is_outer": true
+    }
+   ],
+   "normal_at_point": [
+    -6.123233995736766e-17,
+    1.0,
+    0.0
+   ],
+   "point_mm": [
+    -14.000000000000002,
+    -12.000000000000002,
+    -5.0
+   ],
+   "surface_type": "cylinder"
+  },
+  {
+   "area_mm2": 480.00000000000006,
+   "face_index": 15,
+   "is_param_reversed": false,
+   "loops": [
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 19,
+       "curve_type": "line",
+       "end_mm": [
+        24.000000000000004,
+        -19.0,
+        0.0
+       ],
+       "length_mm": 48.00000000000001,
+       "line": {
+        "end_mm": [
+         24.000000000000004,
+         -19.0,
+         0.0
+        ],
+        "start_mm": [
+         -24.000000000000004,
+         -19.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        -24.000000000000004,
+        -19.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 18,
+       "curve_type": "line",
+       "end_mm": [
+        -24.000000000000004,
+        -19.0,
+        -10.0
+       ],
+       "length_mm": 10.0,
+       "line": {
+        "end_mm": [
+         -24.000000000000004,
+         -19.0,
+         -10.0
+        ],
+        "start_mm": [
+         -24.000000000000004,
+         -19.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        -24.000000000000004,
+        -19.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 20,
+       "curve_type": "line",
+       "end_mm": [
+        -24.000000000000004,
+        -19.0,
+        -10.0
+       ],
+       "length_mm": 48.00000000000001,
+       "line": {
+        "end_mm": [
+         -24.000000000000004,
+         -19.0,
+         -10.0
+        ],
+        "start_mm": [
+         24.000000000000004,
+         -19.0,
+         -10.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        24.000000000000004,
+        -19.0,
+        -10.0
+       ]
+      },
+      {
+       "adjacent_face_index": 16,
+       "curve_type": "line",
+       "end_mm": [
+        24.000000000000004,
+        -19.0,
+        -10.0
+       ],
+       "length_mm": 10.0,
+       "line": {
+        "end_mm": [
+         24.000000000000004,
+         -19.0,
+         -10.0
+        ],
+        "start_mm": [
+         24.000000000000004,
+         -19.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        24.000000000000004,
+        -19.0,
+        0.0
+       ]
+      }
+     ],
+     "is_outer": true
+    }
+   ],
+   "normal_at_point": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "plane": {
+    "normal": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "origin_mm": [
+     24.000000000000004,
+     -19.0,
+     0.0
+    ]
+   },
+   "point_mm": [
+    0.0,
+    -19.0,
+    -5.0
+   ],
+   "surface_type": "plane"
+  },
+  {
+   "area_mm2": 367.43362938564087,
+   "face_index": 16,
+   "is_param_reversed": false,
+   "loops": [
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 0,
+       "circle": {
+        "center_mm": [
+         24.000000000000004,
+         -9.0,
+         -5.0
+        ],
+        "normal": [
+         -1.0,
+         0.0,
+         -0.0
+        ],
+        "radius_mm": 1.9999999999999996
+       },
+       "curve_type": "circle",
+       "end_mm": [
+        24.000000000000004,
+        -9.0,
+        -3.0000000000000004
+       ],
+       "length_mm": 12.56637061435917,
+       "mid_mm": [
+        24.000000000000004,
+        -9.0,
+        -7.0
+       ],
+       "opposed_to_edge": false,
+       "start_mm": [
+        24.000000000000004,
+        -9.0,
+        -3.0000000000000004
+       ]
+      }
+     ],
+     "is_outer": false
+    },
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 19,
+       "curve_type": "line",
+       "end_mm": [
+        24.000000000000004,
+        19.0,
+        0.0
+       ],
+       "length_mm": 38.0,
+       "line": {
+        "end_mm": [
+         24.000000000000004,
+         19.0,
+         0.0
+        ],
+        "start_mm": [
+         24.000000000000004,
+         -19.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        24.000000000000004,
+        -19.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 15,
+       "curve_type": "line",
+       "end_mm": [
+        24.000000000000004,
+        -19.0,
+        -10.0
+       ],
+       "length_mm": 10.0,
+       "line": {
+        "end_mm": [
+         24.000000000000004,
+         -19.0,
+         -10.0
+        ],
+        "start_mm": [
+         24.000000000000004,
+         -19.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        24.000000000000004,
+        -19.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 20,
+       "curve_type": "line",
+       "end_mm": [
+        24.000000000000004,
+        -19.0,
+        -10.0
+       ],
+       "length_mm": 38.0,
+       "line": {
+        "end_mm": [
+         24.000000000000004,
+         -19.0,
+         -10.0
+        ],
+        "start_mm": [
+         24.000000000000004,
+         19.0,
+         -10.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        24.000000000000004,
+        19.0,
+        -10.0
+       ]
+      },
+      {
+       "adjacent_face_index": 17,
+       "curve_type": "line",
+       "end_mm": [
+        24.000000000000004,
+        19.0,
+        -10.0
+       ],
+       "length_mm": 10.0,
+       "line": {
+        "end_mm": [
+         24.000000000000004,
+         19.0,
+         -10.0
+        ],
+        "start_mm": [
+         24.000000000000004,
+         19.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        24.000000000000004,
+        19.0,
+        0.0
+       ]
+      }
+     ],
+     "is_outer": true
+    }
+   ],
+   "normal_at_point": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "plane": {
+    "normal": [
+     1.0,
+     -0.0,
+     0.0
+    ],
+    "origin_mm": [
+     24.000000000000004,
+     19.0,
+     0.0
+    ]
+   },
+   "point_mm": [
+    24.000000000000004,
+    0.0,
+    -5.0
+   ],
+   "surface_type": "plane"
+  },
+  {
+   "area_mm2": 480.00000000000006,
+   "face_index": 17,
+   "is_param_reversed": false,
+   "loops": [
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 19,
+       "curve_type": "line",
+       "end_mm": [
+        -24.000000000000004,
+        19.0,
+        0.0
+       ],
+       "length_mm": 48.00000000000001,
+       "line": {
+        "end_mm": [
+         -24.000000000000004,
+         19.0,
+         0.0
+        ],
+        "start_mm": [
+         24.000000000000004,
+         19.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        24.000000000000004,
+        19.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 16,
+       "curve_type": "line",
+       "end_mm": [
+        24.000000000000004,
+        19.0,
+        -10.0
+       ],
+       "length_mm": 10.0,
+       "line": {
+        "end_mm": [
+         24.000000000000004,
+         19.0,
+         -10.0
+        ],
+        "start_mm": [
+         24.000000000000004,
+         19.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        24.000000000000004,
+        19.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 20,
+       "curve_type": "line",
+       "end_mm": [
+        24.000000000000004,
+        19.0,
+        -10.0
+       ],
+       "length_mm": 48.00000000000001,
+       "line": {
+        "end_mm": [
+         24.000000000000004,
+         19.0,
+         -10.0
+        ],
+        "start_mm": [
+         -24.000000000000004,
+         19.0,
+         -10.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        -24.000000000000004,
+        19.0,
+        -10.0
+       ]
+      },
+      {
+       "adjacent_face_index": 18,
+       "curve_type": "line",
+       "end_mm": [
+        -24.000000000000004,
+        19.0,
+        -10.0
+       ],
+       "length_mm": 10.0,
+       "line": {
+        "end_mm": [
+         -24.000000000000004,
+         19.0,
+         -10.0
+        ],
+        "start_mm": [
+         -24.000000000000004,
+         19.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        -24.000000000000004,
+        19.0,
+        0.0
+       ]
+      }
+     ],
+     "is_outer": true
+    }
+   ],
+   "normal_at_point": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "plane": {
+    "normal": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "origin_mm": [
+     -24.000000000000004,
+     19.0,
+     0.0
+    ]
+   },
+   "point_mm": [
+    0.0,
+    19.0,
+    -5.0
+   ],
+   "surface_type": "plane"
+  },
+  {
+   "area_mm2": 380.0,
+   "face_index": 18,
+   "is_param_reversed": false,
+   "loops": [
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 19,
+       "curve_type": "line",
+       "end_mm": [
+        -24.000000000000004,
+        -19.0,
+        0.0
+       ],
+       "length_mm": 38.0,
+       "line": {
+        "end_mm": [
+         -24.000000000000004,
+         -19.0,
+         0.0
+        ],
+        "start_mm": [
+         -24.000000000000004,
+         19.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        -24.000000000000004,
+        19.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 17,
+       "curve_type": "line",
+       "end_mm": [
+        -24.000000000000004,
+        19.0,
+        -10.0
+       ],
+       "length_mm": 10.0,
+       "line": {
+        "end_mm": [
+         -24.000000000000004,
+         19.0,
+         -10.0
+        ],
+        "start_mm": [
+         -24.000000000000004,
+         19.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        -24.000000000000004,
+        19.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 20,
+       "curve_type": "line",
+       "end_mm": [
+        -24.000000000000004,
+        19.0,
+        -10.0
+       ],
+       "length_mm": 38.0,
+       "line": {
+        "end_mm": [
+         -24.000000000000004,
+         19.0,
+         -10.0
+        ],
+        "start_mm": [
+         -24.000000000000004,
+         -19.0,
+         -10.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        -24.000000000000004,
+        -19.0,
+        -10.0
+       ]
+      },
+      {
+       "adjacent_face_index": 15,
+       "curve_type": "line",
+       "end_mm": [
+        -24.000000000000004,
+        -19.0,
+        -10.0
+       ],
+       "length_mm": 10.0,
+       "line": {
+        "end_mm": [
+         -24.000000000000004,
+         -19.0,
+         -10.0
+        ],
+        "start_mm": [
+         -24.000000000000004,
+         -19.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": true,
+       "start_mm": [
+        -24.000000000000004,
+        -19.0,
+        0.0
+       ]
+      }
+     ],
+     "is_outer": true
+    }
+   ],
+   "normal_at_point": [
+    -1.0,
+    0.0,
+    -0.0
+   ],
+   "plane": {
+    "normal": [
+     -1.0,
+     -0.0,
+     0.0
+    ],
+    "origin_mm": [
+     -24.000000000000004,
+     -19.0,
+     0.0
+    ]
+   },
+   "point_mm": [
+    -24.000000000000004,
+    0.0,
+    -5.0
+   ],
+   "surface_type": "plane"
+  },
+  {
+   "area_mm2": 1569.5508956930114,
+   "face_index": 19,
+   "is_param_reversed": false,
+   "loops": [
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 2,
+       "curve_type": "line",
+       "end_mm": [
+        7.999999999999999,
+        0.9999999999999998,
+        0.0
+       ],
+       "length_mm": 8.000000000000002,
+       "line": {
+        "end_mm": [
+         7.999999999999999,
+         0.9999999999999998,
+         0.0
+        ],
+        "start_mm": [
+         16.0,
+         0.9999999999999998,
+         0.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        16.0,
+        0.9999999999999998,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 9,
+       "arc": {
+        "center_mm": [
+         8.0,
+         5.0,
+         0.0
+        ],
+        "end_mm": [
+         4.0,
+         5.0,
+         0.0
+        ],
+        "normal": [
+         -0.0,
+         0.0,
+         -1.0
+        ],
+        "radius_mm": 4.0,
+        "start_mm": [
+         7.999999999999999,
+         0.9999999999999998,
+         0.0
+        ]
+       },
+       "curve_type": "arc",
+       "end_mm": [
+        4.0,
+        5.0,
+        0.0
+       ],
+       "length_mm": 6.283185307179586,
+       "mid_mm": [
+        5.171572875253809,
+        2.17157287525381,
+        0.0
+       ],
+       "opposed_to_edge": false,
+       "start_mm": [
+        7.999999999999999,
+        0.9999999999999998,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 8,
+       "curve_type": "line",
+       "end_mm": [
+        4.0,
+        9.0,
+        0.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         4.0,
+         9.0,
+         0.0
+        ],
+        "start_mm": [
+         4.0,
+         5.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        4.0,
+        5.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 7,
+       "arc": {
+        "center_mm": [
+         8.0,
+         9.0,
+         0.0
+        ],
+        "end_mm": [
+         8.0,
+         13.0,
+         0.0
+        ],
+        "normal": [
+         -0.0,
+         0.0,
+         -1.0
+        ],
+        "radius_mm": 4.0,
+        "start_mm": [
+         4.0,
+         9.0,
+         0.0
+        ]
+       },
+       "curve_type": "arc",
+       "end_mm": [
+        8.0,
+        13.0,
+        0.0
+       ],
+       "length_mm": 6.283185307179586,
+       "mid_mm": [
+        5.17157287525381,
+        11.82842712474619,
+        0.0
+       ],
+       "opposed_to_edge": false,
+       "start_mm": [
+        4.0,
+        9.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 6,
+       "curve_type": "line",
+       "end_mm": [
+        16.0,
+        12.999999999999998,
+        0.0
+       ],
+       "length_mm": 8.000000000000002,
+       "line": {
+        "end_mm": [
+         16.0,
+         12.999999999999998,
+         0.0
+        ],
+        "start_mm": [
+         8.0,
+         13.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        8.0,
+        13.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 5,
+       "arc": {
+        "center_mm": [
+         16.0,
+         9.0,
+         0.0
+        ],
+        "end_mm": [
+         20.0,
+         9.0,
+         0.0
+        ],
+        "normal": [
+         0.0,
+         0.0,
+         -1.0
+        ],
+        "radius_mm": 3.999999999999999,
+        "start_mm": [
+         16.0,
+         12.999999999999998,
+         0.0
+        ]
+       },
+       "curve_type": "arc",
+       "end_mm": [
+        20.0,
+        9.0,
+        0.0
+       ],
+       "length_mm": 6.283185307179585,
+       "mid_mm": [
+        18.82842712474619,
+        11.828427124746188,
+        0.0
+       ],
+       "opposed_to_edge": false,
+       "start_mm": [
+        16.0,
+        12.999999999999998,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 4,
+       "curve_type": "line",
+       "end_mm": [
+        20.0,
+        5.0,
+        0.0
+       ],
+       "length_mm": 4.0,
+       "line": {
+        "end_mm": [
+         20.0,
+         5.0,
+         0.0
+        ],
+        "start_mm": [
+         20.0,
+         9.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        20.0,
+        9.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 3,
+       "arc": {
+        "center_mm": [
+         16.0,
+         5.0,
+         0.0
+        ],
+        "end_mm": [
+         16.0,
+         0.9999999999999998,
+         0.0
+        ],
+        "normal": [
+         0.0,
+         -0.0,
+         -1.0
+        ],
+        "radius_mm": 4.0,
+        "start_mm": [
+         20.0,
+         5.0,
+         0.0
+        ]
+       },
+       "curve_type": "arc",
+       "end_mm": [
+        16.0,
+        0.9999999999999998,
+        0.0
+       ],
+       "length_mm": 6.283185307179586,
+       "mid_mm": [
+        18.82842712474619,
+        2.1715728752538093,
+        0.0
+       ],
+       "opposed_to_edge": false,
+       "start_mm": [
+        20.0,
+        5.0,
+        0.0
+       ]
+      }
+     ],
+     "is_outer": false
+    },
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 11,
+       "circle": {
+        "center_mm": [
+         2.0,
+         -9.0,
+         0.0
+        ],
+        "normal": [
+         0.0,
+         0.0,
+         -1.0
+        ],
+        "radius_mm": 2.5
+       },
+       "curve_type": "circle",
+       "end_mm": [
+        -0.4999999999999999,
+        -9.0,
+        0.0
+       ],
+       "length_mm": 15.707963267948966,
+       "mid_mm": [
+        4.5,
+        -9.0,
+        0.0
+       ],
+       "opposed_to_edge": false,
+       "start_mm": [
+        -0.4999999999999999,
+        -9.0,
+        0.0
+       ]
+      }
+     ],
+     "is_outer": false
+    },
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 13,
+       "circle": {
+        "center_mm": [
+         -14.000000000000002,
+         9.0,
+         0.0
+        ],
+        "normal": [
+         0.0,
+         0.0,
+         -1.0
+        ],
+        "radius_mm": 3.0000000000000004
+       },
+       "curve_type": "circle",
+       "end_mm": [
+        -17.0,
+        9.0,
+        0.0
+       ],
+       "length_mm": 18.849555921538762,
+       "mid_mm": [
+        -11.0,
+        9.0,
+        0.0
+       ],
+       "opposed_to_edge": false,
+       "start_mm": [
+        -17.0,
+        9.0,
+        0.0
+       ]
+      }
+     ],
+     "is_outer": false
+    },
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 14,
+       "circle": {
+        "center_mm": [
+         -14.000000000000002,
+         -9.0,
+         0.0
+        ],
+        "normal": [
+         0.0,
+         0.0,
+         -1.0
+        ],
+        "radius_mm": 3.0000000000000004
+       },
+       "curve_type": "circle",
+       "end_mm": [
+        -17.0,
+        -9.0,
+        0.0
+       ],
+       "length_mm": 18.849555921538762,
+       "mid_mm": [
+        -11.0,
+        -9.0,
+        0.0
+       ],
+       "opposed_to_edge": false,
+       "start_mm": [
+        -17.0,
+        -9.0,
+        0.0
+       ]
+      }
+     ],
+     "is_outer": false
+    },
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 18,
+       "curve_type": "line",
+       "end_mm": [
+        -24.000000000000004,
+        -19.0,
+        0.0
+       ],
+       "length_mm": 38.0,
+       "line": {
+        "end_mm": [
+         -24.000000000000004,
+         -19.0,
+         0.0
+        ],
+        "start_mm": [
+         -24.000000000000004,
+         19.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        -24.000000000000004,
+        19.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 15,
+       "curve_type": "line",
+       "end_mm": [
+        24.000000000000004,
+        -19.0,
+        0.0
+       ],
+       "length_mm": 48.00000000000001,
+       "line": {
+        "end_mm": [
+         24.000000000000004,
+         -19.0,
+         0.0
+        ],
+        "start_mm": [
+         -24.000000000000004,
+         -19.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        -24.000000000000004,
+        -19.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 16,
+       "curve_type": "line",
+       "end_mm": [
+        24.000000000000004,
+        19.0,
+        0.0
+       ],
+       "length_mm": 38.0,
+       "line": {
+        "end_mm": [
+         24.000000000000004,
+         19.0,
+         0.0
+        ],
+        "start_mm": [
+         24.000000000000004,
+         -19.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        24.000000000000004,
+        -19.0,
+        0.0
+       ]
+      },
+      {
+       "adjacent_face_index": 17,
+       "curve_type": "line",
+       "end_mm": [
+        -24.000000000000004,
+        19.0,
+        0.0
+       ],
+       "length_mm": 48.00000000000001,
+       "line": {
+        "end_mm": [
+         -24.000000000000004,
+         19.0,
+         0.0
+        ],
+        "start_mm": [
+         24.000000000000004,
+         19.0,
+         0.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        24.000000000000004,
+        19.0,
+        0.0
+       ]
+      }
+     ],
+     "is_outer": true
+    }
+   ],
+   "normal_at_point": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "plane": {
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "origin_mm": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "point_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "surface_type": "plane"
+  },
+  {
+   "area_mm2": 1767.4513322353841,
+   "face_index": 20,
+   "is_param_reversed": false,
+   "loops": [
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 13,
+       "circle": {
+        "center_mm": [
+         -14.000000000000002,
+         9.0,
+         -10.0
+        ],
+        "normal": [
+         0.0,
+         -0.0,
+         1.0
+        ],
+        "radius_mm": 3.0000000000000004
+       },
+       "curve_type": "circle",
+       "end_mm": [
+        -17.0,
+        9.0,
+        -10.0
+       ],
+       "length_mm": 18.849555921538762,
+       "mid_mm": [
+        -11.0,
+        9.0,
+        -10.0
+       ],
+       "opposed_to_edge": false,
+       "start_mm": [
+        -17.0,
+        9.0,
+        -10.0
+       ]
+      }
+     ],
+     "is_outer": false
+    },
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 14,
+       "circle": {
+        "center_mm": [
+         -14.000000000000002,
+         -9.0,
+         -10.0
+        ],
+        "normal": [
+         0.0,
+         -0.0,
+         1.0
+        ],
+        "radius_mm": 3.0000000000000004
+       },
+       "curve_type": "circle",
+       "end_mm": [
+        -17.0,
+        -9.0,
+        -10.0
+       ],
+       "length_mm": 18.849555921538762,
+       "mid_mm": [
+        -11.0,
+        -9.0,
+        -10.0
+       ],
+       "opposed_to_edge": false,
+       "start_mm": [
+        -17.0,
+        -9.0,
+        -10.0
+       ]
+      }
+     ],
+     "is_outer": false
+    },
+    {
+     "edges": [
+      {
+       "adjacent_face_index": 18,
+       "curve_type": "line",
+       "end_mm": [
+        -24.000000000000004,
+        19.0,
+        -10.0
+       ],
+       "length_mm": 38.0,
+       "line": {
+        "end_mm": [
+         -24.000000000000004,
+         19.0,
+         -10.0
+        ],
+        "start_mm": [
+         -24.000000000000004,
+         -19.0,
+         -10.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        -24.000000000000004,
+        -19.0,
+        -10.0
+       ]
+      },
+      {
+       "adjacent_face_index": 17,
+       "curve_type": "line",
+       "end_mm": [
+        24.000000000000004,
+        19.0,
+        -10.0
+       ],
+       "length_mm": 48.00000000000001,
+       "line": {
+        "end_mm": [
+         24.000000000000004,
+         19.0,
+         -10.0
+        ],
+        "start_mm": [
+         -24.000000000000004,
+         19.0,
+         -10.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        -24.000000000000004,
+        19.0,
+        -10.0
+       ]
+      },
+      {
+       "adjacent_face_index": 16,
+       "curve_type": "line",
+       "end_mm": [
+        24.000000000000004,
+        -19.0,
+        -10.0
+       ],
+       "length_mm": 38.0,
+       "line": {
+        "end_mm": [
+         24.000000000000004,
+         -19.0,
+         -10.0
+        ],
+        "start_mm": [
+         24.000000000000004,
+         19.0,
+         -10.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        24.000000000000004,
+        19.0,
+        -10.0
+       ]
+      },
+      {
+       "adjacent_face_index": 15,
+       "curve_type": "line",
+       "end_mm": [
+        -24.000000000000004,
+        -19.0,
+        -10.0
+       ],
+       "length_mm": 48.00000000000001,
+       "line": {
+        "end_mm": [
+         -24.000000000000004,
+         -19.0,
+         -10.0
+        ],
+        "start_mm": [
+         24.000000000000004,
+         -19.0,
+         -10.0
+        ]
+       },
+       "opposed_to_edge": false,
+       "start_mm": [
+        24.000000000000004,
+        -19.0,
+        -10.0
+       ]
+      }
+     ],
+     "is_outer": true
+    }
+   ],
+   "normal_at_point": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "plane": {
+    "normal": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "origin_mm": [
+     0.0,
+     0.0,
+     -10.0
+    ]
+   },
+   "point_mm": [
+    0.0,
+    0.0,
+    -10.0
+   ],
+   "surface_type": "plane"
+  }
+ ],
+ "occurrence_path": "",
+ "offset": 0,
+ "total": 21
+}

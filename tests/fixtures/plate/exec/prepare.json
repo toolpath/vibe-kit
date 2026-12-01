@@ -1,0 +1,203 @@
+{
+ "elapsed_s": 3.093,
+ "meta": {
+  "document": "CAM Kit executor plate X (v2)",
+  "export": "tests/fixtures/plate/cam_export/plate_a_top.zip",
+  "fusion_build": "2706.1.17",
+  "preset": "Aluminum",
+  "recorded": "2026-11-30"
+ },
+ "payload": {
+  "acted_on": {
+   "document_id": "urn:adsk.wipprod:dm.lineage:htuQsqQoTy-NWne7hS694w",
+   "name": "CAM Kit executor plate X"
+  },
+  "body_revision_after": "e2636301-fcd2-4ae9-93ab-11623110bfdb",
+  "drawings": [
+   {
+    "against": [
+     false
+    ],
+    "chains": 1,
+    "curves": [
+     4
+    ],
+    "key": "1 FacingRough",
+    "kind": "curves",
+    "status": "drawn"
+   },
+   {
+    "against": [
+     false
+    ],
+    "chains": 1,
+    "curves": [
+     104
+    ],
+    "key": "2 AdaptiveRough",
+    "kind": "curves",
+    "status": "drawn"
+   },
+   {
+    "against": [
+     false
+    ],
+    "chains": 1,
+    "curves": [
+     4
+    ],
+    "key": "3 FinishFacing",
+    "kind": "curves",
+    "status": "drawn"
+   },
+   {
+    "against": [
+     false
+    ],
+    "chains": 1,
+    "curves": [
+     8
+    ],
+    "key": "4 FinishFloor",
+    "kind": "curves",
+    "status": "drawn"
+   },
+   {
+    "against": [
+     false
+    ],
+    "chains": 1,
+    "curves": [
+     8
+    ],
+    "key": "5 FinishWall",
+    "kind": "curves",
+    "status": "drawn"
+   },
+   {
+    "key": "6 Finish",
+    "kind": "points",
+    "points": 2,
+    "status": "drawn"
+   },
+   {
+    "key": "7 Finish",
+    "kind": "points",
+    "points": 1,
+    "status": "drawn"
+   }
+  ],
+  "helper": {
+   "attributes": {
+    "logical_id": "plate-a-top",
+    "mutation_id": "0b6addb9065946a5a259d1ea51363e35",
+    "role": "helper_geometry",
+    "workspace_id": "executor-live-plate-x"
+   },
+   "created": true,
+   "name": "Toolpath helper geometry",
+   "occurrence_path": "Toolpath helper geometry:1",
+   "visible": false
+  },
+  "setup": {
+   "expressions": {
+    "job_stockFixedX": "50 mm",
+    "job_stockFixedXMode": "'left'",
+    "job_stockFixedXOffset": "1 mm",
+    "job_stockFixedY": "40 mm",
+    "job_stockFixedYMode": "'front'",
+    "job_stockFixedYOffset": "1 mm",
+    "job_stockFixedZ": "12 mm",
+    "job_stockFixedZMode": "'bottom'",
+    "job_stockFixedZOffset": "0 mm",
+    "job_stockMode": "'fixedbox'",
+    "wcs_orientation_mode": "'modelOrientation'",
+    "wcs_origin_boxPoint": "'bottom side 4'",
+    "wcs_origin_mode": "'modelOrigin'"
+   },
+   "models": [
+    {
+     "body_name": "Body1",
+     "body_revision": "e2636301-fcd2-4ae9-93ab-11623110bfdb",
+     "occurrence_path": ""
+    }
+   ],
+   "name": "1 +Z (executor)",
+   "setup_id": 2,
+   "stock": {
+    "wcs_lower_mm": [
+     -25.0,
+     -20.0,
+     -10.0
+    ],
+    "wcs_upper_mm": [
+     25.0,
+     20.0,
+     2.0
+    ],
+    "world_lower_mm": [
+     -25.0,
+     -20.0,
+     -10.0
+    ],
+    "world_upper_mm": [
+     25.0,
+     20.0,
+     2.0
+    ]
+   },
+   "wcs": {
+    "matrix_mm": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "origin_mm": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "x_axis": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "y_axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "z_axis": [
+     0.0,
+     0.0,
+     1.0
+    ]
+   }
+  },
+  "setup_attributes": {
+   "logical_id": "plate-a-top",
+   "mutation_id": "0b6addb9065946a5a259d1ea51363e35",
+   "workspace_id": "executor-live-plate-x"
+  },
+  "sheets": [
+   {
+    "entry": "surfaces/1.step",
+    "faces": 9,
+    "status": "imported"
+   }
+  ]
+ }
+}

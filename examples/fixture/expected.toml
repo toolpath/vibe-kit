@@ -1,0 +1,76 @@
+# Expected features of the CAM Kit fixture plate, written by
+# `create_plate.py --expected` from the recipe's own dimensions.
+# Part space, mm. `axis` is the machining direction (floor -> mouth).
+
+schema_version = 1
+name = "CAM Kit fixture plate"
+
+[plate]
+lower_mm = [-24, -19, -10]
+upper_mm = [24, 19, 0]
+
+[stock]
+lower_mm = [-25, -20, -10]
+upper_mm = [25, 20, 2]
+
+[placed]
+# The (placed) design's occurrence: rotate about world X, then translate.
+rotate_x_deg = 90
+translation_mm = [40, 15, 30]
+
+[[holes]]
+name = "through_a"
+mouth_center_mm = [-14, -9, 0]
+axis = [0, 0, 1]
+diameter_mm = 6
+depth_mm = 10
+exit_center_mm = [-14, -9, -10]
+through = true
+floor = "none"
+reachable_from_top = true
+
+[[holes]]
+name = "through_b"
+mouth_center_mm = [-14, 9, 0]
+axis = [0, 0, 1]
+diameter_mm = 6
+depth_mm = 10
+exit_center_mm = [-14, 9, -10]
+through = true
+floor = "none"
+reachable_from_top = true
+
+[[holes]]
+name = "blind_top"
+mouth_center_mm = [2, -9, 0]
+axis = [0, 0, 1]
+diameter_mm = 5
+depth_mm = 6
+floor_center_mm = [2, -9, -6]
+through = false
+floor = "planar"
+reachable_from_top = true
+
+[[holes]]
+name = "side"
+mouth_center_mm = [24, -9, -5]
+axis = [1, 0, 0]
+diameter_mm = 4
+depth_mm = 8
+floor_center_mm = [16, -9, -5]
+through = false
+floor = "planar"
+reachable_from_top = false
+
+[[pockets]]
+name = "pocket"
+axis = [0, 0, 1]
+center_mm = [12, 7, 0]
+lower_mm = [4, 1, -4]
+upper_mm = [20, 13, 0]
+corner_radius_mm = 4
+depth_mm = 4
+floor_z_mm = -4
+islands = 0
+max_flat_end_mill_diameter_mm = 8
+boundary_length_mm = 49.132741

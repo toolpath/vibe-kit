@@ -1,0 +1,577 @@
+{
+  "data": [
+    {
+      "BMC": "carbide",
+      "GRADE": "generic",
+      "description": "Fixture spot drill 6mm 90deg",
+      "geometry": {
+        "CSP": false,
+        "DC": 6,
+        "HAND": true,
+        "LB": 20,
+        "LCF": 10,
+        "NOF": 2,
+        "NT": 1,
+        "OAL": 50,
+        "RE": 0,
+        "SFDM": 6,
+        "SIG": 90,
+        "TP": 0,
+        "assemblyGaugeLength": 80.0,
+        "shoulder-length": 10,
+        "thread-profile-angle": 60,
+        "tip-diameter": 0,
+        "tip-length": 0,
+        "tip-offset": 0
+      },
+      "guid": "da022190-3840-5be5-a24f-60cb0309f432",
+      "holder": {
+        "description": "Synthetic collet holder",
+        "gaugeLength": 60.0,
+        "guid": "da97981c-3e7d-59c7-bbf3-816df9ed29df",
+        "product-id": "",
+        "product-link": "",
+        "segments": [
+          {
+            "height": 20.0,
+            "lower-diameter": 20.0,
+            "upper-diameter": 32.0
+          },
+          {
+            "height": 25.0,
+            "lower-diameter": 32.0,
+            "upper-diameter": 32.0
+          },
+          {
+            "height": 15.0,
+            "lower-diameter": 44.0,
+            "upper-diameter": 44.0
+          }
+        ],
+        "type": "holder",
+        "unit": "millimeters",
+        "vendor": ""
+      },
+      "post-process": {
+        "break-control": false,
+        "comment": "",
+        "diameter-offset": 1,
+        "length-offset": 1,
+        "live": true,
+        "manual-tool-change": false,
+        "number": 1,
+        "turret": 0
+      },
+      "product-id": "",
+      "product-link": "",
+      "start-values": {
+        "presets": [
+          {
+            "description": "Synthetic fixture preset",
+            "f_z": 0,
+            "guid": "46d4539d-d426-5068-a56f-b8bdcad9ac4c",
+            "material": {
+              "category": "metal",
+              "query": "Aluminum",
+              "use-hardness": false
+            },
+            "n": 5000,
+            "name": "Aluminum",
+            "tool-coolant": "flood",
+            "use-feed-per-revolution": false,
+            "v_c": 94.2477796076938,
+            "v_f": 0,
+            "v_f_leadIn": 0,
+            "v_f_leadOut": 0,
+            "v_f_plunge": 500,
+            "v_f_ramp": 0,
+            "v_f_retract": 500,
+            "v_f_transition": 0
+          }
+        ]
+      },
+      "type": "spot drill",
+      "unit": "millimeters",
+      "vendor": ""
+    },
+    {
+      "BMC": "carbide",
+      "GRADE": "generic",
+      "description": "Fixture drill 6mm",
+      "geometry": {
+        "CSP": false,
+        "DC": 6,
+        "HAND": true,
+        "LB": 32,
+        "LCF": 28,
+        "NOF": 2,
+        "NT": 1,
+        "OAL": 66,
+        "RE": 0,
+        "SFDM": 6,
+        "SIG": 118,
+        "TP": 0,
+        "assemblyGaugeLength": 92.0,
+        "shoulder-length": 28,
+        "thread-profile-angle": 60,
+        "tip-diameter": 0,
+        "tip-length": 0,
+        "tip-offset": 0
+      },
+      "guid": "112b2bd8-b91c-5e06-ad8c-77af020ab65a",
+      "holder": {
+        "description": "Synthetic collet holder",
+        "gaugeLength": 60.0,
+        "guid": "da97981c-3e7d-59c7-bbf3-816df9ed29df",
+        "product-id": "",
+        "product-link": "",
+        "segments": [
+          {
+            "height": 20.0,
+            "lower-diameter": 20.0,
+            "upper-diameter": 32.0
+          },
+          {
+            "height": 25.0,
+            "lower-diameter": 32.0,
+            "upper-diameter": 32.0
+          },
+          {
+            "height": 15.0,
+            "lower-diameter": 44.0,
+            "upper-diameter": 44.0
+          }
+        ],
+        "type": "holder",
+        "unit": "millimeters",
+        "vendor": ""
+      },
+      "post-process": {
+        "break-control": false,
+        "comment": "",
+        "diameter-offset": 2,
+        "length-offset": 2,
+        "live": true,
+        "manual-tool-change": false,
+        "number": 2,
+        "turret": 0
+      },
+      "product-id": "",
+      "product-link": "",
+      "start-values": {
+        "presets": [
+          {
+            "description": "Synthetic fixture preset",
+            "f_z": 0,
+            "guid": "8705675e-b89a-51af-ab92-cf667bce4b61",
+            "material": {
+              "category": "metal",
+              "query": "Aluminum",
+              "use-hardness": false
+            },
+            "n": 4000,
+            "name": "Aluminum",
+            "tool-coolant": "flood",
+            "use-feed-per-revolution": false,
+            "v_c": 75.39822368615503,
+            "v_f": 0,
+            "v_f_leadIn": 0,
+            "v_f_leadOut": 0,
+            "v_f_plunge": 400,
+            "v_f_ramp": 0,
+            "v_f_retract": 400,
+            "v_f_transition": 0
+          }
+        ]
+      },
+      "type": "drill",
+      "unit": "millimeters",
+      "vendor": ""
+    },
+    {
+      "BMC": "carbide",
+      "GRADE": "generic",
+      "description": "Fixture drill 5mm",
+      "geometry": {
+        "CSP": false,
+        "DC": 5,
+        "HAND": true,
+        "LB": 30,
+        "LCF": 26,
+        "NOF": 2,
+        "NT": 1,
+        "OAL": 62,
+        "RE": 0,
+        "SFDM": 5,
+        "SIG": 118,
+        "TP": 0,
+        "assemblyGaugeLength": 90.0,
+        "shoulder-length": 26,
+        "thread-profile-angle": 60,
+        "tip-diameter": 0,
+        "tip-length": 0,
+        "tip-offset": 0
+      },
+      "guid": "7b11e934-c478-5756-83eb-6001cc94d73e",
+      "holder": {
+        "description": "Synthetic collet holder",
+        "gaugeLength": 60.0,
+        "guid": "da97981c-3e7d-59c7-bbf3-816df9ed29df",
+        "product-id": "",
+        "product-link": "",
+        "segments": [
+          {
+            "height": 20.0,
+            "lower-diameter": 20.0,
+            "upper-diameter": 32.0
+          },
+          {
+            "height": 25.0,
+            "lower-diameter": 32.0,
+            "upper-diameter": 32.0
+          },
+          {
+            "height": 15.0,
+            "lower-diameter": 44.0,
+            "upper-diameter": 44.0
+          }
+        ],
+        "type": "holder",
+        "unit": "millimeters",
+        "vendor": ""
+      },
+      "post-process": {
+        "break-control": false,
+        "comment": "",
+        "diameter-offset": 3,
+        "length-offset": 3,
+        "live": true,
+        "manual-tool-change": false,
+        "number": 3,
+        "turret": 0
+      },
+      "product-id": "",
+      "product-link": "",
+      "start-values": {
+        "presets": [
+          {
+            "description": "Synthetic fixture preset",
+            "f_z": 0,
+            "guid": "fbc55612-d4c8-56dd-909e-46a9885e5f05",
+            "material": {
+              "category": "metal",
+              "query": "Aluminum",
+              "use-hardness": false
+            },
+            "n": 4500,
+            "name": "Aluminum",
+            "tool-coolant": "flood",
+            "use-feed-per-revolution": false,
+            "v_c": 70.68583470577035,
+            "v_f": 0,
+            "v_f_leadIn": 0,
+            "v_f_leadOut": 0,
+            "v_f_plunge": 400,
+            "v_f_ramp": 0,
+            "v_f_retract": 400,
+            "v_f_transition": 0
+          }
+        ]
+      },
+      "type": "drill",
+      "unit": "millimeters",
+      "vendor": ""
+    },
+    {
+      "BMC": "carbide",
+      "GRADE": "generic",
+      "description": "Fixture drill 4mm",
+      "geometry": {
+        "CSP": false,
+        "DC": 4,
+        "HAND": true,
+        "LB": 26,
+        "LCF": 22,
+        "NOF": 2,
+        "NT": 1,
+        "OAL": 55,
+        "RE": 0,
+        "SFDM": 4,
+        "SIG": 118,
+        "TP": 0,
+        "assemblyGaugeLength": 86.0,
+        "shoulder-length": 22,
+        "thread-profile-angle": 60,
+        "tip-diameter": 0,
+        "tip-length": 0,
+        "tip-offset": 0
+      },
+      "guid": "9bd8a563-8bf5-523e-9b31-5a5f0cedbe25",
+      "holder": {
+        "description": "Synthetic collet holder",
+        "gaugeLength": 60.0,
+        "guid": "da97981c-3e7d-59c7-bbf3-816df9ed29df",
+        "product-id": "",
+        "product-link": "",
+        "segments": [
+          {
+            "height": 20.0,
+            "lower-diameter": 20.0,
+            "upper-diameter": 32.0
+          },
+          {
+            "height": 25.0,
+            "lower-diameter": 32.0,
+            "upper-diameter": 32.0
+          },
+          {
+            "height": 15.0,
+            "lower-diameter": 44.0,
+            "upper-diameter": 44.0
+          }
+        ],
+        "type": "holder",
+        "unit": "millimeters",
+        "vendor": ""
+      },
+      "post-process": {
+        "break-control": false,
+        "comment": "",
+        "diameter-offset": 4,
+        "length-offset": 4,
+        "live": true,
+        "manual-tool-change": false,
+        "number": 4,
+        "turret": 0
+      },
+      "product-id": "",
+      "product-link": "",
+      "start-values": {
+        "presets": [
+          {
+            "description": "Synthetic fixture preset",
+            "f_z": 0,
+            "guid": "e3b3c0af-44af-5928-a57e-6136810310d5",
+            "material": {
+              "category": "metal",
+              "query": "Aluminum",
+              "use-hardness": false
+            },
+            "n": 5000,
+            "name": "Aluminum",
+            "tool-coolant": "flood",
+            "use-feed-per-revolution": false,
+            "v_c": 62.83185307179586,
+            "v_f": 0,
+            "v_f_leadIn": 0,
+            "v_f_leadOut": 0,
+            "v_f_plunge": 350,
+            "v_f_ramp": 0,
+            "v_f_retract": 350,
+            "v_f_transition": 0
+          }
+        ]
+      },
+      "type": "drill",
+      "unit": "millimeters",
+      "vendor": ""
+    },
+    {
+      "BMC": "carbide",
+      "GRADE": "generic",
+      "description": "Fixture flat end mill 6mm",
+      "geometry": {
+        "CSP": false,
+        "DC": 6,
+        "HAND": true,
+        "LB": 20,
+        "LCF": 13,
+        "NOF": 3,
+        "NT": 1,
+        "OAL": 57,
+        "RE": 0,
+        "SFDM": 6,
+        "TA": 0,
+        "TP": 0,
+        "assemblyGaugeLength": 80.0,
+        "shoulder-diameter": 6,
+        "shoulder-length": 13,
+        "thread-profile-angle": 60,
+        "tip-diameter": 0,
+        "tip-length": 0,
+        "tip-offset": 0
+      },
+      "guid": "9a6853dc-022b-59c7-a831-9606b303068e",
+      "holder": {
+        "description": "Synthetic collet holder",
+        "gaugeLength": 60.0,
+        "guid": "da97981c-3e7d-59c7-bbf3-816df9ed29df",
+        "product-id": "",
+        "product-link": "",
+        "segments": [
+          {
+            "height": 20.0,
+            "lower-diameter": 20.0,
+            "upper-diameter": 32.0
+          },
+          {
+            "height": 25.0,
+            "lower-diameter": 32.0,
+            "upper-diameter": 32.0
+          },
+          {
+            "height": 15.0,
+            "lower-diameter": 44.0,
+            "upper-diameter": 44.0
+          }
+        ],
+        "type": "holder",
+        "unit": "millimeters",
+        "vendor": ""
+      },
+      "post-process": {
+        "break-control": false,
+        "comment": "",
+        "diameter-offset": 5,
+        "length-offset": 5,
+        "live": true,
+        "manual-tool-change": false,
+        "number": 5,
+        "turret": 0
+      },
+      "product-id": "",
+      "product-link": "",
+      "start-values": {
+        "presets": [
+          {
+            "description": "Synthetic fixture preset",
+            "f_n": 0.09,
+            "f_z": 0.03,
+            "guid": "79407e36-3a51-59cc-b5ad-bf1925fb919a",
+            "material": {
+              "category": "metal",
+              "query": "Aluminum",
+              "use-hardness": false
+            },
+            "n": 7500,
+            "n_ramp": 7500,
+            "name": "Aluminum",
+            "ramp-angle": 2,
+            "tool-coolant": "flood",
+            "use-stepdown": false,
+            "use-stepover": false,
+            "v_c": 141.3716694115407,
+            "v_f": 675.0,
+            "v_f_leadIn": 675.0,
+            "v_f_leadOut": 675.0,
+            "v_f_plunge": 225.0,
+            "v_f_ramp": 225.0,
+            "v_f_transition": 675.0
+          }
+        ]
+      },
+      "type": "flat end mill",
+      "unit": "millimeters",
+      "vendor": ""
+    },
+    {
+      "BMC": "carbide",
+      "GRADE": "generic",
+      "description": "Fixture flat end mill 12mm",
+      "geometry": {
+        "CSP": false,
+        "DC": 12,
+        "HAND": true,
+        "LB": 32,
+        "LCF": 26,
+        "NOF": 3,
+        "NT": 1,
+        "OAL": 83,
+        "RE": 0,
+        "SFDM": 12,
+        "TA": 0,
+        "TP": 0,
+        "assemblyGaugeLength": 92.0,
+        "shoulder-diameter": 12,
+        "shoulder-length": 26,
+        "thread-profile-angle": 60,
+        "tip-diameter": 0,
+        "tip-length": 0,
+        "tip-offset": 0
+      },
+      "guid": "65045bfe-6849-5524-b46a-d652a44d9f28",
+      "holder": {
+        "description": "Synthetic collet holder",
+        "gaugeLength": 60.0,
+        "guid": "da97981c-3e7d-59c7-bbf3-816df9ed29df",
+        "product-id": "",
+        "product-link": "",
+        "segments": [
+          {
+            "height": 20.0,
+            "lower-diameter": 20.0,
+            "upper-diameter": 32.0
+          },
+          {
+            "height": 25.0,
+            "lower-diameter": 32.0,
+            "upper-diameter": 32.0
+          },
+          {
+            "height": 15.0,
+            "lower-diameter": 44.0,
+            "upper-diameter": 44.0
+          }
+        ],
+        "type": "holder",
+        "unit": "millimeters",
+        "vendor": ""
+      },
+      "post-process": {
+        "break-control": false,
+        "comment": "",
+        "diameter-offset": 6,
+        "length-offset": 6,
+        "live": true,
+        "manual-tool-change": false,
+        "number": 6,
+        "turret": 0
+      },
+      "product-id": "",
+      "product-link": "",
+      "start-values": {
+        "presets": [
+          {
+            "description": "Synthetic fixture preset",
+            "f_n": 0.15000000000000002,
+            "f_z": 0.05,
+            "guid": "79971e5a-bd47-5391-8b9b-5722f3a1fdce",
+            "material": {
+              "category": "metal",
+              "query": "Aluminum",
+              "use-hardness": false
+            },
+            "n": 6000,
+            "n_ramp": 6000,
+            "name": "Aluminum",
+            "ramp-angle": 2,
+            "tool-coolant": "flood",
+            "use-stepdown": false,
+            "use-stepover": false,
+            "v_c": 226.1946710584651,
+            "v_f": 900.0,
+            "v_f_leadIn": 900.0,
+            "v_f_leadOut": 900.0,
+            "v_f_plunge": 300.0,
+            "v_f_ramp": 300.0,
+            "v_f_transition": 900.0
+          }
+        ]
+      },
+      "type": "flat end mill",
+      "unit": "millimeters",
+      "vendor": ""
+    }
+  ],
+  "version": 37
+}

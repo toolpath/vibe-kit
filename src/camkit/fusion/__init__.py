@@ -1,0 +1,111 @@
+"""Typed client for the running Fusion add-in (no Toolpath API key needed).
+
+from camkit.fusion import Fusion
+
+with Fusion.connect() as fusion:
+    ctx = fusion.context()
+    print(ctx.summary())
+"""
+
+from camkit.fusion.client import Fusion, read_operation_list, read_setup
+from camkit.fusion.exec import (
+    ExecTool,
+    GenerationOutcome,
+    OperationOutcome,
+    Ownership,
+    PreparedSetup,
+    ToolpathStats,
+)
+from camkit.fusion.post import PostedOperation, PostRun, post_operations
+from camkit.fusion.preflight import Finding, PreflightReport
+from camkit.fusion.pyexec import (
+    PythonCall,
+    PythonError,
+    PythonLedger,
+    PythonReceipt,
+    PythonResult,
+)
+from camkit.fusion.records import (
+    CamNode,
+    CamTree,
+    Capture,
+    CaptureTarget,
+    DataFileRef,
+    DocumentContext,
+    DocumentRef,
+    Edge,
+    Face,
+    FaceRef,
+    FaceSet,
+    LibraryList,
+    LibraryRef,
+    LibraryTool,
+    Loop,
+    MachineRef,
+    ModelRef,
+    OperationList,
+    OperationRecord,
+    OperationTool,
+    OwnedList,
+    OwnedNode,
+    ParameterReading,
+    SelectionSummary,
+    SetupRecord,
+    TargetList,
+    ToolImport,
+    ToolLibrary,
+    document_handle,
+    split_document_handle,
+)
+
+__all__ = [
+    "CamNode",
+    "CamTree",
+    "Capture",
+    "CaptureTarget",
+    "DataFileRef",
+    "DocumentContext",
+    "DocumentRef",
+    "Edge",
+    "ExecTool",
+    "Face",
+    "FaceRef",
+    "FaceSet",
+    "Finding",
+    "Fusion",
+    "GenerationOutcome",
+    "LibraryList",
+    "LibraryRef",
+    "LibraryTool",
+    "Loop",
+    "MachineRef",
+    "ModelRef",
+    "OperationList",
+    "OperationOutcome",
+    "OperationRecord",
+    "OperationTool",
+    "OwnedList",
+    "OwnedNode",
+    "Ownership",
+    "ParameterReading",
+    "PostRun",
+    "PostedOperation",
+    "PreflightReport",
+    "PreparedSetup",
+    "PythonCall",
+    "PythonError",
+    "PythonLedger",
+    "PythonReceipt",
+    "PythonResult",
+    "SelectionSummary",
+    "SetupRecord",
+    "TargetList",
+    "ToolImport",
+    "ToolLibrary",
+    "ToolpathStats",
+    "document_handle",
+    "post_operations",
+    "read_operation_list",
+    "read_setup",
+    "split_document_handle",
+]

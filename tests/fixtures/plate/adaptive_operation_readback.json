@@ -1,0 +1,480 @@
+{
+ "active_document": {
+  "document_id": "urn:adsk.wipprod:dm.lineage:gKuF9HpVTMKqfSCVvmKFdQ",
+  "name": "CAM Kit acceptance plate A"
+ },
+ "operations": [
+  {
+   "attributes": {
+    "logical_id": "71dc3d2f-621b-50fd-8741-8ab28bdcb75a/setup/0/0da4ed2a-1a52-4fd7-ac76-959deeb4d4be",
+    "mutation_id": "b073f6a1-c0d3-4f3a-b17a-ceb82521f6ff",
+    "workspace_id": "afd3686b-35ae-4c0b-baae-9d96e9eb43f4"
+   },
+   "found": true,
+   "name": "CAM Kit adaptive 0da4ed2a",
+   "operation_id": 5,
+   "parameters": {
+    "allowRapidRetract": {
+     "expression": "true",
+     "is_editable": true,
+     "value": true
+    },
+    "bothWays": {
+     "expression": "false",
+     "is_editable": true,
+     "value": false
+    },
+    "bottomHeight_mode": {
+     "expression": "'from contour'",
+     "is_editable": true,
+     "value": "from contour"
+    },
+    "bottomHeight_offset": {
+     "expression": "0 mm",
+     "is_editable": true,
+     "value": 0.0,
+     "value_mm": 0.0,
+     "value_type": 1
+    },
+    "calculationTolerance": {
+     "expression": "!smoothingFilter ? tolerance-totalSurfaceTolerance : (smoothingFilter && (legacySmoothingFilterTolerance == 0 || smoothingFilterMode == 'redistribute') ? (tolerance - tolerance * smoothingFilterToleranceFactor) * 0.5 : tolerance-totalSurfaceTolerance)",
+     "is_editable": true,
+     "value": 0.005000000000000001,
+     "value_mm": 0.05000000000000001,
+     "value_type": 1
+    },
+    "chainingTolerance": {
+     "expression": "0.01mm",
+     "is_editable": true,
+     "value": 0.001,
+     "value_mm": 0.01,
+     "value_type": 1
+    },
+    "clearanceHeight_mode": {
+     "expression": "'from retract height'",
+     "is_editable": true,
+     "value": "from retract height"
+    },
+    "clearanceHeight_offset": {
+     "expression": "10mm",
+     "is_editable": true,
+     "value": 1.0,
+     "value_mm": 10.0,
+     "value_type": 1
+    },
+    "contourTolerance": {
+     "expression": "tolerance * 0.5",
+     "is_editable": true,
+     "value": 0.005000000000000001,
+     "value_mm": 0.05000000000000001,
+     "value_type": 1
+    },
+    "direction": {
+     "expression": "'climb'",
+     "is_editable": true,
+     "value": "climb"
+    },
+    "doMultipleDepths": {
+     "expression": "true",
+     "is_editable": true,
+     "value": true
+    },
+    "fineStepdown": {
+     "expression": "maximumStepdown",
+     "is_editable": false,
+     "value": 0.4000000000000002,
+     "value_mm": 4.000000000000002,
+     "value_type": 1
+    },
+    "generate_connections": {
+     "expression": "false",
+     "is_editable": true,
+     "value": false
+    },
+    "helicalRampDiameter": {
+     "expression": "Math.max((tool_diameter - 2 * tool_cornerRadius) * 0.95; tool_diameter * 0.25)",
+     "is_editable": true,
+     "value": 0.5700000000000001,
+     "value_mm": 5.700000000000001,
+     "value_type": 1
+    },
+    "highFeedrateMode": {
+     "expression": "'disabled'",
+     "is_editable": true,
+     "value": "disabled"
+    },
+    "liftHeight": {
+     "expression": "0.2mm",
+     "is_editable": true,
+     "value": 0.020000000000000004,
+     "value_mm": 0.20000000000000004,
+     "value_type": 1
+    },
+    "loadDeviation": {
+     "expression": "(optimalLoad<(tool_diameter-optimalLoad*0.20))?(optimalLoad*0.10):(tool_diameter-optimalLoad)/2",
+     "is_editable": true,
+     "value": 0.0162272877654999,
+     "value_mm": 0.16227287765499898,
+     "value_type": 1
+    },
+    "maximumLoad": {
+     "expression": "optimalLoad + loadDeviation",
+     "is_editable": false,
+     "value": 0.17850016542049887,
+     "value_mm": 1.7850016542049887,
+     "value_type": 1
+    },
+    "maximumStepdown": {
+     "expression": "4.000000000000002 mm",
+     "is_editable": true,
+     "value": 0.4000000000000002,
+     "value_mm": 4.000000000000002,
+     "value_type": 1
+    },
+    "minimumCuttingRadius": {
+     "expression": "tool_diameter * 0.1",
+     "is_editable": true,
+     "value": 0.06000000000000001,
+     "value_mm": 0.6000000000000001,
+     "value_type": 1
+    },
+    "minimumRampDiameter": {
+     "expression": "Math.max((tool_diameter - 2 * tool_cornerRadius) * 0.5; tool_diameter * 0.25)",
+     "is_editable": true,
+     "value": 0.30000000000000004,
+     "value_mm": 3.0000000000000004,
+     "value_type": 1
+    },
+    "optimalLoad": {
+     "expression": "1.6227287765499898 mm",
+     "is_editable": true,
+     "value": 0.16227287765499898,
+     "value_mm": 1.6227287765499898,
+     "value_type": 1
+    },
+    "orderByArea": {
+     "expression": "false",
+     "is_editable": true,
+     "value": false
+    },
+    "orderByDepth": {
+     "expression": "false",
+     "is_editable": true,
+     "value": false
+    },
+    "pockets": {
+     "expression": "true",
+     "is_editable": true,
+     "value": null,
+     "value_kind": "adsk::cam::CadContours2dParameterValue"
+    },
+    "pockets_connectOpenPockets": {
+     "expression": "true",
+     "is_editable": true,
+     "value": true
+    },
+    "pockets_detectOpenPockets": {
+     "expression": "true",
+     "is_editable": true,
+     "value": true
+    },
+    "pockets_detectOverlaps": {
+     "expression": "false",
+     "is_editable": true,
+     "value": false
+    },
+    "pockets_errorCheck": {
+     "expression": "true",
+     "is_editable": true,
+     "value": true
+    },
+    "rampAngle": {
+     "expression": "tool_rampAngle",
+     "is_editable": true,
+     "value": 2.0,
+     "value_type": 2
+    },
+    "rampClearanceHeight": {
+     "expression": "2.5mm",
+     "is_editable": true,
+     "value": 0.25,
+     "value_mm": 2.5,
+     "value_type": 1
+    },
+    "rampTaperAngle": {
+     "expression": "1deg",
+     "is_editable": true,
+     "value": 1.0,
+     "value_type": 2
+    },
+    "rampType": {
+     "expression": "'helix'",
+     "is_editable": true,
+     "value": "helix"
+    },
+    "retractHeight_mode": {
+     "expression": "'from stock top'",
+     "is_editable": true,
+     "value": "from stock top"
+    },
+    "retractHeight_offset": {
+     "expression": "5mm",
+     "is_editable": true,
+     "value": 0.5,
+     "value_mm": 5.0,
+     "value_type": 1
+    },
+    "slopeAngle": {
+     "expression": "tool_taperAngle",
+     "is_editable": true,
+     "value": 0.0,
+     "value_type": 2
+    },
+    "smoothingFilter": {
+     "expression": "false",
+     "is_editable": true,
+     "value": false
+    },
+    "stayDownDistance": {
+     "expression": "5 * tool_diameter",
+     "is_editable": true,
+     "value": 3.0,
+     "value_mm": 30.0,
+     "value_type": 1
+    },
+    "stockToLeave": {
+     "expression": "0.17 mm",
+     "is_editable": true,
+     "value": 0.017,
+     "value_mm": 0.17,
+     "value_type": 1
+    },
+    "thinningTolerance": {
+     "expression": "0.01*calculationTolerance",
+     "is_editable": true,
+     "value": 5e-05,
+     "value_mm": 0.0005,
+     "value_type": 1
+    },
+    "tolerance": {
+     "expression": "0.1mm",
+     "is_editable": true,
+     "value": 0.010000000000000002,
+     "value_mm": 0.10000000000000002,
+     "value_type": 1
+    },
+    "tool_coolant": {
+     "expression": "'flood'",
+     "is_editable": true,
+     "value": "flood"
+    },
+    "tool_feedCutting": {
+     "expression": "3630.0436710117124 mm/min",
+     "is_editable": true,
+     "value": 3630.043671011712,
+     "value_type": 3
+    },
+    "tool_feedEntry": {
+     "expression": "tool_type == 'probe' || tool_isDepositing ? 1000mmpm : tool_feedCutting",
+     "is_editable": true,
+     "value": 3630.043671011712,
+     "value_type": 3
+    },
+    "tool_feedExit": {
+     "expression": "tool_isDepositing ? 1000mmpm : tool_feedCutting",
+     "is_editable": true,
+     "value": 3630.043671011712,
+     "value_type": 3
+    },
+    "tool_feedPlunge": {
+     "expression": "(tool_type=='drill' || tool_type=='reamer' || tool_isDepositing)?(1000mmpm):(tool_feedCutting/3)",
+     "is_editable": true,
+     "value": 1210.014557003904,
+     "value_type": 3
+    },
+    "tool_feedRamp": {
+     "expression": "tool_feedPlunge",
+     "is_editable": true,
+     "value": 1210.014557003904,
+     "value_type": 3
+    },
+    "tool_feedTransition": {
+     "expression": "tool_feedCutting",
+     "is_editable": true,
+     "value": 3630.043671011712,
+     "value_type": 3
+    },
+    "tool_rampSpindleSpeed": {
+     "expression": "tool_spindleSpeed",
+     "is_editable": true,
+     "value": 15000.0,
+     "value_type": 4
+    },
+    "tool_spindleSpeed": {
+     "expression": "15000 rpm",
+     "is_editable": true,
+     "value": 15000.0,
+     "value_type": 4
+    },
+    "topHeight_mode": {
+     "expression": "'from stock top'",
+     "is_editable": true,
+     "value": "from stock top"
+    },
+    "topHeight_offset": {
+     "expression": "0 mm",
+     "is_editable": true,
+     "value": 0.0,
+     "value_mm": 0.0,
+     "value_type": 1
+    },
+    "useEvenStepdowns": {
+     "expression": "false",
+     "is_editable": true,
+     "value": false
+    },
+    "useFeedOptimization": {
+     "expression": "false",
+     "is_editable": true,
+     "value": false
+    },
+    "useStockToLeave": {
+     "expression": "true",
+     "is_editable": true,
+     "value": true
+    },
+    "verticalStockToLeave": {
+     "expression": "0.1 mm",
+     "is_editable": true,
+     "value": 0.010000000000000002,
+     "value_mm": 0.10000000000000002,
+     "value_type": 1
+    }
+   },
+   "preset_name": "Aluminum",
+   "selected_faces": [
+    {
+     "body_name": "Body1",
+     "body_revision": "95d5e7ba-7330-4f09-a036-15282ebbc8e4",
+     "face_index": 10,
+     "occurrence_path": ""
+    }
+   ],
+   "selected_other_count": 0,
+   "setup": {
+    "expressions": {
+     "job_stockFixedX": "50 mm",
+     "job_stockFixedXMode": "'left'",
+     "job_stockFixedXOffset": "1 mm",
+     "job_stockFixedY": "40 mm",
+     "job_stockFixedYMode": "'front'",
+     "job_stockFixedYOffset": "1 mm",
+     "job_stockFixedZ": "12 mm",
+     "job_stockFixedZMode": "'bottom'",
+     "job_stockFixedZOffset": "0 mm",
+     "job_stockMode": "'fixedbox'",
+     "wcs_orientation_mode": "'modelOrientation'",
+     "wcs_origin_boxPoint": "'top center'",
+     "wcs_origin_mode": "'stockPoint'"
+    },
+    "models": [
+     {
+      "body_name": "Body1",
+      "body_revision": "95d5e7ba-7330-4f09-a036-15282ebbc8e4",
+      "occurrence_path": ""
+     }
+    ],
+    "name": "CAM Kit setup 0 71dc3d2f",
+    "setup_id": 2,
+    "stock": {
+     "wcs_lower_mm": [
+      -25.0,
+      -20.0,
+      -12.000000000000002
+     ],
+     "wcs_upper_mm": [
+      25.0,
+      20.0,
+      0.0
+     ],
+     "world_lower_mm": [
+      -25.000000000000004,
+      -20.0,
+      -10.000000000000002
+     ],
+     "world_upper_mm": [
+      24.999999999999996,
+      20.0,
+      2.0
+     ]
+    },
+    "wcs": {
+     "matrix_mm": [
+      1.0,
+      0.0,
+      0.0,
+      -3.552713678800501e-15,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      2.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin_mm": [
+      -3.552713678800501e-15,
+      0.0,
+      2.0
+     ],
+     "x_axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "y_axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "z_axis": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    }
+   },
+   "setup_id": 2,
+   "setup_name": "CAM Kit setup 0 71dc3d2f",
+   "state": {
+    "additive": false,
+    "generating_progress": "",
+    "has_error": false,
+    "has_toolpath": true,
+    "has_warning": false,
+    "is_generating": false,
+    "is_suppressed": false,
+    "is_toolpath_valid": true,
+    "machining_time": 20.578781,
+    "name": "CAM Kit adaptive 0da4ed2a",
+    "nonfinite_toolpath": false,
+    "operation_state": 0,
+    "strategy": "adaptive2d"
+   },
+   "strategy": "adaptive2d",
+   "tool": {
+    "description": "#5 - \u00d86mm flat (Fixture flat end mill 6mm)",
+    "diameter_mm": 6.000000000000001,
+    "guid": "9a6853dc-022b-59c7-a831-9606b303068e",
+    "json_sha256": "bbaa8c6ee6b122f846213267100b084cc72df9204193901917e07d0c6ef3eb4f",
+    "number": 5,
+    "type": "flat end mill"
+   }
+  }
+ ]
+}

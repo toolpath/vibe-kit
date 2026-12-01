@@ -1,0 +1,2704 @@
+{
+"operations": [
+{
+"attributes": {
+"logical_id": "m3/plate/pocket/rough",
+"mutation_id": "04b7e769-55e3-4808-8964-33acc8144197",
+"workspace_id": "m3-live-slice"
+},
+"found": true,
+"name": "CAM Kit pocket (M3 rough)",
+"operation_id": 4,
+"parameters": {
+"advancedMode": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"allowContourRamps": {
+"expression": "(rampType == 'helix') || (rampType == 'smooth profile')",
+"is_editable": false,
+"value": true
+},
+"allowHelicalRamps": {
+"expression": "rampType == 'helix'",
+"is_editable": false,
+"value": true
+},
+"allowPlunging": {
+"expression": "(rampType == 'plunge')",
+"is_editable": false,
+"value": false
+},
+"allowPlungingOutsideStockJl": {
+"expression": "(rampType == 'disabled')",
+"is_editable": false,
+"value": false
+},
+"allowRapidRetract": {
+"expression": "true",
+"is_editable": true,
+"value": true
+},
+"allowSmoothContourRamps": {
+"expression": "(rampType == 'helix') || (rampType == 'smooth profile')",
+"is_editable": false,
+"value": true
+},
+"allowStepoverCusps": {
+"expression": "false",
+"is_editable": true,
+"value": false
+},
+"allowZigZagRamps": {
+"expression": "rampType == 'zigzag'",
+"is_editable": false,
+"value": false
+},
+"alphaMode": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"applyFinalSmoothingDeviation": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"associatedView": {
+"expression": "false",
+"is_editable": true,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"auto_holeTopDiameter": {
+"expression": "unavailable",
+"is_editable": false,
+"value": 0.0,
+"value_type": 0
+},
+"betaMode": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"bothWays": {
+"expression": "false",
+"is_editable": true,
+"value": false
+},
+"bottomHeightFromHighest_checkFixture": {
+"expression": "'ignore'",
+"is_editable": false,
+"value": "ignore"
+},
+"bottomHeightFromHighest_checkModel": {
+"expression": "'bottom'",
+"is_editable": false,
+"value": "bottom"
+},
+"bottomHeightFromHighest_checkStock": {
+"expression": "'bottom'",
+"is_editable": false,
+"value": "bottom"
+},
+"bottomHeightFromLowest_checkFixture": {
+"expression": "'ignore'",
+"is_editable": false,
+"value": "ignore"
+},
+"bottomHeightFromLowest_checkModel": {
+"expression": "'bottom'",
+"is_editable": false,
+"value": "bottom"
+},
+"bottomHeightFromLowest_checkStock": {
+"expression": "'ignore'",
+"is_editable": false,
+"value": "ignore"
+},
+"bottomHeight_absolute": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"bottomHeight_group": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"bottomHeight_mode": {
+"expression": "'from contour'",
+"is_editable": true,
+"value": "from contour"
+},
+"bottomHeight_offset": {
+"expression": "0 mm",
+"is_editable": true,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"bottomHeight_ref": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"bottomHeight_value": {
+"expression": "0.0",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"calculationTolerance": {
+"expression": "!smoothingFilter ? tolerance : (smoothingFilter && (legacySmoothingFilterTolerance == 0 || smoothingFilterMode == 'redistribute') ? tolerance - tolerance * smoothingFilterToleranceFactor : tolerance)",
+"is_editable": true,
+"value": 0.010000000000000002,
+"value_mm": 0.10000000000000002,
+"value_type": 1
+},
+"canBeFallbackOperation": {
+"expression": "true",
+"is_editable": false,
+"value": false
+},
+"chainingTolerance": {
+"expression": "0.01mm",
+"is_editable": true,
+"value": 0.001,
+"value_mm": 0.01,
+"value_type": 1
+},
+"clearanceHeightFromHighest_checkFixture": {
+"expression": "'top'",
+"is_editable": false,
+"value": "top"
+},
+"clearanceHeightFromHighest_checkModel": {
+"expression": "'top'",
+"is_editable": false,
+"value": "top"
+},
+"clearanceHeightFromHighest_checkStock": {
+"expression": "'top'",
+"is_editable": false,
+"value": "top"
+},
+"clearanceHeightFromLowest_checkFixture": {
+"expression": "'bottom'",
+"is_editable": false,
+"value": "bottom"
+},
+"clearanceHeightFromLowest_checkModel": {
+"expression": "'bottom'",
+"is_editable": false,
+"value": "bottom"
+},
+"clearanceHeightFromLowest_checkStock": {
+"expression": "'bottom'",
+"is_editable": false,
+"value": "bottom"
+},
+"clearanceHeight_absolute": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"clearanceHeight_group": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"clearanceHeight_mode": {
+"expression": "'from retract height'",
+"is_editable": true,
+"value": "from retract height"
+},
+"clearanceHeight_offset": {
+"expression": "10mm",
+"is_editable": true,
+"value": 1.0,
+"value_mm": 10.0,
+"value_type": 1
+},
+"clearanceHeight_ref": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"clearanceHeight_value": {
+"expression": "15.",
+"is_editable": false,
+"value": 1.5,
+"value_mm": 15.0,
+"value_type": 1
+},
+"compensation": {
+"expression": "'left'",
+"is_editable": true,
+"value": "left"
+},
+"compensationDeltaRadius": {
+"expression": "(numberOfFinishingStepovers > 0) ? Math.min(tool_diameter * 0.05; finishingStepover * 0.95) : (tool_diameter * 0.05)",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"compensationType": {
+"expression": "'computer'",
+"is_editable": false,
+"value": "computer"
+},
+"compensationTypeProxy": {
+"expression": "'computer'",
+"is_editable": false,
+"value": "computer"
+},
+"connectionMoveClearanceAreaCuboidNegX_offset": {
+"expression": "10mm",
+"is_editable": false,
+"value": 1.016,
+"value_mm": 10.16,
+"value_type": 1
+},
+"connectionMoveClearanceAreaCuboidNegX_value": {
+"expression": "35.16",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"connectionMoveClearanceAreaCuboidNegY_offset": {
+"expression": "10mm",
+"is_editable": false,
+"value": 1.016,
+"value_mm": 10.16,
+"value_type": 1
+},
+"connectionMoveClearanceAreaCuboidNegY_value": {
+"expression": "30.16",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"connectionMoveClearanceAreaCuboidNegZ_offset": {
+"expression": "10mm",
+"is_editable": false,
+"value": 1.016,
+"value_mm": 10.16,
+"value_type": 1
+},
+"connectionMoveClearanceAreaCuboidNegZ_value": {
+"expression": "22.16",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"connectionMoveClearanceAreaCuboidPosX_offset": {
+"expression": "10mm",
+"is_editable": false,
+"value": 1.016,
+"value_mm": 10.16,
+"value_type": 1
+},
+"connectionMoveClearanceAreaCuboidPosX_value": {
+"expression": "35.16",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"connectionMoveClearanceAreaCuboidPosY_offset": {
+"expression": "10mm",
+"is_editable": false,
+"value": 1.016,
+"value_mm": 10.16,
+"value_type": 1
+},
+"connectionMoveClearanceAreaCuboidPosY_value": {
+"expression": "30.16",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"connectionMoveClearanceAreaCuboidPosZ_offset": {
+"expression": "10mm",
+"is_editable": false,
+"value": 1.016,
+"value_mm": 10.16,
+"value_type": 1
+},
+"connectionMoveClearanceAreaCuboidPosZ_value": {
+"expression": "10.16",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"connectionMoveClearanceAreaCuboid_mode": {
+"expression": "'from stock box'",
+"is_editable": false,
+"value": "from stock box"
+},
+"connectionMoveClearanceAreaCuboid_symmetricalOffsets": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"connectionMoveClearanceAreaCylinderCapPosZHeight_absolute": {
+"expression": "true",
+"is_editable": false,
+"value": false
+},
+"connectionMoveClearanceAreaCylinderCapPosZHeight_mode": {
+"expression": "'from stock top'",
+"is_editable": false,
+"value": "from stock top"
+},
+"connectionMoveClearanceAreaCylinderCapPosZHeight_offset": {
+"expression": "10mm",
+"is_editable": false,
+"value": 1.016,
+"value_mm": 10.16,
+"value_type": 1
+},
+"connectionMoveClearanceAreaCylinderCapPosZHeight_ref": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"connectionMoveClearanceAreaCylinderCapPosZHeight_value": {
+"expression": "10.16",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"connectionMoveClearanceAreaCylinderRadiusFromOutermost_checkFixture": {
+"expression": "'outer diameter'",
+"is_editable": false,
+"value": "outer diameter"
+},
+"connectionMoveClearanceAreaCylinderRadiusFromOutermost_checkModel": {
+"expression": "'outer diameter'",
+"is_editable": false,
+"value": "outer diameter"
+},
+"connectionMoveClearanceAreaCylinderRadiusFromOutermost_checkStock": {
+"expression": "'outer diameter'",
+"is_editable": false,
+"value": "outer diameter"
+},
+"connectionMoveClearanceAreaCylinderRadius_absolute": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"connectionMoveClearanceAreaCylinderRadius_direct": {
+"expression": "connectionMoveClearanceAreaCylinderRadius_mode == 'radius' ? connectionMoveClearanceAreaCylinderRadius_value : connectionMoveClearanceAreaCylinderRadius_value * 2",
+"is_editable": false,
+"value": 0.20320000000000002,
+"value_mm": 2.032,
+"value_type": 1
+},
+"connectionMoveClearanceAreaCylinderRadius_mode": {
+"expression": "'from stock od'",
+"is_editable": false,
+"value": "from stock od"
+},
+"connectionMoveClearanceAreaCylinderRadius_offset": {
+"expression": "10mm",
+"is_editable": false,
+"value": 1.016,
+"value_mm": 10.16,
+"value_type": 1
+},
+"connectionMoveClearanceAreaCylinderRadius_ref": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"connectionMoveClearanceAreaCylinderRadius_value": {
+"expression": "10.16",
+"is_editable": false,
+"value": 0.10160000000000001,
+"value_mm": 1.016,
+"value_type": 1
+},
+"connectionMoveClearanceAreaHeight_absolute": {
+"expression": "true",
+"is_editable": false,
+"value": false
+},
+"connectionMoveClearanceAreaHeight_mode": {
+"expression": "'from stock top'",
+"is_editable": false,
+"value": "from stock top"
+},
+"connectionMoveClearanceAreaHeight_offset": {
+"expression": "10mm",
+"is_editable": false,
+"value": 1.016,
+"value_mm": 10.16,
+"value_type": 1
+},
+"connectionMoveClearanceAreaHeight_ref": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"connectionMoveClearanceAreaHeight_value": {
+"expression": "10.16",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"connectionMoveClearanceAreaSphereRadiusFromOutermost_checkFixture": {
+"expression": "'outer diameter'",
+"is_editable": false,
+"value": "outer diameter"
+},
+"connectionMoveClearanceAreaSphereRadiusFromOutermost_checkModel": {
+"expression": "'outer diameter'",
+"is_editable": false,
+"value": "outer diameter"
+},
+"connectionMoveClearanceAreaSphereRadiusFromOutermost_checkStock": {
+"expression": "'outer diameter'",
+"is_editable": false,
+"value": "outer diameter"
+},
+"connectionMoveClearanceAreaSphereRadius_absolute": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"connectionMoveClearanceAreaSphereRadius_direct": {
+"expression": "connectionMoveClearanceAreaSphereRadius_mode == 'radius' ? connectionMoveClearanceAreaSphereRadius_value : connectionMoveClearanceAreaSphereRadius_value * 2",
+"is_editable": false,
+"value": 0.20320000000000002,
+"value_mm": 2.032,
+"value_type": 1
+},
+"connectionMoveClearanceAreaSphereRadius_mode": {
+"expression": "'from stock od'",
+"is_editable": false,
+"value": "from stock od"
+},
+"connectionMoveClearanceAreaSphereRadius_offset": {
+"expression": "10mm",
+"is_editable": false,
+"value": 1.016,
+"value_mm": 10.16,
+"value_type": 1
+},
+"connectionMoveClearanceAreaSphereRadius_ref": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"connectionMoveClearanceAreaSphereRadius_value": {
+"expression": "10.16",
+"is_editable": false,
+"value": 0.10160000000000001,
+"value_mm": 1.016,
+"value_type": 1
+},
+"connectionMoveClearanceAreaType": {
+"expression": "'plane'",
+"is_editable": false,
+"value": "plane"
+},
+"connectionMoveClearanceAreaUp_flipDirection": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"connectionMoveClearanceAreaUp_orientation_flipAxis": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"connectionMoveClearanceAreaUp_orientation_mode": {
+"expression": "'setupAxisZ'",
+"is_editable": false,
+"value": "setupAxisZ"
+},
+"connectionMoveClearanceAreaUp_orientation_selAxis": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"connectionMoveClearanceArea_flipDirection": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"connectionMoveClearanceArea_orientation_axesZX_unselected_default": {
+"expression": "'wcs'",
+"is_editable": false,
+"value": "wcs"
+},
+"connectionMoveClearanceArea_orientation_axesZY_unselected_default": {
+"expression": "'wcs'",
+"is_editable": false,
+"value": "wcs"
+},
+"connectionMoveClearanceArea_orientation_axisX": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"connectionMoveClearanceArea_orientation_axisY": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"connectionMoveClearanceArea_orientation_axisZ": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"connectionMoveClearanceArea_orientation_flipAxis": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"connectionMoveClearanceArea_orientation_flipX": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"connectionMoveClearanceArea_orientation_flipY": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"connectionMoveClearanceArea_orientation_flipZ": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"connectionMoveClearanceArea_orientation_mode": {
+"expression": "connectionMoveClearanceAreaType == 'box' ? 'inheritSetupOrientation' : 'setupAxisZ'",
+"is_editable": false,
+"value": "setupAxisZ"
+},
+"connectionMoveClearanceArea_orientation_selAxis": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"connectionMoveClearanceArea_origin_mode": {
+"expression": "(connectionMoveClearanceArea_orientation_mode == 'surfaceNormalX' || connectionMoveClearanceArea_orientation_mode == 'surfaceNormalY') ? 'surfacePointOrigin' : 'jobOrigin'",
+"is_editable": false,
+"value": "jobOrigin"
+},
+"connectionMoveClearanceArea_origin_point": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"connections_retraction_type": {
+"expression": "'full'",
+"is_editable": false,
+"value": "full"
+},
+"context": {
+"expression": "'operation'",
+"is_editable": false,
+"value": "operation"
+},
+"contourTolerance": {
+"expression": "tolerance * 0.5",
+"is_editable": true,
+"value": 0.005000000000000001,
+"value_mm": 0.05000000000000001,
+"value_type": 1
+},
+"doFinishingPasses": {
+"expression": "false",
+"is_editable": true,
+"value": false
+},
+"doLeadIn": {
+"expression": "true",
+"is_editable": true,
+"value": true
+},
+"doLeadOut": {
+"expression": "true",
+"is_editable": true,
+"value": true
+},
+"doMultipleDepths": {
+"expression": "true",
+"is_editable": true,
+"value": true
+},
+"doRamp": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"ensureCutRadius": {
+"expression": "allowStepoverCusps ? maximumEnsureCutRadius : Math.min(flatTipRadius ; maximumEnsureCutRadius)",
+"is_editable": false,
+"value": 0.29250000000000004,
+"value_mm": 2.9250000000000003,
+"value_type": 1
+},
+"entryPositions": {
+"expression": "false",
+"is_editable": true,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"entry_distance": {
+"expression": "tool_diameter * 0.1",
+"is_editable": true,
+"value": 0.06000000000000001,
+"value_mm": 0.6000000000000001,
+"value_type": 1
+},
+"entry_perpendicular": {
+"expression": "false",
+"is_editable": true,
+"value": false
+},
+"entry_radius": {
+"expression": "tool_diameter * 0.1",
+"is_editable": true,
+"value": 0.06000000000000001,
+"value_mm": 0.6000000000000001,
+"value_type": 1
+},
+"entry_sweep": {
+"expression": "90.0deg",
+"is_editable": true,
+"value": 90.0,
+"value_type": 2
+},
+"entry_verticalRadius": {
+"expression": "entry_radius",
+"is_editable": true,
+"value": 0.06000000000000001,
+"value_mm": 0.6000000000000001,
+"value_type": 1
+},
+"exitPositions": {
+"expression": "false",
+"is_editable": true,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"exit_distance": {
+"expression": "tool_diameter * 0.1",
+"is_editable": false,
+"value": 0.06000000000000001,
+"value_mm": 0.6000000000000001,
+"value_type": 1
+},
+"exit_perpendicular": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"exit_radius": {
+"expression": "tool_diameter * 0.1",
+"is_editable": false,
+"value": 0.06000000000000001,
+"value_mm": 0.6000000000000001,
+"value_type": 1
+},
+"exit_sameAsEntry": {
+"expression": "true",
+"is_editable": true,
+"value": true
+},
+"exit_sweep": {
+"expression": "90.0deg",
+"is_editable": false,
+"value": 90.0,
+"value_type": 2
+},
+"exit_verticalRadius": {
+"expression": "exit_radius",
+"is_editable": false,
+"value": 0.06000000000000001,
+"value_mm": 0.6000000000000001,
+"value_type": 1
+},
+"featureGeometryType": {
+"expression": "'chains'",
+"is_editable": false,
+"value": "chains"
+},
+"featureOperationId": {
+"expression": "'none'",
+"is_editable": true,
+"value": "none"
+},
+"featureSignatureType": {
+"expression": "'walls_and_floors'",
+"is_editable": false,
+"value": "walls_and_floors"
+},
+"feedHeightFromHighest_checkFixture": {
+"expression": "'ignore'",
+"is_editable": false,
+"value": "ignore"
+},
+"feedHeightFromHighest_checkModel": {
+"expression": "'top'",
+"is_editable": false,
+"value": "top"
+},
+"feedHeightFromHighest_checkStock": {
+"expression": "'ignore'",
+"is_editable": false,
+"value": "ignore"
+},
+"feedHeightFromLowest_checkFixture": {
+"expression": "'ignore'",
+"is_editable": false,
+"value": "ignore"
+},
+"feedHeightFromLowest_checkModel": {
+"expression": "'bottom'",
+"is_editable": false,
+"value": "bottom"
+},
+"feedHeightFromLowest_checkStock": {
+"expression": "'ignore'",
+"is_editable": false,
+"value": "ignore"
+},
+"feedHeight_absolute": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"feedHeight_group": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"feedHeight_mode": {
+"expression": "'from top'",
+"is_editable": true,
+"value": "from top"
+},
+"feedHeight_offset": {
+"expression": "5mm",
+"is_editable": true,
+"value": 0.5,
+"value_mm": 5.0,
+"value_type": 1
+},
+"feedHeight_ref": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"feedHeight_value": {
+"expression": "5.",
+"is_editable": false,
+"value": 0.5,
+"value_mm": 5.0,
+"value_type": 1
+},
+"finishFeedrate": {
+"expression": "tool_feedCutting",
+"is_editable": false,
+"value": 675.0,
+"value_type": 3
+},
+"finishingOverlap": {
+"expression": "0mm",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"finishingSmoothingDeviation": {
+"expression": "0mm",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"finishingStepdown": {
+"expression": "0.2mm",
+"is_editable": true,
+"value": 0.020000000000000004,
+"value_mm": 0.20000000000000004,
+"value_type": 1
+},
+"finishingStepover": {
+"expression": "Math.min(tool_diameter * 0.1; maximumStepover)",
+"is_editable": false,
+"value": 0.06000000000000001,
+"value_mm": 0.6000000000000001,
+"value_type": 1
+},
+"flatTipRadius": {
+"expression": "tool_type == 'tapered mill' ? (tool_taperedType =='tapered_ball' ? tool_diameter / 2 : tool_diameter/2 - tool_cornerRadius) : tool_diameter/2 - tool_cornerRadius",
+"is_editable": false,
+"value": 0.30000000000000004,
+"value_mm": 3.0000000000000004,
+"value_type": 1
+},
+"fragmentExtensionDistance": {
+"expression": "0",
+"is_editable": true,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"generate_connections": {
+"expression": "false",
+"is_editable": true,
+"value": false
+},
+"geometryType": {
+"expression": "'chains'",
+"is_editable": false,
+"value": "chains"
+},
+"gougingTolerance": {
+"expression": "calculationTolerance",
+"is_editable": false,
+"value": 0.010000000000000002,
+"value_mm": 0.10000000000000002,
+"value_type": 1
+},
+"group_entry_drill_positions": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"group_feedspeed": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"group_geometry": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"group_leadsTranstions": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"group_linking": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"group_passes": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"group_tool": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"helicalRampDiameter": {
+"expression": "Math.max((tool_diameter - 2 * tool_cornerRadius) * 0.95; tool_diameter * 0.25)",
+"is_editable": true,
+"value": 0.5700000000000001,
+"value_mm": 5.700000000000001,
+"value_type": 1
+},
+"highFeedrate": {
+"expression": "machine.defined && machine.maxFeedrate > 0 ? machine.maxFeedrate : Math.max(tool_feedCutting; Math.max(tool_feedEntry; tool_feedExit))",
+"is_editable": false,
+"value": 675.0,
+"value_type": 3
+},
+"highFeedrateMode": {
+"expression": "'disabled'",
+"is_editable": true,
+"value": "disabled"
+},
+"highFeedrateModeProxy": {
+"expression": "'always'",
+"is_editable": false,
+"value": "always"
+},
+"holder_attached": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"holder_comment": {
+"expression": "''",
+"is_editable": false,
+"value": ""
+},
+"holder_description": {
+"expression": "'Synthetic collet holder'",
+"is_editable": false,
+"value": "Synthetic collet holder"
+},
+"holder_libraryName": {
+"expression": "''",
+"is_editable": false,
+"value": ""
+},
+"holder_productId": {
+"expression": "''",
+"is_editable": false,
+"value": ""
+},
+"holder_productLink": {
+"expression": "''",
+"is_editable": false,
+"value": ""
+},
+"holder_vendor": {
+"expression": "''",
+"is_editable": false,
+"value": ""
+},
+"isAssemblyDocument": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"isClearanceAreaEnabled": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"isContourGeometry": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"isDrillingOperation": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"isFallbackOperation": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"isFeatureTemplate": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"isOperationTemplate": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"isTappingOperation": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"isXpress": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"keepToolDown": {
+"expression": "true",
+"is_editable": true,
+"value": true
+},
+"leadInRadius": {
+"expression": "entry_radius",
+"is_editable": false,
+"value": 0.06000000000000001,
+"value_mm": 0.6000000000000001,
+"value_type": 1
+},
+"leadInVerticalRadius": {
+"expression": "entry_verticalRadius",
+"is_editable": false,
+"value": 0.06000000000000001,
+"value_mm": 0.6000000000000001,
+"value_type": 1
+},
+"leadLean": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"leadOutRadius": {
+"expression": "exit_radius",
+"is_editable": false,
+"value": 0.06000000000000001,
+"value_mm": 0.6000000000000001,
+"value_type": 1
+},
+"leadOutVerticalRadius": {
+"expression": "exit_verticalRadius",
+"is_editable": false,
+"value": 0.06000000000000001,
+"value_mm": 0.6000000000000001,
+"value_type": 1
+},
+"leadsForAllFinishingPasses": {
+"expression": "compensationType != 'computer'",
+"is_editable": false,
+"value": false
+},
+"legacySmoothingFilterTolerance": {
+"expression": "0.0",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"license3D": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"licenseMultiaxis": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"liftHeight": {
+"expression": "0mm",
+"is_editable": true,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"machiningTypeGroup": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"maximumEnsureCutRadius": {
+"expression": "((tool_type == 'chamfer mill') || (tool_type == 'counter sink') ) ? 0.4875*tool_tipDiameter : 0.4875*tool_diameter",
+"is_editable": false,
+"value": 0.29250000000000004,
+"value_mm": 2.9250000000000003,
+"value_type": 1
+},
+"maximumIncreasedFeedrateExternalArc": {
+"expression": "100",
+"is_editable": false,
+"value": 100.0,
+"value_type": 0
+},
+"maximumIncreasedFeedrateExternalArcFinishing": {
+"expression": "100",
+"is_editable": false,
+"value": 100.0,
+"value_type": 0
+},
+"maximumRampZStepdown": {
+"expression": "maximumStepdown > 0 ? maximumStepdown : tool_fluteLength",
+"is_editable": true,
+"value": 0.15000000000000002,
+"value_mm": 1.5000000000000002,
+"value_type": 1
+},
+"maximumReducedFeedrateInternalArc": {
+"expression": "100",
+"is_editable": false,
+"value": 100.0,
+"value_type": 0
+},
+"maximumReducedFeedrateInternalArcFinishing": {
+"expression": "100",
+"is_editable": false,
+"value": 100.0,
+"value_type": 0
+},
+"maximumStepdown": {
+"expression": "1.5 mm",
+"is_editable": true,
+"value": 0.15000000000000002,
+"value_mm": 1.5000000000000002,
+"value_type": 1
+},
+"maximumStepover": {
+"expression": "2.4 mm",
+"is_editable": true,
+"value": 0.24,
+"value_mm": 2.4,
+"value_type": 1
+},
+"metric": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"minimumCuttingRadius": {
+"expression": "0.0",
+"is_editable": true,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"minimumCuttingRadiusJl": {
+"expression": "minimumCuttingRadius",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"minimumFinishingStepover": {
+"expression": "0.25*finishingStepover",
+"is_editable": false,
+"value": 0.015000000000000003,
+"value_mm": 0.15000000000000002,
+"value_type": 1
+},
+"minimumRampDiameter": {
+"expression": "Math.max((tool_diameter - 2 * tool_cornerRadius) * 0.5; tool_diameter * 0.25)",
+"is_editable": true,
+"value": 0.30000000000000004,
+"value_mm": 3.0000000000000004,
+"value_type": 1
+},
+"minimumRoughingStepover": {
+"expression": "0.1 * maximumStepover",
+"is_editable": false,
+"value": 0.024,
+"value_mm": 0.24,
+"value_type": 1
+},
+"multiAxisMachiningType": {
+"expression": "'three_axis'",
+"is_editable": true,
+"value": "three_axis"
+},
+"nullPass": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"numberOfFinishingStepdowns": {
+"expression": "0",
+"is_editable": true,
+"value": 0
+},
+"numberOfFinishingStepovers": {
+"expression": "1",
+"is_editable": false,
+"value": 0
+},
+"onlyFinishFinal": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"operation_description": {
+"expression": "'2D Offset Roughing'",
+"is_editable": false,
+"value": "2D Offset Roughing"
+},
+"orderByDepth": {
+"expression": "false",
+"is_editable": true,
+"value": false
+},
+"orderByStep": {
+"expression": "false",
+"is_editable": true,
+"value": false
+},
+"overrideToolView": {
+"expression": "false",
+"is_editable": true,
+"value": false
+},
+"pockets": {
+"expression": "true",
+"is_editable": true,
+"value": null,
+"value_kind": "adsk::cam::CadContours2dParameterValue"
+},
+"pockets_connectOpenPockets": {
+"expression": "true",
+"is_editable": true,
+"value": true
+},
+"pockets_detectOpenPockets": {
+"expression": "true",
+"is_editable": true,
+"value": true
+},
+"pockets_detectOverlaps": {
+"expression": "false",
+"is_editable": true,
+"value": false
+},
+"pockets_errorCheck": {
+"expression": "true",
+"is_editable": true,
+"value": true
+},
+"polarLineAngle": {
+"expression": "0deg",
+"is_editable": false,
+"value": 0.0,
+"value_type": 2
+},
+"polarMachiningGroup": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"polarMode": {
+"expression": "'prefer-control'",
+"is_editable": false,
+"value": "prefer-control"
+},
+"predrillPositions": {
+"expression": "false",
+"is_editable": true,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"preserveOrder": {
+"expression": "false",
+"is_editable": true,
+"value": false
+},
+"preset_contains": {
+"expression": "''",
+"is_editable": false,
+"value": ""
+},
+"preset_search": {
+"expression": "'default'",
+"is_editable": false,
+"value": "manual"
+},
+"rampAngle": {
+"expression": "tool_rampAngle",
+"is_editable": true,
+"value": 2.0,
+"value_type": 2
+},
+"rampClearanceHeight": {
+"expression": "2.5mm",
+"is_editable": true,
+"value": 0.25,
+"value_mm": 2.5,
+"value_type": 1
+},
+"rampRadialClearance": {
+"expression": "0",
+"is_editable": true,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"rampType": {
+"expression": "'helix'",
+"is_editable": true,
+"value": "helix"
+},
+"reduceOnlyInnerCorners": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"reducedFeedChange": {
+"expression": "25deg",
+"is_editable": false,
+"value": 25.0,
+"value_type": 2
+},
+"reducedFeedDistance": {
+"expression": "tool_diameter * 0.2",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"reducedFeedRadius": {
+"expression": "tool_diameter * 0.05",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"reducedFeedrate": {
+"expression": "tool_feedCutting * 0.25",
+"is_editable": false,
+"value": 168.75,
+"value_type": 3
+},
+"restMaterialCornerRadius": {
+"expression": "0 mm",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"restMaterialCutterDiameter": {
+"expression": "tool_diameter * 2",
+"is_editable": false,
+"value": 1.2000000000000002,
+"value_mm": 12.000000000000002,
+"value_type": 1
+},
+"restMaterialShoulderLength": {
+"expression": "restMaterialCutterDiameter",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"restMaterialStockToLeave": {
+"expression": "0mm",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"restMaterialTaperAngle": {
+"expression": "0deg",
+"is_editable": false,
+"value": 0.0,
+"value_type": 2
+},
+"restMaterialTool": {
+"expression": "''",
+"is_editable": false,
+"value": ""
+},
+"retractHeightFromHighest_checkFixture": {
+"expression": "'top'",
+"is_editable": false,
+"value": "top"
+},
+"retractHeightFromHighest_checkModel": {
+"expression": "'top'",
+"is_editable": false,
+"value": "top"
+},
+"retractHeightFromHighest_checkStock": {
+"expression": "'top'",
+"is_editable": false,
+"value": "top"
+},
+"retractHeightFromLowest_checkFixture": {
+"expression": "'bottom'",
+"is_editable": false,
+"value": "bottom"
+},
+"retractHeightFromLowest_checkModel": {
+"expression": "'bottom'",
+"is_editable": false,
+"value": "bottom"
+},
+"retractHeightFromLowest_checkStock": {
+"expression": "'bottom'",
+"is_editable": false,
+"value": "bottom"
+},
+"retractHeight_absolute": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"retractHeight_group": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"retractHeight_mode": {
+"expression": "'from stock top'",
+"is_editable": true,
+"value": "from stock top"
+},
+"retractHeight_offset": {
+"expression": "5mm",
+"is_editable": true,
+"value": 0.5,
+"value_mm": 5.0,
+"value_type": 1
+},
+"retractHeight_ref": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"retractHeight_value": {
+"expression": "5.",
+"is_editable": false,
+"value": 0.5,
+"value_mm": 5.0,
+"value_type": 1
+},
+"rightCompensation": {
+"expression": "compensation == 'right'",
+"is_editable": false,
+"value": false
+},
+"roughFinal": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"safeDistance": {
+"expression": "Math.min(1.0mm; tool_diameter * 0.2)",
+"is_editable": true,
+"value": 0.1,
+"value_mm": 1.0,
+"value_type": 1
+},
+"show_machine": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"simpleStockToLeave": {
+"expression": "false",
+"is_editable": true,
+"value": false
+},
+"slopeAngle": {
+"expression": "tool_taperAngle",
+"is_editable": true,
+"value": 0.0,
+"value_type": 2
+},
+"smoothRampJl": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"smoothTransitions": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"smoothingDeviation": {
+"expression": "0.1mm",
+"is_editable": true,
+"value": 0.010000000000000002,
+"value_mm": 0.10000000000000002,
+"value_type": 1
+},
+"smoothingFilter": {
+"expression": "false",
+"is_editable": true,
+"value": false
+},
+"smoothingFilterMaxAngle": {
+"expression": "3deg",
+"is_editable": false,
+"value": 3.0,
+"value_type": 2
+},
+"smoothingFilterMaxSpacing": {
+"expression": "0.5mm",
+"is_editable": false,
+"value": 0.050800000000000005,
+"value_mm": 0.508,
+"value_type": 1
+},
+"smoothingFilterMode": {
+"expression": "'fitArcs'",
+"is_editable": false,
+"value": "fitArcs"
+},
+"smoothingFilterToleranceFactor": {
+"expression": "0.6667",
+"is_editable": false,
+"value": 0.6667,
+"value_type": 0
+},
+"spiralCircularPockets": {
+"expression": "rampType != 'profile'",
+"is_editable": true,
+"value": true
+},
+"stayDownDistance": {
+"expression": "50mm",
+"is_editable": true,
+"value": 5.0,
+"value_mm": 50.0,
+"value_type": 1
+},
+"stockContours": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadContours2dParameterValue"
+},
+"stockToLeave": {
+"expression": "0.3 mm",
+"is_editable": true,
+"value": 0.03,
+"value_mm": 0.3,
+"value_type": 1
+},
+"stockXHigh": {
+"expression": "25.",
+"is_editable": false,
+"value": 2.5,
+"value_mm": 25.0,
+"value_type": 1
+},
+"stockXLow": {
+"expression": "-25.",
+"is_editable": false,
+"value": -2.5,
+"value_mm": -25.0,
+"value_type": 1
+},
+"stockYHigh": {
+"expression": "20.",
+"is_editable": false,
+"value": 2.0,
+"value_mm": 20.0,
+"value_type": 1
+},
+"stockYLow": {
+"expression": "-20.",
+"is_editable": false,
+"value": -2.0,
+"value_mm": -20.0,
+"value_type": 1
+},
+"stockZHigh": {
+"expression": "0.0",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"stockZLow": {
+"expression": "-12.",
+"is_editable": false,
+"value": -1.2000000000000002,
+"value_mm": -12.000000000000002,
+"value_type": 1
+},
+"strategy": {
+"expression": "'pocket2d'",
+"is_editable": false,
+"value": "pocket2d"
+},
+"surfaceSpeedOnArcs": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"surfaceXHigh": {
+"expression": "24.00000000000001",
+"is_editable": false,
+"value": 2.4000000000000012,
+"value_mm": 24.000000000000014,
+"value_type": 1
+},
+"surfaceXLow": {
+"expression": "-24.",
+"is_editable": false,
+"value": -2.4000000000000004,
+"value_mm": -24.000000000000004,
+"value_type": 1
+},
+"surfaceYHigh": {
+"expression": "19.",
+"is_editable": false,
+"value": 1.9000000000000001,
+"value_mm": 19.0,
+"value_type": 1
+},
+"surfaceYLow": {
+"expression": "-19.",
+"is_editable": false,
+"value": -1.9000000000000001,
+"value_mm": -19.0,
+"value_type": 1
+},
+"surfaceZHigh": {
+"expression": "-2.",
+"is_editable": false,
+"value": -0.2,
+"value_mm": -2.0,
+"value_type": 1
+},
+"surfaceZLow": {
+"expression": "-12.",
+"is_editable": false,
+"value": -1.2000000000000002,
+"value_mm": -12.000000000000002,
+"value_type": 1
+},
+"thinningTolerance": {
+"expression": "0.01*calculationTolerance",
+"is_editable": true,
+"value": 0.0001,
+"value_mm": 0.001,
+"value_type": 1
+},
+"threeAxisPolarLineAngle": {
+"expression": "0deg",
+"is_editable": false,
+"value": 0.0,
+"value_type": 2
+},
+"threeAxisPolarMode": {
+"expression": "'prefer-control'",
+"is_editable": false,
+"value": "prefer-control"
+},
+"tiltTool": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"tolerance": {
+"expression": "0.1mm",
+"is_editable": true,
+"value": 0.010000000000000002,
+"value_mm": 0.10000000000000002,
+"value_type": 1
+},
+"tool_assemblyGaugeLength": {
+"expression": "80.",
+"is_editable": false,
+"value": 8.0,
+"value_mm": 80.0,
+"value_type": 1
+},
+"tool_axialDistance": {
+"expression": "tool_fluteLength / 2",
+"is_editable": false,
+"value": 0.10160000000000001,
+"value_mm": 1.016,
+"value_type": 1
+},
+"tool_bodyLength": {
+"expression": "20.",
+"is_editable": false,
+"value": 2.0,
+"value_mm": 20.0,
+"value_type": 1
+},
+"tool_breakControl": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"tool_chamferAngle": {
+"expression": "45deg",
+"is_editable": false,
+"value": 45.0,
+"value_type": 2
+},
+"tool_chamferWidth": {
+"expression": "1mm",
+"is_editable": false,
+"value": 0.10160000000000001,
+"value_mm": 1.016,
+"value_type": 1
+},
+"tool_checkCornerRadius": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"tool_checkLengthBelowHolder": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"tool_clockwise": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"tool_comment": {
+"expression": "''",
+"is_editable": false,
+"value": ""
+},
+"tool_compensationOffset": {
+"expression": "tool_number",
+"is_editable": false,
+"value": 5
+},
+"tool_coolant": {
+"expression": "'flood'",
+"is_editable": true,
+"value": "flood"
+},
+"tool_cornerRadius": {
+"expression": "0.0",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"tool_description": {
+"expression": "'Fixture flat end mill 6mm'",
+"is_editable": false,
+"value": "Fixture flat end mill 6mm"
+},
+"tool_diameter": {
+"expression": "6.",
+"is_editable": false,
+"value": 0.6000000000000001,
+"value_mm": 6.000000000000001,
+"value_type": 1
+},
+"tool_diameterOffset": {
+"expression": "tool_number",
+"is_editable": false,
+"value": 5
+},
+"tool_diameterRatio": {
+"expression": "1.0",
+"is_editable": false,
+"value": 1.0,
+"value_type": 0
+},
+"tool_exactDiameter": {
+"expression": "10mm",
+"is_editable": false,
+"value": 1.016,
+"value_mm": 10.16,
+"value_type": 1
+},
+"tool_feedCutting": {
+"expression": "675.0 mm/min",
+"is_editable": true,
+"value": 675.0,
+"value_type": 3
+},
+"tool_feedEntry": {
+"expression": "tool_type == 'probe' || tool_isDepositing ? 40inpm:tool_feedCutting",
+"is_editable": true,
+"value": 675.0,
+"value_type": 3
+},
+"tool_feedExit": {
+"expression": "tool_isDepositing ? 40inpm : tool_feedCutting",
+"is_editable": true,
+"value": 675.0,
+"value_type": 3
+},
+"tool_feedPerRevolution": {
+"expression": "tool_spindleSpeed > 0 ? tool_feedPlunge/tool_spindleSpeed : 0.0",
+"is_editable": true,
+"value": 0.003,
+"value_mm": 0.03,
+"value_type": 1
+},
+"tool_feedPerTooth": {
+"expression": "tool_spindleSpeed > 0 ? tool_feedCutting/(tool_spindleSpeed * tool_numberOfFlutes) : 0.0",
+"is_editable": true,
+"value": 0.003,
+"value_mm": 0.03,
+"value_type": 1
+},
+"tool_feedPlunge": {
+"expression": "(tool_type=='drill' || tool_type=='reamer' || tool_isDepositing)?(40inpm):(tool_feedCutting/3)",
+"is_editable": true,
+"value": 225.0,
+"value_type": 3
+},
+"tool_feedRamp": {
+"expression": "tool_feedPlunge",
+"is_editable": true,
+"value": 225.0,
+"value_type": 3
+},
+"tool_feedRetract": {
+"expression": "tool_feedPlunge",
+"is_editable": false,
+"value": 225.0,
+"value_type": 3
+},
+"tool_feedTransition": {
+"expression": "tool_feedCutting",
+"is_editable": true,
+"value": 675.0,
+"value_type": 3
+},
+"tool_finishingStepdown": {
+"expression": "0.2mm",
+"is_editable": false,
+"value": 0.02032,
+"value_mm": 0.20320000000000002,
+"value_type": 1
+},
+"tool_finishingStepover": {
+"expression": "tool_diameter * 0.1",
+"is_editable": false,
+"value": 0.06000000000000001,
+"value_mm": 0.6000000000000001,
+"value_type": 1
+},
+"tool_fluteLength": {
+"expression": "13.",
+"is_editable": false,
+"value": 1.3,
+"value_mm": 13.0,
+"value_type": 1
+},
+"tool_holderGaugeLength": {
+"expression": "60.",
+"is_editable": false,
+"value": 6.0,
+"value_mm": 60.0,
+"value_type": 1
+},
+"tool_inclusiveAngle": {
+"expression": "tool_taperAngle * 2",
+"is_editable": false,
+"value": 0.0,
+"value_type": 2
+},
+"tool_isDepositing": {
+"expression": "tool_type == 'laser powder' || tool_type == 'laser wire' || tool_type == 'electric arc wire'",
+"is_editable": false,
+"value": false
+},
+"tool_isDrill": {
+"expression": "tool_type == 'counter bore' || tool_type == 'boring bar' || tool_type == 'spot drill' || tool_type == 'counter sink' || tool_type == 'center drill' || tool_type == 'tap right hand' || tool_type == 'tap left hand' || tool_type == 'drill' || tool_type == 'reamer' || tool_type == 'block drill'",
+"is_editable": false,
+"value": false
+},
+"tool_isJet": {
+"expression": "tool_type == 'laser cutter' || tool_type == 'waterjet' || tool_type == 'plasma cutter'",
+"is_editable": false,
+"value": false
+},
+"tool_isMill": {
+"expression": "tool_type == 'thread mill' || tool_type == 'form mill' || tool_type == 'tapered mill' || tool_type == 'radius mill' || tool_type == 'dovetail mill' || tool_type == 'face mill' || tool_type == 'bull nose end mill' || tool_type == 'slot mill' || tool_type == 'flat end mill' || tool_type == 'ball end mill' || tool_type == 'lollipop mill' || tool_type == 'chamfer mill' || tool_type == 'corner chamfer end mill' || tool_type == 'circle segment taper' || tool_type == 'circle segment barrel' || tool_type == 'circle segment oval' || tool_type == 'circle segment lens'",
+"is_editable": false,
+"value": true
+},
+"tool_isTurning": {
+"expression": "tool_type == 'turning boring' || tool_type == 'turning general' || tool_type == 'turning threading' || tool_type == 'turning grooving' || tool_type == 'turning custom'",
+"is_editable": false,
+"value": false
+},
+"tool_lengthOffset": {
+"expression": "tool_number",
+"is_editable": false,
+"value": 5
+},
+"tool_live": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"tool_lowerRadius": {
+"expression": "(tool_type == 'circle segment taper' ? (tool_upperRadius / 2) : ((tool_type == 'circle segment barrel' ? tool_upperRadius : ((tool_type == 'circle segment lens' ? (tool_diameter): (tool_diameter / 6))))))",
+"is_editable": false,
+"value": 0.10160000000000001,
+"value_mm": 1.016,
+"value_type": 1
+},
+"tool_manualToolChange": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"tool_material": {
+"expression": "'carbide'",
+"is_editable": false,
+"value": "carbide"
+},
+"tool_maxCornerRadius": {
+"expression": "tool_diameter / 4",
+"is_editable": false,
+"value": 0.15000000000000002,
+"value_mm": 1.5000000000000002,
+"value_type": 1
+},
+"tool_maxDiameter": {
+"expression": "10mm",
+"is_editable": false,
+"value": 1.016,
+"value_mm": 10.16,
+"value_type": 1
+},
+"tool_maxDiameterRatio": {
+"expression": "1.0",
+"is_editable": false,
+"value": 1.0,
+"value_type": 0
+},
+"tool_maxLengthBelowHolder": {
+"expression": "30mm",
+"is_editable": false,
+"value": 3.048,
+"value_mm": 30.48,
+"value_type": 1
+},
+"tool_maximumCuttingDiameter": {
+"expression": "tool_diameter + 2*tool_fluteLength*Math.tan(tool_taperAngle)",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"tool_maximumThreadPitch": {
+"expression": "1.0mm",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"tool_minCornerRadius": {
+"expression": "0mm",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"tool_minDiameter": {
+"expression": "5mm",
+"is_editable": false,
+"value": 0.508,
+"value_mm": 5.08,
+"value_type": 1
+},
+"tool_minDiameterRatio": {
+"expression": "0.5",
+"is_editable": false,
+"value": 0.5,
+"value_type": 0
+},
+"tool_minLengthBelowHolder": {
+"expression": "0mm",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"tool_minimumThreadPitch": {
+"expression": "1.0mm",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"tool_number": {
+"expression": "5",
+"is_editable": false,
+"value": 5
+},
+"tool_numberOfFlutes": {
+"expression": "3",
+"is_editable": false,
+"value": 3
+},
+"tool_numberOfTeeth": {
+"expression": "1",
+"is_editable": false,
+"value": 0
+},
+"tool_overallLength": {
+"expression": "57.",
+"is_editable": false,
+"value": 5.7,
+"value_mm": 57.0,
+"value_type": 1
+},
+"tool_productId": {
+"expression": "''",
+"is_editable": false,
+"value": ""
+},
+"tool_productLink": {
+"expression": "''",
+"is_editable": false,
+"value": ""
+},
+"tool_profileRadius": {
+"expression": "(tool_type == 'circle segment taper' ? (tool_diameter * 31.25) : (tool_type == 'circle segment oval' ? (tool_diameter * 15) : (tool_type == 'circle segment barrel' ? (tool_diameter * 4) : (tool_diameter * 0.6))))",
+"is_editable": false,
+"value": 10.16,
+"value_mm": 101.6,
+"value_type": 1
+},
+"tool_rampAngle": {
+"expression": "2.",
+"is_editable": false,
+"value": 2.0,
+"value_type": 2
+},
+"tool_rampSpindleSpeed": {
+"expression": "tool_spindleSpeed",
+"is_editable": true,
+"value": 7500.0,
+"value_type": 4
+},
+"tool_rampType": {
+"expression": "'helix'",
+"is_editable": false,
+"value": "helix"
+},
+"tool_searchMethod": {
+"expression": "'exact'",
+"is_editable": false,
+"value": "exact"
+},
+"tool_searchTolerance": {
+"expression": "0.1mm",
+"is_editable": false,
+"value": 0.01016,
+"value_mm": 0.10160000000000001,
+"value_type": 1
+},
+"tool_segmentDiameterLower": {
+"expression": "tool_shaftDiameter*2",
+"is_editable": false,
+"value": 1.2000000000000002,
+"value_mm": 12.000000000000002,
+"value_type": 1
+},
+"tool_segmentDiameterUpper": {
+"expression": "tool_shaftDiameter*2",
+"is_editable": false,
+"value": 1.2000000000000002,
+"value_mm": 12.000000000000002,
+"value_type": 1
+},
+"tool_segmentHeight": {
+"expression": "tool_shaftDiameter/2",
+"is_editable": false,
+"value": 0.30000000000000004,
+"value_mm": 3.0000000000000004,
+"value_type": 1
+},
+"tool_selectionMethod": {
+"expression": "'specific'",
+"is_editable": false,
+"value": "specific"
+},
+"tool_shaftDiameter": {
+"expression": "tool_diameter",
+"is_editable": false,
+"value": 0.6000000000000001,
+"value_mm": 6.000000000000001,
+"value_type": 1
+},
+"tool_shaftSegmentDiameterLower": {
+"expression": "tool_diameter",
+"is_editable": false,
+"value": 0.6000000000000001,
+"value_mm": 6.000000000000001,
+"value_type": 1
+},
+"tool_shaftSegmentDiameterUpper": {
+"expression": "tool_shaftDiameter",
+"is_editable": false,
+"value": 0.6000000000000001,
+"value_mm": 6.000000000000001,
+"value_type": 1
+},
+"tool_shaftSegmentHeight": {
+"expression": "Math.max((tool_bodyLength - tool_shoulderLength)/2; 1.0)",
+"is_editable": false,
+"value": 0.35000000000000003,
+"value_mm": 3.5000000000000004,
+"value_type": 1
+},
+"tool_shoulderDiameter": {
+"expression": "6.",
+"is_editable": false,
+"value": 0.6000000000000001,
+"value_mm": 6.000000000000001,
+"value_type": 1
+},
+"tool_shoulderLength": {
+"expression": "tool_fluteLength",
+"is_editable": false,
+"value": 1.3,
+"value_mm": 13.0,
+"value_type": 1
+},
+"tool_spindleSpeed": {
+"expression": "7500.0 rpm",
+"is_editable": true,
+"value": 7500.0,
+"value_type": 4
+},
+"tool_stepdown": {
+"expression": "tool_fluteLength * 0.9",
+"is_editable": false,
+"value": 1.1700000000000002,
+"value_mm": 11.700000000000001,
+"value_type": 1
+},
+"tool_stepover": {
+"expression": "tool_diameter * 0.3",
+"is_editable": false,
+"value": 0.18,
+"value_mm": 1.7999999999999998,
+"value_type": 1
+},
+"tool_stockDiameter": {
+"expression": "tool_isTurning ? (tool_unit == 'millimeters' ? 25mm : 1.0in) : tool_diameter",
+"is_editable": false,
+"value": 0.6000000000000001,
+"value_mm": 6.000000000000001,
+"value_type": 1
+},
+"tool_surfaceSpeed": {
+"expression": "tool_diameter * Math.PI * tool_spindleSpeed",
+"is_editable": true,
+"value": 141371.6694115407,
+"value_mm": 1413716.694115407,
+"value_type": 1
+},
+"tool_taperAngle": {
+"expression": "0.0",
+"is_editable": false,
+"value": 0.0,
+"value_type": 2
+},
+"tool_taperedType": {
+"expression": "'tapered_bull_nose'",
+"is_editable": false,
+"value": "tapered_bull_nose"
+},
+"tool_threadPitch": {
+"expression": "0.0",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"tool_threadProfileAngle": {
+"expression": "60.",
+"is_editable": false,
+"value": 0.0,
+"value_type": 2
+},
+"tool_threadTipRadius": {
+"expression": "(((tool_type == 'thread mill' ? tool_threadPitch / 4 : tool_maximumThreadPitch / (tool_internalThread ? 8 : 4))) / 2) / Math.cos(tool_threadProfileAngle / 2 radians)",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"tool_threadTipType": {
+"expression": "tool_type == 'thread mill' ? 'point' : 'round'",
+"is_editable": false,
+"value": "point"
+},
+"tool_threadTipWidth": {
+"expression": "tool_type == 'thread mill' ? tool_threadPitch / 4 : tool_maximumThreadPitch / 8",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"tool_tipAngle": {
+"expression": "(tool_type == 'counter sink') ? 90.0deg : ((tool_type == 'spot drill') ? 120deg : 118.0deg)",
+"is_editable": false,
+"value": 0.0,
+"value_type": 2
+},
+"tool_tipDiameter": {
+"expression": "0.0",
+"is_editable": false,
+"value": 0.6000000000000001,
+"value_mm": 6.000000000000001,
+"value_type": 1
+},
+"tool_tipLength": {
+"expression": "0.0",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"tool_tipOffset": {
+"expression": "0.0",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"tool_turret": {
+"expression": "0",
+"is_editable": false,
+"value": 0
+},
+"tool_type": {
+"expression": "'flat end mill'",
+"is_editable": false,
+"value": "flat end mill"
+},
+"tool_unit": {
+"expression": "'millimeters'",
+"is_editable": false,
+"value": "millimeters"
+},
+"tool_upperRadius": {
+"expression": "(tool_type == 'circle segment barrel' ? (tool_diameter / 12) : (tool_type == 'circle segment taper' ? (tool_diameter / 2) : 0mm))",
+"is_editable": false,
+"value": 0.10160000000000001,
+"value_mm": 1.016,
+"value_type": 1
+},
+"tool_vendor": {
+"expression": "''",
+"is_editable": false,
+"value": ""
+},
+"topHeightFromHighest_checkFixture": {
+"expression": "'ignore'",
+"is_editable": false,
+"value": "ignore"
+},
+"topHeightFromHighest_checkModel": {
+"expression": "'ignore'",
+"is_editable": false,
+"value": "ignore"
+},
+"topHeightFromHighest_checkStock": {
+"expression": "'top'",
+"is_editable": false,
+"value": "top"
+},
+"topHeightFromLowest_checkFixture": {
+"expression": "'ignore'",
+"is_editable": false,
+"value": "ignore"
+},
+"topHeightFromLowest_checkModel": {
+"expression": "'ignore'",
+"is_editable": false,
+"value": "ignore"
+},
+"topHeightFromLowest_checkStock": {
+"expression": "'bottom'",
+"is_editable": false,
+"value": "bottom"
+},
+"topHeight_absolute": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"topHeight_group": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"topHeight_mode": {
+"expression": "'from stock top'",
+"is_editable": true,
+"value": "from stock top"
+},
+"topHeight_offset": {
+"expression": "0 mm",
+"is_editable": true,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"topHeight_ref": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"topHeight_value": {
+"expression": "0.0",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"undercut": {
+"expression": "true",
+"is_editable": false,
+"value": false
+},
+"unwrap": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"useCombinedFilter": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"useDMKSmoothing": {
+"expression": "true",
+"is_editable": false,
+"value": false
+},
+"useEvenStepdowns": {
+"expression": "true",
+"is_editable": true,
+"value": true
+},
+"useFeedOptimization": {
+"expression": "false",
+"is_editable": true,
+"value": false
+},
+"useMorphedSpiralMachining": {
+"expression": "false",
+"is_editable": true,
+"value": false
+},
+"usePolarWhenNecessary": {
+"expression": "true",
+"is_editable": false,
+"value": false
+},
+"useRestMachining": {
+"expression": "false",
+"is_editable": true,
+"value": false
+},
+"useRotaryAxisMoves": {
+"expression": "true",
+"is_editable": false,
+"value": false
+},
+"useStockContours": {
+"expression": "rampType == 'disabled'",
+"is_editable": true,
+"value": false
+},
+"useStockToLeave": {
+"expression": "true",
+"is_editable": true,
+"value": true
+},
+"useZFeed": {
+"expression": "(feedHeight_mode == 'disabled') ? false : true",
+"is_editable": false,
+"value": true
+},
+"use_tool_stepdown": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"use_tool_stepover": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"verticalStockToLeave": {
+"expression": "0.1 mm",
+"is_editable": true,
+"value": 0.010000000000000002,
+"value_mm": 0.10000000000000002,
+"value_type": 1
+},
+"view_align_to_view_direction": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"view_model_point": {
+"expression": "true",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"view_orientation_axesXY_unselected_default": {
+"expression": "'wcs'",
+"is_editable": false,
+"value": "wcs"
+},
+"view_orientation_axesZX_unselected_default": {
+"expression": "'wcs'",
+"is_editable": false,
+"value": "wcs"
+},
+"view_orientation_axesZY_unselected_default": {
+"expression": "'wcs'",
+"is_editable": false,
+"value": "wcs"
+},
+"view_orientation_axisX": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"view_orientation_axisY": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"view_orientation_axisZ": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"view_orientation_cSys": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"view_orientation_flipX": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"view_orientation_flipY": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"view_orientation_flipZ": {
+"expression": "false",
+"is_editable": false,
+"value": false
+},
+"view_orientation_mode": {
+"expression": "'axesZX'",
+"is_editable": false,
+"value": "useWCS"
+},
+"view_orientation_surfaceNormal": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"view_origin_boxPoint": {
+"expression": "'top center'",
+"is_editable": false,
+"value": "top center"
+},
+"view_origin_mode": {
+"expression": "(view_orientation_mode == 'surfaceNormalX' || view_orientation_mode == 'surfaceNormalY') ? 'surfacePointOrigin' : 'jobOrigin'",
+"is_editable": false,
+"value": "jobOrigin"
+},
+"view_origin_point": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"view_select_angles": {
+"expression": "'turn_and_tilt'",
+"is_editable": false,
+"value": "turn_and_tilt"
+},
+"view_stock_point": {
+"expression": "true",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"view_tilt_from_recipe": {
+"expression": "0.0",
+"is_editable": false,
+"value": 0.0,
+"value_type": 2
+},
+"view_turn_from_recipe": {
+"expression": "0.0",
+"is_editable": false,
+"value": 0.0,
+"value_type": 2
+},
+"wallTaperAngle": {
+"expression": "doMultipleDepths ? slopeAngle : (tool_taperAngle > 0 ? tool_taperAngle : tool_tipAngle*0.5)",
+"is_editable": false,
+"value": 0.0,
+"value_type": 2
+},
+"wrapGroup": {
+"expression": "true",
+"is_editable": false,
+"value": true
+},
+"wrap_cylinder": {
+"expression": "false",
+"is_editable": false,
+"value": null,
+"value_kind": "adsk::cam::CadObjectParameterValue"
+},
+"wrap_cylinder_radius": {
+"expression": "0in",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"wrap_nominalRadius_offset": {
+"expression": "0mm",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+},
+"wrap_nominalRadius_value": {
+"expression": "wrap_cylinder_radius + wrap_nominalRadius_offset",
+"is_editable": false,
+"value": 0.0,
+"value_mm": 0.0,
+"value_type": 1
+}
+},
+"preset_name": "Aluminum",
+"selected_faces": [
+{
+"body_name": "Body1",
+"body_revision": "d8ea030d-3b05-49f3-869b-c1290a52d223",
+"face_index": 10,
+"occurrence_path": ""
+}
+],
+"selected_other_count": 0,
+"setup": {
+"expressions": {
+"job_stockFixedX": "50 mm",
+"job_stockFixedXMode": "'left'",
+"job_stockFixedXOffset": "1 mm",
+"job_stockFixedY": "40 mm",
+"job_stockFixedYMode": "'front'",
+"job_stockFixedYOffset": "1 mm",
+"job_stockFixedZ": "12 mm",
+"job_stockFixedZMode": "'bottom'",
+"job_stockFixedZOffset": "0 mm",
+"job_stockMode": "'fixedbox'",
+"wcs_orientation_mode": "'modelOrientation'",
+"wcs_origin_boxPoint": "'top center'",
+"wcs_origin_mode": "'stockPoint'"
+},
+"name": "CAM Kit setup 0 (top)",
+"setup_id": 2,
+"stock": {
+"wcs_lower_mm": [
+-25.0,
+-20.0,
+-12.000000000000002
+],
+"wcs_upper_mm": [
+25.0,
+20.0,
+0.0
+],
+"world_lower_mm": [
+-25.000000000000004,
+-20.0,
+-10.000000000000002
+],
+"world_upper_mm": [
+24.999999999999996,
+20.0,
+2.0
+]
+},
+"wcs": {
+"matrix_mm": [
+1.0,
+0.0,
+0.0,
+-3.552713678800501e-15,
+0.0,
+1.0,
+0.0,
+0.0,
+0.0,
+0.0,
+1.0,
+2.0,
+0.0,
+0.0,
+0.0,
+1.0
+],
+"origin_mm": [
+-3.552713678800501e-15,
+0.0,
+2.0
+],
+"x_axis": [
+1.0,
+0.0,
+0.0
+],
+"y_axis": [
+0.0,
+1.0,
+0.0
+],
+"z_axis": [
+0.0,
+0.0,
+1.0
+]
+}
+},
+"setup_id": 2,
+"setup_name": "CAM Kit setup 0 (top)",
+"state": {
+"additive": false,
+"generating_progress": "",
+"has_error": false,
+"has_toolpath": false,
+"has_warning": false,
+"is_generating": false,
+"is_suppressed": false,
+"is_toolpath_valid": false,
+"machining_time": null,
+"name": "CAM Kit pocket (M3 rough)",
+"nonfinite_toolpath": false,
+"operation_state": 3,
+"strategy": "pocket2d"
+},
+"strategy": "pocket2d",
+"tool": {
+"description": "#5 - \u00d86mm flat (Fixture flat end mill 6mm)",
+"diameter_mm": 6.000000000000001,
+"guid": "9a6853dc-022b-59c7-a831-9606b303068e",
+"json_sha256": "bbaa8c6ee6b122f846213267100b084cc72df9204193901917e07d0c6ef3eb4f",
+"number": 5,
+"type": "flat end mill"
+}
+}
+]
+}
