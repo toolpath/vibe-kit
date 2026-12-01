@@ -1,6 +1,6 @@
 ---
 name: toolpath-fusion-python
-description: Do something in Autodesk Fusion that has no Toolpath CAM Kit command, through Fusion's own Python API (adsk) with the kit's guardrails. Use when the user asks for Fusion CAM work the typed kit tools do not cover - machines, posts and NC programs, simulation, tool libraries and holders, templates, folders, stock, setups, parameters, any Fusion CAM or design API question - or when a kit tool says it cannot do something. Not for planning with the Toolpath Engine (toolpath-cam-plan) or applying a Toolpath plan (toolpath-cam-apply).
+description: Do Fusion CAM work that has no Toolpath CAM Kit command, through Fusion's own Python API (adsk) with the kit's guardrails. Use only when the user asks for Fusion CAM work the typed kit tools do not cover - machines, posts and NC programs, simulation, tool libraries and holders, templates, folders, stock, setups, parameters of existing CAM operations - or when a kit tool says it cannot do something. Not for planning with the Toolpath Engine (toolpath-cam-plan) or applying a Toolpath plan (toolpath-cam-apply).
 ---
 
 # Toolpath Fusion Python
@@ -91,7 +91,7 @@ document unless the user asked.
 
 `job.verify()` also lists indeterminate calls.
 
-## 6. Recipes (each run live on Fusion 2706.1.17)
+## 6. Recipes
 
 | Recipe | Does |
 | --- | --- |
@@ -103,6 +103,11 @@ document unless the user asked.
 | `simulation_api.py` | Which simulation/collision APIs exist on this build (none for milling simulation) |
 | `generate_and_wait.py` | Generate a setup one operation at a time: valid, empty, warning per operation |
 | `apply_template.py` | List library templates; apply one, or copy one setup's operations to another |
+
+`stock_from_body.py`, `post_nc_program.py`, `setup_folder.py`, `generate_and_wait.py`,
+`apply_template.py --apply` and `machines.py --assign` write to the document. Ask the user for every
+value (offsets, post, program name, setup) and get their go first; the defaults in the recipes are
+examples, not choices. Read the setup with a `mode="read"` call before the write.
 
 ## 7. Report honestly
 

@@ -31,7 +31,7 @@ from camkit.maps import plan_feature_colours
 from camkit.maps.colours import APPEARANCE_PREFIX
 
 PAINT = "Paint - Enamel Glossy (Yellow)"
-"""The library appearance each colour is copied from (vibe-kit's choice)."""
+"""The library appearance each colour is copied from (the earlier importer's choice)."""
 
 # Runs in Fusion (kit_python, write mode). `args`: prefix, paint, and for
 # colouring occurrence_path, body_revision, faces {type: [face index]} and

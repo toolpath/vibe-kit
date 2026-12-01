@@ -102,7 +102,8 @@ orientation per tilt, name the plan setups it holds (`toolpath-cam-apply`, "Appl
 `apply_setup.py --hold 1,2,3,4:0,1,0`, or `job.preview(..., holds=[Hold((1, 2, 3, 4), Vec3(0, 1,
 0))])`.
 
-- The setups are plan setup indices (from 0), consecutive and ascending. The direction is the way the Fusion setup
+- The setups are plan setup indices (from 0), consecutive and ascending (`0,1` or `2,3,4`, not
+  `0,3` or `3,1`). The direction is the way the Fusion setup
   faces: the side opposite the one the part is held on. It need not be a plan direction; leave it
   out to use the first member's.
 - Plan setups no hold names stay their own Fusion setups.
@@ -110,7 +111,7 @@ orientation per tilt, name the plan setups it holds (`toolpath-cam-apply`, "Appl
   heights as WCS z in that frame. Where Fusion refuses the orientation, the operation is not made
   (`orientation_refused`): built in the setup's orientation it would cut from the wrong side.
 
-On vibe-kit's pyramid test part, the hold's nine operations generated with the same feed distance,
+On a pyramid test part, the hold's nine operations generated with the same feed distance,
 rapid distance and time as when each tilt was its own setup. Not yet checked: tool orientations on
 strategies other than facing, scallop and 2D contour.
 

@@ -187,7 +187,7 @@ ways. Ask it instead of deriving joins: `maps.face(10)`, `maps.region(3)`, `maps
 | `medium` | Approximate: an action's regions are its features' regions; an operation re-matched by setup, tool and strategy. |
 | `low`, `ambiguous`, `none` | A hint; several candidates (ask the user or check geometry); not found. |
 
-Never assume region index = face index (plate A numbers them in reverse). `stale_map` means
+Never assume region index = face index (a test plate numbers them in reverse). `stale_map` means
 capture or analyze again, not retry. `maps.region(n)` lists every feature on a region: each is a
 reading of that face the planner can use (a wall from -X, an open pocket floor from +Y), so it is
 the menu of what can be asked for. When two regions fit the face the user means, say so and ask.
@@ -220,7 +220,7 @@ Scripts and `--json` commands report a stable `code` (and `choices` when there i
 | `would_spend`, `toolpaths_required` | Nothing was spent. Say what the step costs; with the user's go rerun with `--go`. |
 | `direction_not_candidate`, `plan_widened` | Offer a new analysis with `directions=[...]` (metered); never widen silently. |
 | `non_unit_direction`, `too_many_directions` | Normalize the direction; a part takes at most 12 added. Add only what the request needs. |
-| `kernel_mismatch`, `region_space_unverified` | Plan and report disagree: replanning is metered; ask. |
+| `kernel_mismatch`, `preparation_unavailable` | Plan and report disagree: replanning is metered; ask. |
 | `stale_map`, `report_mismatch` | The body or report changed: capture or analyze again, not retry. |
 | `terminal_required` | `auth set` needs the user's own terminal. |
 | `loopback_denied`, `filesystem_denied` | See below. |
@@ -247,6 +247,7 @@ Don't try to get the answer another way (screenshots, window titles, other tools
 - Workholding modes (`thinAir`, `syntheticVise`, `vacuumTable`) are Engine planning assumptions.
   Make no claim about collisions or fixture clearance from them.
 
-This skill never writes to Fusion. When the user accepts a plan, take it into Fusion with the
-companion `toolpath-cam-apply` skill (every pass previewed, applied, generated and verified). For
+This skill writes to Fusion only through `colour_features.py --go` (and `--clear`), and only after
+the user agreed. When the user accepts a plan, take it into Fusion with the companion
+`toolpath-cam-apply` skill (every pass previewed, applied, generated and verified). For
 example, preview without writing: `{{CAMKIT}} run --document '<handle>' <skills>/toolpath-cam-apply/recipes/apply_setup.py --dry-run`.

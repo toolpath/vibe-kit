@@ -63,8 +63,8 @@ the kit deliberately does not.
 
 ## Hazards (static preflight rules)
 
-Generated from `camkit.fusion.preflight.HAZARDS` (a test keeps them equal). Registry rows refer to
-the kit's Fusion trap registry; row 46 was measured with `kit_python`.
+Generated from `camkit.fusion.preflight.HAZARDS` (a test keeps them equal). Registry rows are the
+numbers of the Fusion traps listed there.
 
 <!-- hazards:start -->
 | Rule | Registry row | Severity | Trap | Safe way |
@@ -106,7 +106,7 @@ no API class has on an untyped Fusion object (warn), setting a read-only propert
 
 ## What happened (the evidence behind the rules)
 
-Seen with Fusion's built-in MCP server and vibe-kit's importer (Fusion 2706.1.14, macOS,
+Seen with Fusion's built-in MCP server and the earlier importer (Fusion 2706.1.14, macOS,
 2026-11-30). Each cost a restart or a wrong part.
 
 - **Tool JSON without presets.** `ToolLibrary.createFromJson` with an empty
@@ -144,7 +144,7 @@ a new trap to the preflight registry.
 
 ## Known Fusion messages on operations
 
-From ten test parts loaded into Fusion 2706.1.14 by vibe-kit's importer (373 operations: 303
+From ten test parts loaded into Fusion 2706.1.14 by the earlier importer (373 operations: 303
 clean, 55 with warnings, 15 with no toolpath). An operation with no toolpath leaves material that
 Toolpath's plan removes: name it when reporting.
 

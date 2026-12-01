@@ -58,7 +58,7 @@ against the part's analysis mesh.
 ## 4. Judging a finding before you report it
 
 - **Do not wave a small reading away as mesh error.** Mesh error is a few thousandths of a
-  millimetre (plate A's analysis mesh sat within 0.006 mm of Fusion's faces), far below any finding
+  millimetre (on the test plate the analysis mesh sat within 0.006 mm of Fusion's faces), far below any finding
   listed. A steady reading near 0.127 mm is roughing stock.
 - **A gouge just over 0.05 mm on a cone or other curved face**, over a fraction of a square
   millimetre, may be the mesh's chords. Report it as marginal and say so; do not drop it.
@@ -99,5 +99,5 @@ or collision-free on the strength of this check.
 
 A wrong checker is worse than none. If a result contradicts what you can see, test it against a
 case with a known answer before believing or dismissing it: the kit's tests do this with a box
-(a wall pass run 1 mm into one face reads as a 1 mm gouge on that face and nowhere else) and with plate A's
-recorded plan and Fusion posts.
+(a wall pass run 1 mm into one face reads as a 1 mm gouge on that face and nowhere else) and with a recorded test
+plan and Fusion posts.

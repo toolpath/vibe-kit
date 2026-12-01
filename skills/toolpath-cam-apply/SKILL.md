@@ -64,7 +64,7 @@ untested row, and get their go. `--passes KEY ...` applies a subset.
 | `independence_unproven` | An earlier pass has unknown regions: `--assume-independent PASS` only when the programmer confirms it. |
 | `source_changed` | The body or its placement changed since capture or planning: `recover_moved_occurrence.py`. |
 | `unknown_setup`, `unknown_pass` | Use a setup index or pass key the preview printed. |
-| `hold_invalid`, `hold_pass_clash` | A hold names a setup the plan has not, or one twice; or two held setups have a pass with one key: hold them separately. |
+| `hold_invalid`, `hold_pass_clash` | A hold names a setup the plan has not, one twice, or setups that are not consecutive and ascending; or two held setups have a pass with one key: hold them separately. |
 | any other code | Report the code and message; the plan skill's error table covers connection and Engine codes. |
 
 ## 5. Applying a 3+2 hold
@@ -80,6 +80,8 @@ from the side the part is held on; ask, or say what you assumed. Leave it out to
 member's. A hold takes consecutive plan setups in ascending order, as tp-rs planned their stock
 (`hold_invalid` otherwise).
 
+- A hold's setups are consecutive and ascending in plan order (`1,2,3,4`, not `1,3` or `3,1`): the
+  later setups continue from the stock the earlier ones left.
 - Each tilted member's operations get a tool orientation of its own WCS (construction lines in the
   helper geometry), their heights WCS z there. Where Fusion refuses the orientation the operation is
   not made (`orientation_refused`, a kit note says so): built in the setup's orientation it would cut
@@ -105,8 +107,8 @@ never stops the others. An operation made on a later run (a pass refused before)
 next pass of the plan already in the setup, not last; apply moves nothing else, and says when kit
 operations are out of plan order in the CAM tree (`kit operations out of plan order`: the user
 drags them back unless they ordered them so). Every setup after the first continues from the stock
-the one before it left, as tp-rs's in-process stock does: applying it before that setup is
-`blocked: previous_setup_missing`, and another setup in between in the CAM tree is refused
+the one before it left, as the Toolpath kernel's in-process stock does: applying it before that
+setup is `blocked: previous_setup_missing`, and another setup in between in the CAM tree is refused
 (`previous_setup_not_last`). Outcomes per operation:
 
 | Outcome | Meaning |
@@ -124,17 +126,19 @@ the one before it left, as tp-rs's in-process stock does: applying it before tha
 | `conflict: setup_changed` | The setup was applied from another proposal (WCS, stock or name, for example after a frame change): the user deletes it, then `--release-missing`. |
 | `conflict: stock_chain_broken`, `later_setup_exists` | A continued setup no longer follows the setup it continues from in the CAM tree, or no longer continues its stock; or an earlier setup would be made after a later one. The user deletes the setups from there on, `--release-missing`, and applies them in order. |
 
-Kit notes: a pass with no operation (unsupported, or failed in tp-rs) and an operation Fusion refused
+Kit notes: a pass with no operation (unsupported, or failed in the Toolpath kernel) and an operation Fusion refused
 each get a Manual NC comment in the setup, "`<pass> (note)`", saying why. It posts as a comment, so a
 machinist sees the gap. Notes are kit-owned and replaced on every apply: a pass that applies loses its
 note. Report each one as a Toolpath-side gap or a refused operation, not as an import error.
 
 Generation reports `valid`, `empty` (not a success), `stale`, `invalid`, `no_toolpath`, `suppressed`,
 `generating`, `missing` or `timeout` (a rerun polls, never relaunches) per operation, with Fusion's
-warning text: a warning is not an error (plate A's adaptive: "Top height is below the stock ...",
-because tp-rs's heights assume the faced stock). Report every warning. `verify_job.py` is read-only:
-owned operations, edits since apply, path states, unfinished edits, copies and kit notes. It checks
-the kit's records, not the motion: for gouges, uncut surface and how far Fusion's motion strays from
+warning text: a warning is not an error (an adaptive's "Top height is below the stock ...",
+because the kernel's heights assume the faced stock). Report every warning. An empty adaptive or
+pocket rough in a setup that continues stock is reported as most likely cleared by an earlier
+setup: confirm it with `check_motion.py` and say so. The first setup's empty rough stays a failure.
+`verify_job.py` is read-only: owned operations, edits since apply, path states, unfinished edits,
+copies and kit notes. It checks the kit's records, not the motion: for gouges, uncut surface and how far Fusion's motion strays from
 the plan's, use the `toolpath-cam-verify` skill (`check_motion.py`) once the paths are generated.
 
 An adaptive or pocket rough in a setup after the first that comes back `empty` is most likely stock
@@ -158,7 +162,7 @@ pass: its other operations take the fix too and are listed `also_changed`.
 | Lead-out dropped | `exit_sameAsEntry` false, `doLeadOut` false |
 | "Boundary Overlap is not allowed to use with shaft/holder" (scallop) | `boundaryOverlap` 0 mm (the translation sets it already) |
 | "Some contours were not machined" | No known fix: smaller leads and no leads both leave it empty. Reported. |
-| "Top height is below the stock in the cutting area" | No known fix: the pass starts below the stock top (tp-rs's heights assume the faced stock). Reported; check its path is not empty. |
+| "Top height is below the stock in the cutting area" | No known fix: the pass starts below the stock top (the kernel's heights assume the faced stock). Reported; check its path is not empty. |
 
 - Never on an undercut: its run-on takes the disc clear of the groove.
 - A fix edits every operation of its pass. Report every change with its old and new value, and say
