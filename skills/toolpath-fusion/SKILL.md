@@ -51,7 +51,8 @@ def run(_context: str):
 | 3 | `loader.status(RUN + '/fusion/status.json')` | Reads every operation's state once. |
 | 4 | `loader.post_motion(RUN + '/fusion/nc', RUN + '/fusion/post.json')` | Posts each operation's motion to a file, for the `toolpath-verify` skill. |
 
-Each step writes its result to the file given, so nothing is lost if the call times out on your
+Step 1 also builds the run's region overlay, hidden, when the part folder holds `mesh.stl`; the
+`toolpath-features` skill shows and uses it. Each step writes its result to the file given, so nothing is lost if the call times out on your
 side while Fusion keeps working. Read the file; do not rerun the step to see what happened.
 
 Steps 1 and 2 can share a call. Then wait before step 3: generation takes from seconds to several

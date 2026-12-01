@@ -10,6 +10,7 @@ timed-out call loses nothing.
     loader.start_generation()
     loader.status("<run>/fusion/status.json")             # once per call: never poll in a loop
     loader.post_motion("<run>/fusion/nc", "<run>/fusion/post.json")
+    loader.show_overlay(True)                             # the regions a load made, hidden; False hides them
     loader.fix_warnings("<run>/fusion/fixes.json")        # then settle_fixes; `fusion_run.py check` runs both
     loader.color_features("<part dir>", "<run>", "<run>/fusion/colors.json")   # loader.clear_colors() undoes it
 
@@ -70,6 +71,7 @@ def import_new(export_zip: str, name: str, result_path: str, holds: list | None 
         "seconds": round(time.perf_counter() - started, 1),
         "holds": holds,
         "summary": summary,
+        "overlay": overlay_for(export_zip),
     })
 
 
@@ -77,7 +79,8 @@ def load(export_zip: str, name: str, result_path: str, holds: list | None = None
     """The export in the document the person is working in: the active document when it holds
     one part (`open_part`), its setups from earlier loads replaced and the person's own setups
     left alone; otherwise a new document named `name` (`import_new`). The part must stand where
-    the export's does, as it does when the export was planned from this document's own STEP."""
+    the export's does, as it does when the export was planned from this document's own STEP.
+    Either way the run's region overlay is made with it, hidden (`overlay_for`, `show_overlay`)."""
     import adsk.core
 
     from tp_import import fusion, plan
@@ -93,6 +96,7 @@ def load(export_zip: str, name: str, result_path: str, holds: list | None = None
         "seconds": round(time.perf_counter() - started, 1),
         "holds": holds,
         "summary": summary,
+        "overlay": overlay_for(export_zip),
     })
 
 
@@ -109,7 +113,7 @@ def open_part():
     if design is None:
         return None
     root = design.rootComponent
-    helpers = (fusion.GEOMETRY_PREFIX, fusion.FACES_PREFIX)
+    helpers = (fusion.GEOMETRY_PREFIX, fusion.FACES_PREFIX, REGION_OVERLAY)
     parts = [b for b in root.bRepBodies if b.isSolid]
     parts += [o for o in root.occurrences if not o.component.name.startswith(helpers) and fusion.part_bodies(o)]
     if len(parts) != 1:
@@ -128,6 +132,11 @@ FEATURE_COLORS = [
     ("maroon", (128, 0, 32)), ("teal", (0, 128, 128)), ("magenta", (230, 0, 230)), ("tan", (210, 180, 140)),
     ("light blue", (150, 200, 255)), ("dark green", (0, 90, 40)),
 ]
+# The component `region_overlay` makes, how far off the surface its bodies stand so that a click
+# lands on one, not on the part's face under it, and the colour of a region the run leaves uncut.
+REGION_OVERLAY = "Toolpath regions"
+OVERLAY_LIFT_MM = 0.05
+OVERLAY_UNCUT = (150, 150, 150)
 # How far, in mm, a point of a face may lie from the mesh of the region it is on.
 ON_REGION_MM = 0.5
 
@@ -197,6 +206,128 @@ def color_features(part_dir: str, run_dir: str, result_path: str, by: str = "fea
     })
 
 
+def overlay_for(export_zip: str) -> dict:
+    """The hidden region overlay of the run an export belongs to, made as part of a load where the
+    part's folder holds what it needs (`<part>/run-N/cam-export.zip`, with part.json and mesh.stl
+    in `<part>`); else why there is none. A load never fails for want of it."""
+    run_dir = os.path.dirname(os.path.abspath(export_zip))
+    part_dir = os.path.dirname(run_dir)
+    needed = [os.path.join(part_dir, "part.json"), os.path.join(part_dir, "mesh.stl"),
+              os.path.join(run_dir, "machining-time.json")]
+    missing = [os.path.basename(p) for p in needed if not os.path.exists(p)]
+    if missing:
+        return {"made": False, "why": "missing " + ", ".join(missing)}
+    try:
+        made = region_overlay(part_dir, os.path.join(run_dir, "fusion", "overlay.json"), run_dir, visible=False)
+    except Exception as e:
+        return {"made": False, "why": f"{type(e).__name__}: {e}"}
+    return {"made": True, "visible": False, "regions": made["regions"], "uncut_regions": made["uncut_regions"]}
+
+
+def show_overlay(visible: bool = True) -> bool:
+    """Shows or hides the region overlay a load made; whether the document has one."""
+    from tp_import import fusion
+
+    part = open_part()
+    found = [] if part is None else [
+        o for o in fusion.part_design(part).rootComponent.occurrences if o.component.name.startswith(REGION_OVERLAY)]
+    for occurrence in found:
+        occurrence.isLightBulbOn = visible
+    return bool(found)
+
+
+def region_overlay(part_dir: str, result_path: str, run_dir: str | None = None, visible: bool = True) -> dict:
+    """Toolpath's regions as things a person can see and pick: one mesh body per region, in a
+    helper component beside the part, built from the analysis mesh (needs the part's mesh.stl) and
+    standing a hair off the surface so that a click lands on it. Each is named "region N", with
+    the name of the feature that machines it where `run_dir` is given, and coloured by that
+    feature (grey where the run leaves it uncut; a colour per region with no run). A face Toolpath
+    split shows here as its several regions, which colours on the part's own faces cannot. The
+    part is not touched. `show_overlay` shows and hides it, `clear_overlay` removes it, and making
+    it again replaces it."""
+    import adsk.core
+    import adsk.fusion
+
+    from engine import region_mesh
+    from tp_import import fusion
+
+    part = open_part()
+    if part is None:
+        raise RuntimeError("the active document does not hold exactly one part")
+    with open(os.path.join(part_dir, "part.json"), encoding="utf-8") as f:
+        report = json.load(f)
+    machined = {}
+    if run_dir:
+        with open(os.path.join(run_dir, "machining-time.json"), encoding="utf-8") as f:
+            machined = region_mesh.machined_by(report, json.load(f))
+    names = region_mesh.feature_names(machined)
+    triangles = region_mesh.region_triangles(report, region_mesh.read_stl(os.path.join(part_dir, "mesh.stl")))
+    design = fusion.part_design(part)
+    clear_overlay()
+    keys = sorted({f["tag"] for f in machined.values()}) if run_dir else sorted(triangles)
+    colors = dict(zip(keys, region_mesh.distinct_colors(len(keys))))
+    occurrence = design.rootComponent.occurrences.addNewComponent(adsk.core.Matrix3D.create())
+    component = occurrence.component
+    component.name = REGION_OVERLAY
+    parametric = design.designType == adsk.fusion.DesignTypes.ParametricDesignType
+    feature = component.features.baseFeatures.add() if parametric else None
+    if feature:
+        feature.startEdit()
+    made = {}
+    rows = []
+    try:
+        for idx, tris in sorted(triangles.items()):
+            if not tris:
+                continue
+            coordinates, normals = region_mesh.lifted(tris, OVERLAY_LIFT_MM)
+            count = len(coordinates) // 3
+            body = component.meshBodies.addByTriangleMeshData(
+                [c / 10 for c in coordinates], list(range(count)), normals, list(range(count)))
+            feature_of = machined.get(idx)
+            key = feature_of["tag"] if feature_of else (None if run_dir else idx)
+            label = names.get(key, "uncut") if run_dir else ""
+            body.name = f"region {idx}" + (f" {label}" if label else "")
+            if key not in made:
+                made[key] = feature_appearance(design, f"overlay {label or idx}", colors.get(key, OVERLAY_UNCUT))
+            body.appearance = made[key]
+            rows.append({"region": idx, "body": body.name, **({"tag": key} if feature_of else {})})
+    finally:
+        if feature:
+            feature.finishEdit()
+    occurrence.isLightBulbOn = visible
+    return write(result_path, {
+        "document": adsk.core.Application.get().activeDocument.name,
+        "component": REGION_OVERLAY,
+        "visible": visible,
+        "regions": len(rows),
+        "uncut_regions": sum(1 for r in rows if run_dir and "tag" not in r),
+        "bodies": rows,
+    })
+
+
+def clear_overlay() -> bool:
+    """Removes `region_overlay`'s component and its appearances; whether there was one."""
+    from tp_import import fusion
+
+    part = open_part()
+    if part is None:
+        return False
+    design = fusion.part_design(part)
+    found = [o for o in design.rootComponent.occurrences if o.component.name.startswith(REGION_OVERLAY)]
+    for occurrence in found:
+        occurrence.deleteMe()
+    prune_appearances(design)
+    return bool(found)
+
+
+def prune_appearances(design) -> None:
+    """Takes out of the design the appearances this module made that nothing uses any more."""
+    appearances = design.appearances
+    for appearance in [appearances.item(i) for i in range(appearances.count)]:
+        if appearance.name.startswith(FEATURE_APPEARANCE) and not appearance.isUsed:
+            appearance.deleteMe()
+
+
 def clear_colors() -> int:
     """Takes `color_features`' colours off the open part's faces, and its appearances out of the
     design; how many faces it cleared."""
@@ -211,10 +342,7 @@ def clear_colors() -> int:
             if face.appearance is not None and face.appearance.name.startswith(FEATURE_APPEARANCE):
                 face.appearance = None
                 cleared += 1
-    appearances = fusion.part_design(part).appearances
-    for appearance in [appearances.item(i) for i in range(appearances.count)]:
-        if appearance.name.startswith(FEATURE_APPEARANCE) and not appearance.isUsed:
-            appearance.deleteMe()
+    prune_appearances(fusion.part_design(part))
     return cleared
 
 

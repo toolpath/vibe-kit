@@ -55,6 +55,13 @@ class RegionMesh(unittest.TestCase):
         self.assertEqual(where[1], {"centroid": [5.0, 5.0, 10.0], "normal": [0.0, 0.0, 1.0], "lower": [0.0, 0.0, 10.0], "upper": [10.0, 10.0, 10.0]})
         self.assertEqual(where[4]["normal"], [-1.0, 0.0, 0.0])
 
+    def test_a_region_lifts_off_the_surface_along_its_normal(self):
+        top = TRIANGLES[2:4] + [((0, 0, 0), (0, 0, 0), (1, 1, 1))]   # +Z face, and a sliver that is dropped
+        coordinates, normals = region_mesh.lifted(top, 0.5)
+        self.assertEqual((len(coordinates), len(normals)), (18, 18))
+        self.assertEqual({coordinates[i] for i in range(2, 18, 3)}, {10.5})
+        self.assertEqual(normals[:3], [0.0, 0.0, 1.0])
+
     def test_a_point_on_the_surface_finds_its_region(self):
         locator = region_mesh.Locator(PART, TRIANGLES)
         self.assertEqual(locator.nearest((9.0, 1.0, 10.0)), (1, 0.0))

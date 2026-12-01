@@ -63,6 +63,23 @@ def geometry(triangles: Sequence[Triangle]) -> Json:
     }
 
 
+def lifted(triangles: Sequence[Triangle], lift: float) -> Tuple[List[float], List[float]]:
+    """The triangles as flat coordinate and normal lists, three vertices each, every triangle moved
+    `lift` along its own normal; a sliver without one is left out."""
+    coordinates: List[float] = []
+    normals: List[float] = []
+    for a, b, c in triangles:
+        n = cross(sub(b, a), sub(c, a))
+        length = math.sqrt(dot(n, n))
+        if length < 1e-12:
+            continue
+        n = (n[0] / length, n[1] / length, n[2] / length)
+        for p in (a, b, c):
+            coordinates += [p[0] + lift * n[0], p[1] + lift * n[1], p[2] + lift * n[2]]
+            normals += n
+    return coordinates, normals
+
+
 def region_triangles(part: Json, triangles: Sequence[Triangle]) -> Dict[int, Sequence[Triangle]]:
     return {r["idx"]: triangles[r["triangleStart"] : r["triangleEnd"]] for r in part.get("regions") or []}
 
