@@ -6,6 +6,10 @@
         print(maps.face(10).summary())       # regions, features, actions, operations
         print(maps.action(action_id).summary())
 
+``nearest_regions`` finds the regions at a point of the part (from the
+analysis mesh); ``plan_feature_colours`` colours each face by the feature type
+it is machined as.
+
 Every link carries :class:`Evidence` with a :data:`Confidence`
 (``exact``/``high``/``medium``/``low``/``ambiguous``/``none``). Region to face
 is geometric until the Engine names a region's source face; see
@@ -14,6 +18,7 @@ is geometric until the Engine names a region's source face; see
 
 from .analytic import AnalyticFaces, analytic_probe
 from .build import PartMaps, Related, View, build_part_maps
+from .colours import FeatureColours, plan_feature_colours
 from .evidence import (
     CONFIDENCES,
     Confidence,
@@ -22,6 +27,12 @@ from .evidence import (
     LinkMap,
     Method,
     at_least,
+)
+from .placement import (
+    RegionGeometry,
+    RegionHit,
+    nearest_regions,
+    region_geometries,
 )
 from .records import (
     MAPS_VERSION,
@@ -52,6 +63,7 @@ __all__ = [
     "DocumentToolRef",
     "Evidence",
     "FaceVote",
+    "FeatureColours",
     "FeatureFaces",
     "LibraryEntryRef",
     "Link",
@@ -60,6 +72,8 @@ __all__ = [
     "Method",
     "NativeRecord",
     "PartMaps",
+    "RegionGeometry",
+    "RegionHit",
     "RegionMatch",
     "RegionMatches",
     "RegionSample",
@@ -75,6 +89,9 @@ __all__ = [
     "build_part_maps",
     "match_regions",
     "match_sheet_faces",
+    "nearest_regions",
+    "plan_feature_colours",
     "read_step_faces",
+    "region_geometries",
     "sample_regions",
 ]
