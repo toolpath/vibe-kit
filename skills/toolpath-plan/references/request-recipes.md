@@ -18,6 +18,7 @@ be added to the part first (see "A direction the part does not list"); any direc
 - Limit the directions the planner may add
 - Machine a face a particular way
 - A direction the part does not list
+- Leave regions alone (doneRegions)
 - Real tools from a Fusion library
 - 3+2 plans (pointer to `three-plus-two.md`)
 
@@ -150,6 +151,24 @@ python3 engine/toolpath.py directions <part> --add 0 1 0     # add one (any leng
   Fusion gives for a picked face and `regions --at` gives for a region.
 - The part keeps an added direction for good, and takes a limited number. Add what the request
   needs, not every direction in `canAdd`.
+
+## Leave regions alone (doneRegions)
+
+For surface that is already at its final size, or that the person does not want machined:
+
+```json
+{ "doneRegions": { "kernelVersion": "<part.json kernelVersion>", "regions": [0, 12] } }
+```
+
+- The regions are left out of the plan's toolpaths, machining time and `issues`. A feature whose
+  regions are all done is not planned; one that is partly done is planned for the rest.
+- It goes beside `planSpec` or `setupPlan`, at the top level. A feature a stated setup names is
+  machined even if its regions are done.
+- A done region on the top of a direction turns off facing from that direction.
+- The stock is unchanged, so `summary` still counts the done regions in `untouchedRegions`. Say
+  which untouched regions were left on purpose.
+- The API marks this experimental. `kernelVersion` is required, and a job under another version
+  fails with `stale_regions`: analyze again and state the regions afresh.
 
 ## Real tools from a Fusion library
 
