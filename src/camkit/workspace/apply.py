@@ -63,6 +63,7 @@ from camkit.fusion.records import (
     OperationRecord,
     OwnedList,
     SetupRecord,
+    ToolImport,
     ToolLibrary,
 )
 from camkit.geometry import Frame, Vec3
@@ -81,6 +82,7 @@ from .passes import NOTE_SUFFIX, REFIT_VERSION, current_pass_key
 from .preview import Preview, PreviewContext, ProposedOperation, SetupProposal
 from .reconcile import Candidate
 from .state import MutationKey, MutationRow, WorkspaceState
+from .tools import LibrarySnapshot, identity_delta, library_json
 
 type Outcome = Literal[
     "applied", "blocked", "failed", "indeterminate", "already_applied", "conflict"
@@ -116,6 +118,10 @@ class Host(Protocol):
     def context(self, *, max_targets: int = 200) -> DocumentContext: ...
 
     def document_tools(self) -> ToolLibrary: ...
+
+    def import_tools(
+        self, library_json: bytes | str, *, document: DocumentHandle | str
+    ) -> ToolImport: ...
 
     def operations(
         self,
@@ -740,6 +746,11 @@ def _apply_locked(
             "preview again",
             delta=changed,
         )
+    if not live.has_cam or any(o.tool.pending for o in todo):
+        added = _add_tools(host, ctx.document, todo, live.has_cam)
+        if isinstance(added, str):
+            return block_all("failed", "tools_not_added", added)
+        todo = added
     library = host.document_tools()
     for o in list(todo):
         idx = o.tool.document_index
@@ -902,6 +913,67 @@ def _supersede(
                 "is superseded and was released",
             ),
         )
+
+
+def _add_tools(
+    host: Host,
+    document: DocumentHandle,
+    todo: Sequence[ProposedOperation],
+    has_cam: bool,
+) -> list[ProposedOperation] | str:
+    """Make the design's Manufacture data if it has none, add the plan library
+    tools the operations need (by GUID: nothing already there is changed or
+    removed), and bind those operations to them. Why not, as text."""
+    if not has_cam:
+        try:
+            host.call(
+                "view_switch_workspace", {"workspace": "manufacture"}, document=document
+            )
+        except FusionError as e:
+            return f"the design has no Manufacture data, and opening the Manufacture workspace failed ({e.code}): {e.message}"
+        if not host.context().has_cam:
+            return "the design still has no Manufacture data after opening the Manufacture workspace"
+    pending = [o for o in todo if o.tool.pending]
+    if not pending:
+        return list(todo)
+    entries: dict[str, Mapping[str, JSONValue]] = {}
+    for o in pending:
+        if o.tool.entry is None or not o.tool.guid:
+            return f"tool {o.tool.tool_key} has no library entry to add"
+        entries.setdefault(o.tool.guid, o.tool.entry)
+    try:
+        host.import_tools(library_json(list(entries.values())), document=document)
+    except FusionError as e:
+        return (
+            f"adding {len(entries)} tool(s) of the plan's library to the document "
+            f"failed ({e.code}): {e.message}"
+        )
+    library = host.document_tools()
+    live = LibrarySnapshot.of(library.json_bytes).entries
+    out: list[ProposedOperation] = []
+    for o in todo:
+        b = o.tool
+        if not b.pending or b.entry is None:
+            out.append(o)
+            continue
+        found = [i for i, e in enumerate(live) if e.get("guid") == b.guid]
+        if len(found) != 1:
+            return f"{len(found)} document tools have GUID {b.guid} after adding it"
+        delta = identity_delta(b.entry, live[found[0]])
+        if delta:
+            return (
+                f"the added tool {b.description!r} reads back differently: "
+                f"{', '.join(sorted(delta))}"
+            )
+        bound = replace(
+            b,
+            document_index=found[0],
+            document_entry_sha256=library.entry_sha256(found[0]),
+            pending=False,
+            entry=None,
+        )
+        out.append(replace(o, tool=bound))
+    return out
 
 
 def _snapshot(run: _Run, extra: Mapping[str, JSONValue]) -> dict[str, JSONValue]:

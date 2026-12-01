@@ -206,11 +206,23 @@ class ToolBinding:
     document_entry_sha256: str
     identity_sha256: str
     preset: str | None
+    pending: bool = False
+    """The tool is in the plan's library but not yet in the document: apply
+    adds it first (``to_add``) and binds it again."""
+    entry: Mapping[str, JSONValue] | None = field(
+        default=None, repr=False, compare=False
+    )
+    """The plan library's entry, kept for a ``pending`` tool."""
 
     def line(self) -> str:
         preset = f" preset={self.preset!r}" if self.preset else ""
+        where = (
+            "added to the document by apply"
+            if self.pending
+            else f"document tool [{self.document_index}]"
+        )
         return (
-            f"{self.tool_key} -> document tool [{self.document_index}] "
+            f"{self.tool_key} -> {where} "
             f"{self.description!r} ({self.fusion_type}){preset}"
         )
 
@@ -402,6 +414,52 @@ def bind_tool(
     )
 
 
+def to_add(
+    tools: Sequence[PlanTool],
+    snapshots: Mapping[ToolLibraryId, LibrarySnapshot],
+    document: ToolLibrary,
+) -> tuple[Mapping[str, JSONValue], ...]:
+    """The library entries ``tools`` name that the document does not hold (by
+    GUID), in snapshot order, once each. Entries without a GUID are never
+    added (they could not be found again)."""
+    have = {t.guid for t in document.tools if t.guid}
+    out: dict[str, Mapping[str, JSONValue]] = {}
+    for tool in tools:
+        src = tool.source
+        if not isinstance(src, FusionToolSource) or src.guid is None:
+            continue
+        snap = snapshots.get(src.tool_library_id)
+        if snap is None or not 0 <= src.entry < len(snap.entries):
+            continue
+        entry = snap.entries[src.entry]
+        if entry.get("guid") == src.guid and src.guid not in have:
+            out.setdefault(src.guid, entry)
+    return tuple(out.values())
+
+
+def library_json(entries: Sequence[Mapping[str, JSONValue]]) -> bytes:
+    """A Fusion tool-library JSON holding exactly ``entries``."""
+    return json.dumps({"data": [dict(e) for e in entries]}).encode("utf-8")
+
+
+def with_entries(
+    document: ToolLibrary, entries: Sequence[Mapping[str, JSONValue]]
+) -> ToolLibrary:
+    """``document`` as it reads once ``entries`` are added after its tools."""
+    if not entries:
+        return document
+    data = [dict(e) for e in _entries(document.json_bytes)] + [dict(e) for e in entries]
+    text = json.dumps({"data": data})
+    return ToolLibrary.decode(
+        {
+            "source": document.source,
+            "url": document.url,
+            "json": text,
+            "sha256": sha256_hex(text.encode("utf-8")),
+        }
+    )
+
+
 __all__ = [
     "DIAMETER_TOLERANCE_MM",
     "ENGINE_KIND_TO_FUSION_TYPE",
@@ -415,5 +473,8 @@ __all__ = [
     "identity",
     "identity_delta",
     "identity_sha256",
+    "library_json",
     "preset_names",
+    "to_add",
+    "with_entries",
 ]

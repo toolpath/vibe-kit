@@ -95,7 +95,14 @@ from .passes import (
 )
 from .reconcile import ForeignOperation, foreign_operations, foreign_warning
 from .state import BindingRow, MutationKey, MutationRow, WorkspaceState, file_sha256
-from .tools import LibrarySnapshot, ToolBinding, ToolProblem, bind_tool
+from .tools import (
+    LibrarySnapshot,
+    ToolBinding,
+    ToolProblem,
+    bind_tool,
+    to_add,
+    with_entries,
+)
 
 type ParamValue = bool | int | str
 """A native parameter value as written: a bool or int as is, or an expression."""
@@ -543,6 +550,8 @@ class _Inputs:
     toolpath_cut_mm: Mapping[str, float] = field(
         default_factory=lambda: MappingProxyType({})
     )
+    tools_to_add: tuple[Mapping[str, JSONValue], ...] = ()
+    cam_product: bool = True
 
 
 STOCK_AWARE: frozenset[PassKind] = frozenset({"adaptive", "pocket_clearing"})
@@ -617,6 +626,19 @@ class Preview:
         return self._inputs.invalidated
 
     @property
+    def tools_to_add(self) -> tuple[Mapping[str, JSONValue], ...]:
+        """Tools of the plan's library this setup needs that the document does
+        not hold yet (Fusion tool JSON): ``Workspace.apply`` adds them, by
+        GUID, before it builds anything; it never edits or removes a tool."""
+        return self._inputs.tools_to_add
+
+    @property
+    def cam_product(self) -> bool:
+        """False when the design has no Manufacture data yet: apply creates it
+        (Fusion opens the Manufacture workspace) before adding tools."""
+        return self._inputs.cam_product
+
+    @property
     def legacy(self) -> tuple[str, ...]:
         """Owned operations of this setup recorded under an action id (before
         schema 6, by the retired drill/pocket path): matched to no pass."""
@@ -653,6 +675,21 @@ class Preview:
             "ready"
         ]
         lines.append("  setup " + c.setup.line())
+        if not self.cam_product:
+            lines.append(
+                "  the design has no Manufacture data yet: apply creates it "
+                "(Fusion opens the Manufacture workspace)"
+            )
+        if self.tools_to_add:
+            names = ", ".join(
+                f"{e.get('description')!r} ({e.get('type')})"
+                for e in self.tools_to_add[:limit]
+            )
+            lines.append(
+                f"  tools to add to the document library: {len(self.tools_to_add)} "
+                f"from the plan's library ({names}); apply adds them first, by GUID, "
+                "and changes no tool already there"
+            )
         for p in list(self.passes)[: max(0, limit)]:
             lines.append("  " + p.line())
             lines += ["    " + o.line() for o in p.operations if p.ready]
@@ -1279,7 +1316,16 @@ def build(
                 snapshots[lib] = LibrarySnapshot.of(data, lib)
         elif recorded is not None:
             snapshots[lib] = recorded
-    document = host.document_tools()
+    # A part opened from STEP has no Manufacture data yet, so no document
+    # library and no CAM tree: apply creates the first and adds the tools.
+    document = host.document_tools() if live.has_cam else _EMPTY_LIBRARY
+    needed = [
+        t
+        for p in es.passes
+        if p.kind is not None and (t := plan.tools.get(p.tool_key)) is not None
+    ]
+    adding = to_add(needed, snapshots, document)
+    simulated = with_entries(document, adding)
     tools: dict[tuple[ToolKey, str], ToolBinding | ToolProblem] = {}
     for p in es.passes:
         if p.kind is None:
@@ -1294,9 +1340,13 @@ def build(
             if isinstance(src, FusionToolSource)
             else None
         )
-        tools[want] = bind_tool(
-            plan_tool, snap, document, presets=shop.presets.get(want[1], ())
+        got = bind_tool(
+            plan_tool, snap, simulated, presets=shop.presets.get(want[1], ())
         )
+        if isinstance(got, ToolBinding) and got.document_index >= len(document):
+            added = adding[got.document_index - len(document)]
+            got = replace(got, pending=True, entry=added)
+        tools[want] = got
     regions = {p.signature: tag_regions(plan, p.tags) for p in es.passes}
     evidence: dict[str, View] = {}
     if maps is not None:
@@ -1335,8 +1385,8 @@ def build(
         and r.key.pass_key.startswith("action:")
         and r.state == "applied"
     )
-    owned = _observe_owned(host, rows, members)
-    foreign = foreign_operations(host, workspace_id, [])
+    owned = _observe_owned(host, rows, members) if live.has_cam else {}
+    foreign = foreign_operations(host, workspace_id, []) if live.has_cam else ()
     invalidated = _record_bindings(state, context, plan, es, tools, snapshots)
     sheets = {
         spec.selection.step: export.entry(spec.selection.step)
@@ -1369,8 +1419,20 @@ def build(
         toolpath_cut_mm=MappingProxyType(
             _toolpath_cuts(export, es) if proposal.stock == "continue" else {}
         ),
+        tools_to_add=adding,
+        cam_product=live.has_cam,
     )
     return assemble(context, inputs)
+
+
+_EMPTY_LIBRARY = ToolLibrary.decode(
+    {
+        "source": "document",
+        "url": None,
+        "json": '{"data": []}',
+        "sha256": sha256_hex(b'{"data": []}'),
+    }
+)
 
 
 def _toolpath_cuts(export: CamExport, setup: ExportSetup) -> dict[str, float]:

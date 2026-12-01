@@ -50,6 +50,7 @@ from camkit.fusion.records import (
     OperationList,
     OwnedList,
     SetupRecord,
+    ToolImport,
     ToolLibrary,
 )
 from camkit.geometry import Frame, RigidTransform, Vec3
@@ -358,6 +359,8 @@ class ExecHost:
         self.session = SESSION
         self.document_name = "CAM Kit integration plate"
         self.library = library
+        self.cam = True
+        """False: a part opened from STEP, with no Manufacture data yet."""
         self.has_machine: bool | None = False
         self.setups: dict[int, FakeSetup] = {}
         self.ops: dict[int, FakeOp] = {}
@@ -435,7 +438,7 @@ class ExecHost:
                         "version_number": 3,
                     },
                 },
-                "has_cam": True,
+                "has_cam": self.cam,
                 "workspace_id": "CAMEnvironment",
                 "selection": {"count": 0, "items": [], "truncated": False},
                 "targets": [target],
@@ -449,6 +452,8 @@ class ExecHost:
 
     def document_tools(self) -> ToolLibrary:
         self.calls.append("document_tools")
+        if not self.cam:
+            raise FusionError("no_cam_product", "This document has no CAM product.")
         return ToolLibrary.decode(
             {
                 "source": "document",
@@ -657,6 +662,41 @@ class ExecHost:
 
     # -- host tools ------------------------------------------------------------
 
+    def import_tools(
+        self, library_json: bytes | str, *, document: DocumentHandle | str
+    ) -> ToolImport:
+        """Add the tools whose GUID the library lacks, like the host."""
+        self.calls.append("kit_tool_library_import")
+        self._guard(document)
+        if not self.cam:
+            raise FusionError("no_cam_product", "This document has no CAM product.")
+        text = library_json if isinstance(library_json, str) else library_json.decode()
+        have = json.loads(self.library)
+        guids = {t.get("guid") for t in have["data"]}
+        rows: list[dict[str, object]] = []
+        for i, tool in enumerate(json.loads(text)["data"]):
+            status = "present" if tool["guid"] in guids else "added"
+            if status == "added":
+                have["data"].append(tool)
+            index = [t.get("guid") for t in have["data"]].index(tool["guid"])
+            rows.append(
+                {
+                    "entry": i,
+                    "guid": tool["guid"],
+                    "status": status,
+                    "index": index,
+                    "json_sha256": "",
+                }
+            )
+        self.library = json.dumps(have).encode()
+        return ToolImport.decode(
+            {
+                "tools": rows,
+                "tool_count": len(have["data"]),
+                "library_sha256": hashlib.sha256(self.library).hexdigest(),
+            }
+        )
+
     def call(
         self,
         tool: str,
@@ -670,6 +710,9 @@ class ExecHost:
         hooks = self.faults.get(tool)
         if hooks:
             hooks.pop(0)(args)
+        if tool == "view_switch_workspace":
+            self.cam = self.cam or args.get("workspace") == "manufacture"
+            return {"ok": True}
         if tool == "kit_exec_prepare":
             self._guard(document)
             return cast(JSONValue, self._prepare(args))

@@ -650,3 +650,30 @@ def test_a_setup_renamed_in_fusion_is_reported_before_anything_runs(
     assert again.setup.status == "conflict" and again.setup.code == "setup_renamed"
     assert again.setup.delta["name"][1] == "Op 10 top"  # type: ignore[index]
     assert {o.code for o in again} == {"setup_conflict"}
+
+
+def test_apply_adds_the_plans_library_tools_to_a_design_with_none(
+    state: WorkspaceState,
+) -> None:
+    # Review r2 (docs 2): a part opened from STEP has no Manufacture data and
+    # no tools, so every pass was blocked missing_tool and nothing said how
+    # to add them.
+    host = ExecHost(library=b'{"data": []}')
+    host.cam = False
+    pv = preview(host, state)
+    assert not pv.cam_product and pv.tools_to_add
+    assert all(o.tool.pending for o in pv.ready)
+    assert "tools to add to the document library" in pv.summary()
+    assert "no Manufacture data yet" in pv.summary()
+    assert host.count("kit_tool_library_import") == 0  # a preview writes nothing
+    res = apply_proposals(host, state, pv)
+    assert host.cam and host.count("kit_tool_library_import") == 1
+    assert res.setup.status == "applied"
+    assert {o.status for o in res} == {"applied"}
+    added = {t["guid"] for t in json.loads(host.library)["data"]}
+    assert added == {e.get("guid") for e in pv.tools_to_add}
+    # Everything is there now: nothing to add, and apply again adds nothing.
+    again = preview(host, state)
+    assert not again.tools_to_add and not any(o.tool.pending for o in again.ready)
+    apply_proposals(host, state, again)
+    assert host.count("kit_tool_library_import") == 1
