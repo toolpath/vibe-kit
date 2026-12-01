@@ -8,7 +8,7 @@ description: Load a Toolpath machining plan into Autodesk Fusion as real setups,
 Fusion's MCP server has no CAM tools. Its one way to act is to run a Python script inside Fusion.
 A careless script takes Fusion down along with any unsaved work, so this skill has one rule above
 the others: **do not write Fusion CAM code. Call the kit's loader**, which wraps a maintained,
-tested importer. The one exception is the parameter fixes under "After generating".
+tested importer. Fixing what Fusion flags is a kit command too (see "After generating").
 
 The kit root is `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a plugin; if that text shows
 here unexpanded, you are in a plain clone and the kit root is two folders above this file (the
@@ -123,51 +123,40 @@ The known ones, and what they mean, are in `references/fusion-mcp.md`.
 
 ## After generating: fix what Fusion flags
 
-Do this after every load, without being asked. Once nothing is generating, read `status.json` and
-take every operation that has a warning, an error or no toolpath. Apply the known fix for its
-message, regenerate, and check once more.
+Do this after every load, without being asked. It is one command, run outside Fusion:
 
-| Fusion says | Fix (parameter = expression) |
-| --- | --- |
-| "Boundary Overlap is not allowed to use with shaft/holder" (scallop) | `boundaryOverlap` = `0 mm`. Leave the shaft and holder check on. |
-| "A contour was not machined because the given lead parameters would cause a collision", or a 2D contour with no toolpath | `entry_distance` = `0 mm`, `entry_radius` = `0.1 mm`, `entry_verticalRadius` = `0 mm`, `exit_sameAsEntry` = `true` |
-| Lead-out dropped | `exit_sameAsEntry` = `false`, `doLeadOut` = `false` |
-| "Some contours were not machined" | No known fix: smaller leads and no leads both leave it empty. Report it. |
-| A note operation ("... (note)") | Not a Fusion warning. Toolpath refused the pass; it needs another tool or a new plan. Report it. |
-
-Editing the parameters of operations that exist is the one piece of CAM code this skill allows
-outside the loader. Create, delete and reselect nothing. One call changes and regenerates:
-
-```python
-import adsk.core, adsk.cam
-
-FIXES = {('1 -Y', '9 FinishWall'): [('entry_distance', '0 mm'), ('entry_radius', '0.1 mm')]}
-
-def run(_context: str):
-    doc = adsk.core.Application.get().activeDocument
-    assert doc.name.startswith('<document from import.json>'), doc.name
-    cam = adsk.cam.CAM.cast(doc.products.itemByProductType('CAMProductType'))
-    was = {}
-    for setup in cam.setups:
-        for op in setup.allOperations:
-            for name, value in FIXES.get((setup.name, op.name), []):
-                p = op.parameters.itemByName(name)
-                if p:
-                    was[(setup.name, op.name, name)] = p.expression
-                    p.expression = value
-    cam.generateAllToolpaths(True)   # True: only what is now out of date
-    print(was)
+```sh
+python3 fusion_run.py check /abs/path/to/out/<part>/run-N
 ```
 
-- `generateAllToolpaths(True)` also regenerates the operations the change put out of date (a
-  roughing pass that rests on an edited one). Wait outside Fusion, then call `status` once.
-- One round. Where the fix did not clear the message, put the old values back (the script prints
-  them) and report the operation as not fixed.
-- For a message not in the table, read that operation's parameters with a read-only script and
-  try one change at most. If it works, say what it was so it can be added here.
-- Report every change with its old and new value, and say the changed entries have not been
-  simulated. Smaller leads mean the tool enters almost on the contour; a scallop pass with no
-  overlap can stop short at its boundary.
+It waits for generation to finish (minutes on a large part), sets the known fix on each operation
+Fusion flags, waits for those to regenerate, puts back any fix that did not help, and prints one
+line of JSON:
+
+| Field | Meaning |
+| --- | --- |
+| `operations`, `clean` | How many operations there are, and how many have a toolpath and nothing flagged. |
+| `fixed` | Operations whose fix was kept. |
+| `putBack` | Operations whose fix did not help; their settings are as imported. |
+| `remaining` | What is still flagged, grouped by Fusion's message. |
+| `toolpathRefused` | Notes for passes Toolpath itself refused. Not Fusion's warnings: they need another tool or a new plan. |
+| `stillGenerating` | Present only when the wait ran out (`--timeout`, 600 s by default). Run it again. |
+
+The fixes it knows, each found to clear its message on imported plans (`tp_import/fixes.py`):
+
+| Fusion says | Fix |
+| --- | --- |
+| "A contour was not machined because the given lead parameters would cause a collision" (2D contour) | Lead arc 0.1 mm, no linear lead, no vertical lead arc |
+| "Lead-out is dropped due to linking constraint" (2D contour) | Lead-out off, as Fusion already cut it |
+| "Boundary Overlap is not allowed to use with shaft/holder" | Boundary overlap 0, shaft and holder check kept |
+
+- Do not wait, poll status or edit parameters yourself; the command does all three, and the old
+  values of everything it changed are in `run-N/fusion/fixes.json`.
+- Report the result in a few lines: how many are clean, what was fixed, what is left and why.
+  Say the fixed entries have not been simulated: short leads put the tool almost on the contour.
+- For a message it has no fix for, try a change of your own only when the person asks: read that
+  operation's parameters with a read-only script, change one thing, and put it back if it does
+  not help. If it works, say what it was so it can be added to `tp_import/fixes.py`.
 
 ## Colouring the part by feature
 

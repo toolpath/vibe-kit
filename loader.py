@@ -10,6 +10,7 @@ timed-out call loses nothing.
     loader.start_generation()
     loader.status("<run>/fusion/status.json")             # once per call: never poll in a loop
     loader.post_motion("<run>/fusion/nc", "<run>/fusion/post.json")
+    loader.fix_warnings("<run>/fusion/fixes.json")        # then settle_fixes; `fusion_run.py check` runs both
     loader.color_features("<part dir>", "<run>", "<run>/fusion/colors.json")   # loader.clear_colors() undoes it
 
 `verify.report` reads them from those paths.
@@ -232,6 +233,11 @@ def status(result_path: str) -> dict:
     """Each operation's state, read once."""
     import adsk.core
 
+    return write(result_path, {"document": adsk.core.Application.get().activeDocument.name, "operations": rows()})
+
+
+def rows() -> list:
+    """One row per operation, in `operations()` order."""
     rows = []
     for op in operations():
         row = {
@@ -249,7 +255,84 @@ def status(result_path: str) -> dict:
             if isinstance(text, str) and text:
                 row[key] = text
         rows.append(row)
-    return write(result_path, {"document": adsk.core.Application.get().activeDocument.name, "operations": rows})
+    return rows
+
+
+def expect_document(name: str | None) -> str:
+    """The active document's name, which must be `name` (its version suffix aside) where one is
+    given: the person may have switched documents since the load."""
+    import re
+
+    import adsk.core
+
+    active = adsk.core.Application.get().activeDocument.name
+    if name and re.sub(r" v\d+$", "", active) != re.sub(r" v\d+$", "", name):
+        raise RuntimeError(f"the active document is {active!r}, not {name!r}")
+    return active
+
+
+def regenerate_stale() -> list:
+    """Start generating every operation whose toolpath is out of date, without waiting: those just
+    edited, and those that rest on them."""
+    from tp_import import fusion
+
+    stale = [op for op in operations()
+             if not op.isProtected and not op.isSuppressed and op.strategy != "manual" and not op.isToolpathValid]
+    if stale:
+        cam().generateToolpath(fusion.collection(stale))
+    return [op.name for op in stale]
+
+
+def fix_warnings(result_path: str, document: str | None = None) -> dict:
+    """Set the known fix on each operation Fusion flags (`tp_import/fixes.py`), note what every
+    changed parameter was, and start regenerating, without waiting. Only parameters of operations
+    that exist are set. `settle_fixes` judges the result once generation is over."""
+    from tp_import import fixes
+
+    active = expect_document(document)
+    state = rows()
+    if any(r["isGenerating"] for r in state):
+        raise RuntimeError("operations are still generating: wait, then call again")
+    changed = []
+    for op, row in zip(operations(), state):
+        if op.isProtected or not fixes.flagged(row):
+            continue
+        was = {}
+        for name, value in fixes.fixes_for(row).items():
+            parameter = op.parameters.itemByName(name)
+            if parameter is not None and parameter.expression != value:
+                was[name] = parameter.expression
+                parameter.expression = value
+        if was:
+            changed.append({"key": fixes.key(row), "before": row, "was": was})
+    return write(result_path, {"document": active, "changed": changed, "regenerating": regenerate_stale()})
+
+
+def settle_fixes(result_path: str, document: str | None = None) -> dict:
+    """After `fix_warnings` and its regeneration: keep each fix that helped, put back the old
+    values of each that did not, and regenerate those. Adds `kept` and `reverted` to the result."""
+    from tp_import import fixes
+
+    expect_document(document)
+    with open(result_path, encoding="utf-8") as f:
+        result = json.load(f)
+    state = rows()
+    if any(r["isGenerating"] for r in state):
+        raise RuntimeError("operations are still generating: wait, then call again")
+    now = {fixes.key(row): (op, row) for op, row in zip(operations(), state)}
+    kept, reverted = [], []
+    for change in result["changed"]:
+        op, row = now.get(change["key"], (None, None))
+        if op is None:
+            continue
+        if fixes.helped(change["before"], row):
+            kept.append(change["key"])
+            continue
+        for name, value in change["was"].items():
+            op.parameters.itemByName(name).expression = value
+        reverted.append(change["key"])
+    return write(result_path, {**result, "kept": kept, "reverted": reverted,
+                               "regenerating": regenerate_stale() if reverted else []})
 
 
 def tool_description(op) -> str | None:
