@@ -976,6 +976,16 @@ def test_an_arc_fusion_refuses_goes_in_as_its_chord_only_when_near_it(
     )
     with pytest.raises(h.geo.DrawError):
         h.geo.draw_chains(occ, "bulging", sel.chains)
+    # Live 2026-12-01: the refused chain's sketch stayed, so the operation was
+    # built on an empty selection. Nothing of a refused drawing is left.
+    assert not h.geo.has_drawing(occ, "bulging")
+    sel = h.exec.decode_selection(
+        {"kind": "curves", "param": "contours", "chains": [tiny, bulging]}
+    )
+    with pytest.raises(h.geo.DrawError):
+        h.geo.draw_chains(occ, "both", sel.chains)
+    assert not h.geo.has_drawing(occ, "both")
+    assert [s.name for s in occ.component.sketch_list] == ["tiny 1"]
 
 
 # -- prepare ------------------------------------------------------------------------------

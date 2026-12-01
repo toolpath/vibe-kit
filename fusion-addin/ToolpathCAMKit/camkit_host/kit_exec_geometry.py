@@ -266,22 +266,31 @@ def delete_drawing(occ: adsk.fusion.Occurrence, key: str) -> int:
 def draw_chains(
     occ: adsk.fusion.Occurrence, key: str, chains: Sequence[ChainSpec]
 ) -> list[DrawnChain]:
-    """One sketch per chain (a chain selection takes in its sketch's curves)."""
+    """One sketch per chain (a chain selection takes in its sketch's curves).
+    All or nothing: where a chain is refused, the sketches drawn for ``key`` so
+    far are deleted (no operation selects them yet) and the error goes on."""
     out: list[DrawnChain] = []
-    for i, c in enumerate(chains):
-        sketcher = Sketcher(
-            occ.component, f"{key} {i + 1}", {DRAWING_KEY: key, CHAIN_KEY: str(i)}
-        )
-        curves = sketcher.chain(c)
-        sketch = sketcher.done()
-        _stamp(
-            sketch.attributes,
-            {
-                AGAINST_KEY: "1" if sketcher.against else "0",
-                FIRST_KEY: curves[0].entityToken if curves else "",
-            },
-        )
-        out.append(DrawnChain(_in_context(curves, occ), sketcher.against))
+    made: list[adsk.fusion.Sketch] = []
+    try:
+        for i, c in enumerate(chains):
+            sketcher = Sketcher(
+                occ.component, f"{key} {i + 1}", {DRAWING_KEY: key, CHAIN_KEY: str(i)}
+            )
+            made.append(sketcher.sketch)
+            curves = sketcher.chain(c)
+            sketch = sketcher.done()
+            _stamp(
+                sketch.attributes,
+                {
+                    AGAINST_KEY: "1" if sketcher.against else "0",
+                    FIRST_KEY: curves[0].entityToken if curves else "",
+                },
+            )
+            out.append(DrawnChain(_in_context(curves, occ), sketcher.against))
+    except Exception:
+        for sketch in made:
+            sketch.deleteMe()
+        raise
     return out
 
 
