@@ -41,5 +41,6 @@ folders (results are recorded per workspace).
 - Porting `fusion_tests/` found that a chain drawing Fusion refused left an empty sketch, so the
   operation was built on nothing. Fixed in the add-in.
 - Unverified: the "cleaner on the same parts" comparison for leads, scallop overlap and holds
-  needs wevans' parts (see [development](../development.md#comparing-translations-on-the-same-parts)).
-  Until then those choices rest on vibe-kit's recorded runs. Turning is ported but not wired.
+  needs the support-bar, scallop and pyramid parts with their cached exports (see
+  [development](../development.md#comparing-translations-on-the-same-parts)). Until then those
+  choices rest on vibe-kit's recorded runs. Turning is ported but not wired.

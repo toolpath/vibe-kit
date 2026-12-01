@@ -40,7 +40,7 @@ fixturing. Every generated operation needs review in Fusion.
    (material, stock, workholding, setup frame, tool library). They go in `shop.toml`.
 6. The agent runs `plan_top_first.py`. Without `--go` it reuses recorded results and stops at the
    first metered step, saying what it costs. With the user's go it reruns with `--go`: one analysis,
-   a top-only plan and, when that has shortfalls, a plan that may add setups, plus the comparison.
+   a top-only plan and, when that has shortfalls or untouched regions, a plan that may add setups, plus the comparison.
 7. Apply needs the plan's CAM export, which exists only after a toolpath calculation (metered).
    The agent runs `calculate_toolpaths.py`, then `--go` once the user agrees.
 8. The agent shows a preview: one row per pass with its status (`ready`, `untested`, `blocked`,
@@ -91,7 +91,7 @@ Evidence levels:
 | macOS without a Gatekeeper workaround                                                                                           | Not yet. The `.command` is unsigned.                           | Live (spctl rejects it)                                     |
 | Windows x64                                                                                                                     | Built, never run on Windows                                    | Fixture only                                                |
 | Customer pilot on a real part                                                                                                   | Not done                                                       |                                                             |
-| Assemblies, multi-solid designs, posting, machine control, collision or fixture checks                                          | Out of scope                                                   |                                                             |
+| Assemblies, multi-solid designs, a machine-specific post, machine control, collision or fixture checks                                          | Out of scope                                                   |                                                             |
 | Other CAM hosts                                                                                                                 | Not started                                                    |                                                             |
 
 The public plan describes each action by intent, tool and feeds only. Apply therefore builds from
@@ -115,10 +115,11 @@ the plan's CAM export, which states every pass's tactic, curves, heights, stocks
   the part.
 - **No machine.** The kit's setup has no machine selected, so it is not ready to post. Summaries
   say so.
-- **Heights.** Heights are written as WCS z from the export. tp-rs assumes the faced stock, so
-  Fusion's adaptive warns "Top height is below the stock in the cutting area" when the setup's
-  stock is taller (observed on the plate). The path still generates. Leads stay at Fusion's
-  defaults unless Fusion flags them (then the known fix is written once), and tp-rs's `LeaveOut` shaft-and-holder mode has no match in Fusion's adaptive.
+- **Heights.** Heights are written as WCS z from the export. The Toolpath kernel assumes the faced
+  stock, so Fusion's adaptive warns "Top height is below the stock in the cutting area" when the
+  setup's stock is taller (observed on the plate). The path still generates. Leads stay at Fusion's
+  defaults unless Fusion flags them (then the known fix is written once). The kernel's `LeaveOut`
+  shaft-and-holder mode has no match in Fusion's adaptive.
 - **Action ids.** Calculating toolpaths gives the plan's actions new ids. The kit keys its
   operations by pass, so reruns stay idempotent, but older markers re-match at `medium`. A stable
   id is an open Engine request.

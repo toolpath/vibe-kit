@@ -26,7 +26,7 @@ without removing any capability.
 - The `kit` helpers (`camkit_host/kit_helpers.py`) encode the known traps: generation waits on the
   future, `set_params` order and quoting, `safe_delete`, unit helpers, tools by GUID, unique names.
 - The client (`Fusion.python`, `job.fusion_python`) runs a **preflight** first: syntax, API names
-  against the running build's definition files, and the hazard rules of the Fusion trap registry
+  against the running build's definition files, and the hazard rules of `camkit.fusion.preflight.HAZARDS`
   (block or warn, each with the safe way; `preflight='warn'|'off'` to override knowingly).
 - `job.fusion_python` writes a **ledger** row before sending; a lost call is classified
   (`fusion_crashed`, `fusion_unresponsive`, `fusion_blocked`, `python_reply_lost`) and stays
@@ -49,8 +49,7 @@ does not confine Fusion: allowing `camkit run` means allowing Fusion's power.
 - **Typed tools only:** rejected. Every uncovered task becomes "can't be done" or a kit release.
 - **Autodesk's built-in server:** rejected for now. No authentication (any local process gets a
   session), one shared namespace for every call and client, no server timeout, errors returned as
-  HTTP 200 `success:false` text, and one crash in its own transaction wrapper (measured; see the
-  CAM Kit notes `fusion-mcp-notes.md`).
+  HTTP 200 `success:false` text, and one crash in its own transaction wrapper (measured).
 - **Fusion-Essentials' `sys_execute_script`:** rejected. Off by default upstream, no token, no
   receipts, `enforce_timeout=False`, untested on macOS, and a 34k-line closure for one tool.
 

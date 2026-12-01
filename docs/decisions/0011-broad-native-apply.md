@@ -30,7 +30,7 @@ again.
 - **Untested vs unsupported.** `untested_strategy`: a translation exists but the kind was never
   built and generated live (all but facing, adaptive, floor, wall, drill); apply builds it only
   for kinds in `allow_untested`. `unsupported_strategy`: no translation (trace, unknown tactics,
-  turning; 3+2 holds are not grouped): listed, never built.
+  turning; 3+2 holds are not grouped, see the update below): listed, never built.
 - **Apply.** Setup by `Fusion.prepare_setup` (owned setup, hidden helper geometry, selections drawn
   first), each operation by `Fusion.execute_operation` (create, select, stamp, read back in one
   host call). One refusal never stops the rest; a dependent of a failed pass is blocked. Mutation
@@ -58,11 +58,11 @@ key>.<sorted feature tags>#<operation number>`; the plan's action id is a mutabl
 - Reruns are idempotent across re-minted action ids; maps link operations to actions through the
   record's current action id (`exact`).
 - The pass key depends on the export's kinds, order and tags. A replan that reorders passes of one
-  kind is a different plan anyway. Engine request 11 (stable action ids) remains the root fix, and
-  request 6 (export actions carry the action id) would make the join exact.
+  kind is a different plan anyway. An open Engine request (stable action ids) remains the root fix; export actions
+  carrying the action id would make the join exact.
 - Sheets are imported only when the setup is prepared; a sheet-based pass applied later into an
   existing setup is refused `selection_failed` and needs the setup rebuilt.
-- Heights are written as WCS z from the export (tp-rs assumes the faced stock, so Fusion's
+- Heights are written as WCS z from the export (the Toolpath kernel assumes the faced stock, so Fusion's
   adaptive may warn that the top height is below the stock); leads stay at Fusion defaults.
 
 ## Update 2026-12-01 ([0013](0013-merge-with-vibe-kit.md))

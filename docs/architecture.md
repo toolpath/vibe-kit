@@ -17,6 +17,7 @@ camkit.workspace   one job per saved design: capture, shop inputs, preview,
   +--> camkit.engine      Toolpath Engine over HTTPS (released Python SDK)
   +--> camkit.cam_export  read the plan's CAM export, translate passes (pure)
   +--> camkit.maps        Toolpath <-> Fusion joins with evidence (pure)
+  +--> camkit.verify      check motion against the part (pure)
   +--> camkit.fusion      typed client for the Fusion add-in (loopback HTTP),
   |                       kit_python with preflight, receipts and ledger
                           |
@@ -31,13 +32,14 @@ camkit.workspace   one job per saved design: capture, shop inputs, preview,
 | Fusion add-in       | Fusion's embedded Python (3.14) | Live `adsk` objects, main-thread dispatch, per-call document and revision guards, `kit_python` and the `kit` helpers                | Hold state or make network calls.                     |
 | `camkit.cam_export` | external Python                 | Reading the CAM export archive, translating each pass into Fusion operation specs (strategy, parameters, selections)                | Call the Engine or Fusion.                            |
 | `camkit.maps`       | external Python                 | Region, feature, action, operation, setup and tool joins in both directions, with evidence and confidence; staleness keys           | Call the Engine or Fusion. The workspace feeds it.    |
+| `camkit.verify`     | external Python                 | Gouge, uncut and contact checks of CAM export and posted motion against the analysis mesh                                           | Call the Engine or Fusion.                            |
 | `camkit.workspace`  | external Python                 | Workspace identity, captures, shop inputs, preview, apply, verify, reconcile, maps cache, `Workspace.active()`                      | Start a model. Delete customer content.               |
 | `camkit.cli`        | external Python                 | `camkit` commands, `--json` envelope, exit codes, sandbox diagnosis                                                                 | Hold logic. It calls the layers above.                |
 | `camkit.install`    | external Python                 | Setup, repair, uninstall, status, launchers, skill copying                                                                          | Touch workspaces.                                     |
 | `skills/`           | the agent                       | What the agent should do and say, and the recipes it runs                                                                           | Matching math, retries, limits. Those stay in Python. |
 | Shared              |                                 | `camkit.geometry` (`Vec3`, `Frame`, `RigidTransform`), `camkit.ids`, `camkit.errors`, `camkit._json`, `camkit.paths`, `camkit.auth` |                                                       |
 
-Dependency direction: `workspace` imports `engine`, `fusion`, `cam_export` and `maps`. `engine` and
+Dependency direction: `workspace` imports `engine`, `fusion`, `cam_export`, `maps` and `verify`. `engine` and
 `fusion` import only the shared modules and never each other. The Engine SDK's types stay inside `camkit.engine`.
 Autodesk types stay inside the add-in. Lengths are mm everywhere outside Fusion. Any other number
 names its unit (`_deg`, `_rpm`, `_mm_per_min`).
@@ -252,8 +254,9 @@ Fusion entity tokens are never compared across sessions.
   recorded in the workspace ledger before it is sent, and is checked by the client's preflight
   (API names and hazards) first. A write needs `expect_document`. Fusion runs unsandboxed, so an
   agent's own permission prompt for `camkit run` is the gate that matters.
-- The typed tools keep their confinement: no tool reads or writes arbitrary files
-  (`design_export` and `doc_insert_import` are not packaged), `kit_capture` creates only a new STEP
+- The typed tools keep their confinement: no upstream tool reads or writes arbitrary files
+  (`design_export` and `doc_insert_import` are not packaged; `kit_python` can, so the token is the
+  boundary), `kit_capture` creates only a new STEP
   file inside `<kit root>/workspaces`, and `kit_post` writes only into a workspace's `artifacts`.
 - A development build adds the modelling and document tools the fixture script uses, only when a
   `.camkit-dev` marker exists. `doctor` warns if a release install answers with a development add-in.
@@ -264,14 +267,16 @@ The add-in reuses the main-thread task manager, the HTTP/JSON-RPC server, entity
 tools from Fusion-Essentials, pinned to one commit. `packaging/upstream.toml` holds the archive
 digest, the import-closure roots and a SHA-256 for each of the 68 Python files a release uses
 (`[files]`), the 10 more a development build adds (`[dev_files]`), the one data file and the license
-files. Assembly refuses a mismatch and refuses a file list that differs from either closure. `fusion-addin/patches/` is empty. See [0002](decisions/0002-pinned-fusion-essentials-host.md).
+files. Assembly refuses a mismatch and refuses a file list that differs from either closure. There
+is no patch folder; the assembler applies `fusion-addin/patches/*.patch` if one appears. See
+[0002](decisions/0002-pinned-fusion-essentials-host.md).
 
-Registered tools, listed in `camkit_host/registration.py`: a release build serves 34, 15 upstream
-tools (`UPSTREAM_TOOLS`: `doc_get`, `doc_save`, `view_switch_workspace`, `sys_get_selection` and the
-11 `cam_*` tools) and 19 `kit_*` tools. A development build serves 41: it adds the
-7 tools of `DEV_UPSTREAM_TOOLS` (`doc_new`, `doc_save_as`, `sketch_create`, `sketch_add_geometry`,
-`model_extrude`, `model_create_component`, `assembly_move`). The `kit_*` tools are context, capture,
-faces, probe (nearest face to points), two tool library reads, operation read and list, setup read,
+Registered tools, listed in `camkit_host/registration.py` (`camkit doctor --json` shows how many a
+running add-in serves): a release build serves the upstream tools (`UPSTREAM_TOOLS`: `doc_get`,
+`doc_save`, `view_switch_workspace`, `sys_get_selection` and the `cam_*` tools) and the `kit_*`
+tools. A development build adds the tools of `DEV_UPSTREAM_TOOLS` (`doc_new`, `doc_save_as`,
+`sketch_create`, `sketch_add_geometry`, `model_extrude`, `model_create_component`,
+`assembly_move`). The `kit_*` tools are context, capture, faces, probe (nearest face to points), two tool library reads, operation read and list, setup read,
 owned-object listing, ownership marking, tool library import, setup create, post (`kit_post`), and
 the executor: `kit_exec_prepare` (which also completes an adopted setup by id),
 `kit_exec_operation`, `kit_exec_notes` (the kit's Manual NC notes in a setup),
@@ -366,7 +371,7 @@ programming error: report the code and message.
 | `choose_plan`, `no_recorded_plan`                                                  | Several plans of the part's current analysis are recorded (choices list them), or none is          | Ask which plan the user approved; pass its id with `--plan`. Plan first if none.  |
 | `unknown_plan`, `plan_report_changed`                                              | No recorded plan has that id, or it was made before directions were added to the part              | Use an id the error lists. After an add, plan again.                              |
 | `choose_library`                                                                   | No `[library]`, and the open document has no tools or no Manufacture data (choices list libraries) | Ask which library to plan with; set `[library]` `fusion_library` and its `url`.    |
-| `kernel_mismatch`, `region_space_unverified`, `preparation_unavailable`            | Plan and report disagree on kernel or preparation                                                  | Replan (metered).                                                                 |
+| `kernel_mismatch`, `preparation_unavailable`                                       | Plan and report disagree on kernel or preparation                                                  | Replan (metered).                                                                 |
 | `cam_export_unavailable`                                                           | The plan has no CAM export (calculated before API 1.37, or a path tilts the tool)                  | Report. Those passes can't be applied.                                            |
 | `cam_export_unreadable`, `cam_export_unsupported`, `cam_export_inconsistent`       | The export archive is damaged or another format version                                            | Report the plan id.                                                               |
 | `mesh_unavailable`, `mesh_unreadable`, `mesh_mismatch`                             | The analysis mesh for the maps is missing or does not match the report                             | Maps fall back or say so in `missing`. Report.                                    |
@@ -390,12 +395,12 @@ through as the error `code` with the HTTP status and route.
 | `toolpaths_required`                                                                                             | The plan's CAM export is not calculated yet (metered)                                                                                 | Say the cost; with the user's go run `calculate_toolpaths.py --go`.                                                                     |
 | `stale_map`, `report_mismatch`                                                                                   | The maps were built for another body revision, capture or report                                                                      | Capture or analyze again, then rebuild. Do not retry.                                                                                   |
 | `nothing_to_apply`, `duplicate_operation`, `mixed_previews`, `unknown_pass`, `unknown_setup`, `invalid_override` | The call named nothing, a repeat, previews of different plans, or an unknown id                                                       | Fix the call.                                                                                                                           |
-| `operation_renamed`, `selection_mismatch`                                                                        | Read-back disagrees with what was written                                                                                             | Report. Nothing is deleted.                                                                                                             |
+| `readback_mismatch`, `readback_missing`                                                                          | Read-back disagrees with what was written                                                                                             | Report. Nothing is deleted.                                                                                                             |
 | `listing_changed`                                                                                                | The CAM tree changed while it was listed                                                                                              | Retry the read.                                                                                                                         |
 | `not_unresolved`, `not_a_candidate`, `not_releasable`, `still_present`, `cannot_establish`, `host_required`      | A reconcile call does not apply to that record                                                                                        | Read the message. Use `recover_uncertain_write.py`.                                                                                     |
 | `unknown_library`, `unknown_mutation`                                                                            | A recipe argument names no recorded library snapshot or unresolved edit                                                               | Use an id the recipe printed.                                                                                                           |
 | `mutation_conflict`                                                                                              | Another process changed the same edit record first (compare-and-set lost)                                                             | Rerun the apply. It resolves the record from Fusion.                                                                                    |
-| `hold_invalid`, `hold_pass_clash`                                                                                | A hold names no setup, an unknown one or one already held, or a direction not of unit length; or two of its setups have the same pass | Fix the holds. With a clash, apply those setups without the hold.                                                                       |
+| `hold_invalid`, `hold_pass_clash`                                                                                | A hold names no setup, an unknown one or one already held, setups that are not consecutive and ascending, or a direction not of unit length; or two of its setups have the same pass | Fix the holds. With a clash, apply those setups without the hold.                                                                       |
 | `adopted_differs`                                                                                                | An adopted setup or operation does not read back as the preview; kept, unstamped                                                      | Show the delta. The user corrects it in Fusion and applies again, or renames or deletes it, then releases the record and applies again. |
 
 ### Fusion add-in refusals
@@ -410,7 +415,7 @@ write is left in the document.
 | `tool_changed`, `tool_conflict`, `ambiguous_tool`, `missing_tool`, `invalid_library`, `preset_missing`                               | The document's tool differs from the verified one, or imports conflict                                                                                  |                                     |
 | `strategy_not_entitled`, `unknown_strategy`                                                                                          | This Fusion seat may not generate that strategy, or it does not exist                                                                                   |                                     |
 | `parameter_refused`, `selection_failed`, `operation_failed`                                                                          | The operation refused a parameter or selection, or could not be added                                                                                   |                                     |
-| `selection_rejected`, `stock_does_not_contain_model`, `stock_not_wcs_aligned`, `wcs_axis_geometry_missing`, `wcs_origin_unsupported` | The face selection, stock or WCS could not be set as asked                                                                                              |                                     |
+| `stock_does_not_contain_model`, `stock_not_wcs_aligned`, `wcs_axis_geometry_missing`, `wcs_origin_unsupported` | The face selection, stock or WCS could not be set as asked                                                                                              |                                     |
 | `helper_in_use`, `helper_geometry_present`                                                                                           | The hidden helper geometry is still used, or blocks a root-body capture                                                                                 |                                     |
 | `orientation_refused`, `previous_setup_not_last`                                                                                     | Fusion refused a held operation's tool orientation (the operation is not made), or the setup to continue the stock from is not the last in the CAM tree | Report. Apply setups in plan order. |
 | `name_mismatch`, `ownership_mismatch`                                                                                                | An adopted setup has another name, or carries another edit's markers                                                                                    |                                     |

@@ -49,6 +49,7 @@ can reach loopback, whatever its own sandbox allows.
   `sys_get_selection`, 11 `cam_*`) and 18 `kit_*`. A development build serves 41.
 - Superseded for code execution by [0012](0012-flexible-fusion-python.md) (2026-12-01):
   `kit_python` serves agent Python in every build (34 tools; a development build still 41, as
-  `kit_dev_exec` is gone).
+  `kit_dev_exec` is gone). Adding `kit_exec_notes` made it 35 and a development build 42; the
+  count is in `tests/fusion/test_fusion_addin_artifact.py`.
 - `kit_capture` creates only a new STEP file inside `<kit root>/workspaces`, in a folder reached
   without links or `..`, as `kit_post` writes only into a workspace's `artifacts` folder.

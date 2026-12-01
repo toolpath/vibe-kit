@@ -10,7 +10,7 @@ loop. The kit must keep matching math, retries and limits out of the model's han
 
 ## Decision
 
-- Two personal skills, `toolpath-cam-plan` and `toolpath-cam-apply`, ship from one source tree
+- Four personal skills (two at first; see the update below) ship from one source tree
   (`skills/`). Setup installs them to `~/.claude/skills` (or `$CLAUDE_CONFIG_DIR/skills`) and
   `~/.agents/skills`.
 - Setup substitutes the launcher's absolute path, quoted for the client's shell, and the kit

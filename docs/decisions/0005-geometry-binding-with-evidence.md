@@ -21,7 +21,8 @@ and the faces read from Fusion, then require exactly one match.
 - Pockets (`pocket`): a closed, planar, constant-depth pocket with one outer boundary and no
   islands. The floor plane, the full contour (analytic, or sampled with at most 0.002 mm chord
   error) and the adjacent walls must match.
-- A second candidate within tolerance is `ambiguous_geometry`, whichever is closer.
+- A second candidate within tolerance makes the binding `ambiguous` (`duplicate_candidates`),
+  whichever is closer.
 - Measured discrepancies are stored with the binding as evidence.
 - A face is referenced as (occurrence path, body revision, face index). The host re-resolves it and
   refuses on a revision mismatch.

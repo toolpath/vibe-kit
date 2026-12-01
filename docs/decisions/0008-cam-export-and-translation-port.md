@@ -42,8 +42,8 @@ modes.
 - Each plan costs a toolpath calculation before apply. Whether recalculating an unchanged plan
   bills a full calculation is not documented.
 - Export tools are resolved through the plan's tool `source`, not a field of the export.
-- Not ported: holds and 3+2, turning, height restating from references, polyline-to-arc refit,
-  and tools built from export geometry.
+- Not ported (superseded: see the update below): holds and 3+2, turning, height restating from
+  references, polyline-to-arc refit, and tools built from export geometry.
 - If the format changes, apply stops with a decode error until the reader is updated.
 
 ## Update 2026-12-01 ([0013](0013-merge-with-vibe-kit.md))
