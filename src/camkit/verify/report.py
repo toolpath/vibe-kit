@@ -30,7 +30,7 @@ from camkit._json import JSONValue
 from camkit.cam_export import CamExport
 from camkit.cam_export.records import MillingAction, MillingTool
 from camkit.engine.records import Plan, Report
-from camkit.ids import RegionIndex
+from camkit.ids import FeatureTag, RegionIndex
 from camkit.maps import PartMaps
 
 from .check import CheckParameters, RegionResult, SurfaceCheck, check
@@ -311,12 +311,21 @@ def _json(value: object) -> JSONValue:
 # --------------------------------------------------------- expectations
 
 
-def _regions_of(report: Report, tags: Iterable[str]) -> set[int]:
+def _regions_of(report: Report, tags: Iterable[str], plan: Plan | None) -> set[int]:
+    """The regions of feature ``tags``: the report's features, else the plan's
+    trimmed features (a feature as the plan reads it that the report lacks)."""
     out: set[int] = set()
     for tag in tags:
-        for f in report.features:
-            if f.tag == tag:
-                out.update(int(r) for r in f.region_idxs)
+        found = [f for f in report.features if f.tag == tag]
+        for f in found:
+            out.update(int(r) for r in f.region_idxs)
+        trimmed = (
+            None
+            if found or plan is None
+            else plan.trimmed_features.get(FeatureTag(tag))
+        )
+        if trimmed is not None:
+            out.update(int(r) for r in trimmed.region_idxs)
     return out
 
 
@@ -332,11 +341,11 @@ def plan_expectations(
     out: dict[int, tuple[str, Literal["stated", "inferred"]]] = {}
     for issue in plan.issues:
         for f in issue.features:
-            for r in _regions_of(report, [f.tag]):
+            for r in _regions_of(report, [f.tag], plan):
                 out.setdefault(r, (f"{issue.kind} ({f.cause})", "stated"))
     for s in plan.setups:
         for tag in s.unmachined:
-            for r in _regions_of(report, [tag]):
+            for r in _regions_of(report, [tag], plan):
                 out.setdefault(r, (f"unmachined in setup {s.idx}", "stated"))
     for r in plan.skipped_regions:
         out.setdefault(int(r), ("skipped by the plan", "stated"))
@@ -350,7 +359,7 @@ def plan_expectations(
         count = issue.unattributed_region_count or 0
         if count <= 0:
             continue
-        attributed = _regions_of(report, [f.tag for f in issue.features])
+        attributed = _regions_of(report, [f.tag for f in issue.features], plan)
         want = issue.area_mm2 - sum(area.get(r, 0.0) for r in attributed)
         candidates = sorted(r for r in left if r not in out and r in area)
         fits: list[tuple[int, ...]] = []
@@ -392,7 +401,10 @@ def _features(report: Report | None, region: int) -> tuple[str, ...]:
 
 
 def _empty_action_regions(
-    export: CamExport, report: Report | None, motions: Sequence[OperationMotion]
+    export: CamExport,
+    report: Report | None,
+    plan: Plan | None,
+    motions: Sequence[OperationMotion],
 ) -> dict[int, tuple[int, ...]]:
     """Per region, the motions (indices) with no cutting move whose action
     machines a feature on it: the operations that should have reached it."""
@@ -405,12 +417,10 @@ def _empty_action_regions(
         action = export.actions[m.action]
         if not isinstance(action, MillingAction):
             continue
-        for tag in action.features:
-            for f in report.features.with_tag(tag):
-                for r in f.region_idxs:
-                    found = out.setdefault(int(r), [])
-                    if k not in found:
-                        found.append(k)
+        for r in sorted(_regions_of(report, action.features, plan)):
+            found = out.setdefault(r, [])
+            if k not in found:
+                found.append(k)
     return {r: tuple(k) for r, k in out.items()}
 
 
@@ -694,7 +704,7 @@ def verify_motion(
         expected,
         report,
         maps,
-        _empty_action_regions(export, report, tp),
+        _empty_action_regions(export, report, plan, tp),
     )
     for s in tp_result.skipped:
         not_checked.append(NotCheckedItem(tp[s.operation].name, "toolpath", s.reason))

@@ -12,9 +12,18 @@ from cam_export.export_fakes import build, drill_pass, job, tool_json
 from maps import plate
 
 from camkit.cam_export import CamExport
-from camkit.engine import Feature, Features, Records, Region, Report
+from camkit.engine import Feature, Features, Plan, Records, Region, Report
+from camkit.engine.records import TrimmedFeature
 from camkit.geometry import Frame, Vec3
-from camkit.ids import FeatureId, FeatureTag, JobId, PartId, RegionIndex, ReportId
+from camkit.ids import (
+    FeatureId,
+    FeatureTag,
+    JobId,
+    PartId,
+    PlanId,
+    RegionIndex,
+    ReportId,
+)
 from camkit.verify import (
     CheckParameters,
     Finding,
@@ -231,6 +240,58 @@ def test_an_uncut_region_names_the_operation_with_no_toolpath() -> None:
     assert (uncut.region, uncut.operation, uncut.action) == (MINUS_Y, "0 Finish", 1)
     assert uncut.detail.endswith("; no toolpath: 0 Finish")
     assert ("toolpath", "plan", None) in kinds(r, "no_motion")
+
+
+def _plan_trimming(report: Report, tag: str, region: int) -> Plan:
+    """A plan that reads feature ``tag`` (on ``region``) as trimmed: the report
+    does not list it."""
+    return Plan(
+        plan_id=PlanId("plan"),
+        part_id=report.part_id,
+        job_id=report.job_id,
+        report=report,
+        kernel_version=report.kernel_version,
+        preparation_id=report.preparation_id,
+        level="planned",
+        material="Aluminum",
+        workholding="thinAir",
+        setups=Records([], key=lambda s: s.idx, label="setup"),
+        tools=Records([], key=lambda t: t.key, label="tool"),
+        unreadable_tool_keys=(),
+        trimmed_features=Records(
+            [
+                TrimmedFeature(
+                    FeatureTag(tag),
+                    "Pocket",
+                    Vec3(0, 0, 1),
+                    (RegionIndex(region),),
+                    None,
+                )
+            ],
+            key=lambda t: t.tag,
+            label="trimmed feature",
+        ),
+        trimmed_features_known=True,
+        issues=Records([], key=lambda i: i.issue_id, label="issue"),
+        skipped_regions=(),
+        tool_library_ids=(),
+    )
+
+
+def test_an_uncut_region_of_a_trimmed_feature_names_the_empty_operation() -> None:
+    # Review r1: tags resolved through the report only, so a trimmed feature's
+    # region did not name the operation that should have reached it.
+    empty = replace(operation([ABOVE], "0 Finish", kind=box.RAPID), action=1)
+    report = box_report()
+    r = verify_motion(
+        box.surface(MESH, REGIONS),
+        export(),
+        toolpath=[*ops(skip="-y"), empty],
+        report=report,
+        plan=_plan_trimming(report, "f", MINUS_Y),
+    )
+    [uncut] = [f for f in r.findings if f.kind == "uncut"]
+    assert (uncut.region, uncut.operation, uncut.action) == (MINUS_Y, "0 Finish", 1)
 
 
 def _sides(stock_on_plus_x: float) -> list[OperationMotion]:
