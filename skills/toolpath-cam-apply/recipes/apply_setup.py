@@ -16,9 +16,9 @@ export or the maps is unmetered.
 Every pass of the CAM export becomes native Fusion operations through the
 kit's executor (one setup per plan setup, all setups in plan order unless
 --setup is given; each later setup continues from the stock the one before it
-left). --hold SETUPS[:X,Y,Z] puts plan setups into one Fusion setup (3+2),
-facing X,Y,Z (default: the first setup's direction), each tilted setup's
-operations in a tool orientation of its own. --dry-run stops after the
+left). --hold SETUPS[:X,Y,Z] puts consecutive plan setups into one Fusion
+setup (3+2), facing X,Y,Z (default: the first setup's direction), each tilted
+setup's operations in a tool orientation of its own. --dry-run stops after the
 preview: nothing is written. Without it the ready passes are built (an
 untested pass kind only with --allow-untested KIND), generated and read back,
 then each operation Fusion flags gets its known fix, one round (--no-fix

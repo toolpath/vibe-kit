@@ -29,8 +29,8 @@ HOLD_MARK = "3+2"
 
 @dataclass(frozen=True, slots=True)
 class Hold:
-    """The plan setups one Fusion setup holds, in order, and its Z (part
-    coordinates), or None for its first setup's."""
+    """The plan setups one Fusion setup holds (consecutive, ascending), and its
+    Z (part coordinates), or None for its first setup's."""
 
     setups: tuple[int, ...]
     direction: Vec3 | None = None
@@ -52,8 +52,12 @@ class FusionSetupGroup:
 
 def check_holds(holds: Sequence[Hold], setups: Sequence[Frame]) -> None:
     """Refuse holds that name a setup the plan has not, or one setup twice,
-    or whose direction is not of unit length (``hold_invalid``). ``setups``
-    are the plan setups' WCS, by index."""
+    whose setups are not consecutive and ascending, or whose direction is not
+    of unit length (``hold_invalid``). ``setups`` are the plan setups' WCS, by
+    index.
+
+    tp-rs plans each setup on the stock the setups before it leave, so a hold
+    keeps the plan's order: (1, 2, 3) is one, (3, 1) or (0, 3) is not."""
     held: dict[int, int] = {}
     for k, hold in enumerate(holds):
         if not hold.setups:
@@ -70,6 +74,15 @@ def check_holds(holds: Sequence[Hold], setups: Sequence[Frame]) -> None:
                     "hold_invalid", f"setup {i} is in hold {held[i]} and in hold {k}"
                 )
             held[i] = k
+        first = hold.setups[0]
+        if hold.setups != tuple(range(first, first + len(hold.setups))):
+            raise InvalidInput(
+                "hold_invalid",
+                f"hold {k} names setups {list(hold.setups)}; a hold takes "
+                "consecutive plan setups in ascending order (as tp-rs planned "
+                "their stock), for example "
+                f"{list(range(first, first + len(hold.setups)))}",
+            )
         d = hold.direction
         if d is not None and abs(d.length() - 1) > UNIT_TOL:
             raise InvalidInput(
@@ -125,7 +138,9 @@ def fusion_setups(
         if len(members) == 1 and not oriented:
             out.append(FusionSetupGroup(members, k, None, None, ()))
             continue
-        name = f"{len(out) + 1} {direction_name(frame.z_axis)} {HOLD_MARK}"
+        # Named by its first member, not its place: a hold added before it
+        # must not rename a setup Fusion already holds.
+        name = f"setup {members[0]} {direction_name(frame.z_axis)} {HOLD_MARK}"
         out.append(FusionSetupGroup(members, k, name, frame, oriented))
     return tuple(out)
 

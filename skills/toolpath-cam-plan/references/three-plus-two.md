@@ -102,7 +102,7 @@ orientation per tilt, name the plan setups it holds (`toolpath-cam-apply`, "Appl
 `apply_setup.py --hold 1,2,3,4:0,1,0`, or `job.preview(..., holds=[Hold((1, 2, 3, 4), Vec3(0, 1,
 0))])`.
 
-- The setups are plan setup indices (from 0), in order. The direction is the way the Fusion setup
+- The setups are plan setup indices (from 0), consecutive and ascending. The direction is the way the Fusion setup
   faces: the side opposite the one the part is held on. It need not be a plan direction; leave it
   out to use the first member's.
 - Plan setups no hold names stay their own Fusion setups.

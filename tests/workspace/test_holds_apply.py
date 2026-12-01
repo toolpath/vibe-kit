@@ -140,7 +140,7 @@ def test_a_hold_makes_one_setup_with_a_tool_orientation_per_tilted_member(
     pv = preview(host, state, holds=[HOLD])
     setup = pv.setup
     assert setup.member_idxs == (0, 1) and setup.hold == 0
-    assert setup.name == "CAM Kit 1 +Z 3+2 71dc3d2f"
+    assert setup.name == "CAM Kit setup 0 +Z 3+2 71dc3d2f"
     assert setup.wcs.z_axis == Vec3(0, 0, 1)
     assert [p.setup_idx for p in pv.passes] == [0] * 7 + [1, 1]
     side = [o for o in pv.ready if o.setup_idx == 1]

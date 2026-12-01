@@ -73,12 +73,20 @@ class TestCheckHolds:
         assert "no setups" in refused([hold()])
 
     def test_a_setup_in_two_holds_is_refused(self) -> None:
-        assert "in hold 0 and in hold 1" in refused([hold(1, 2), hold(3, 2)])
+        assert "in hold 0 and in hold 1" in refused([hold(1, 2), hold(2, 3)])
         assert "in hold 0 and in hold 0" in refused([hold(1, 1)])
 
     def test_a_setup_past_the_milling_setups_is_refused(self) -> None:
         # A turned part's lathe setups are no plan setups a hold can name.
         assert "setups 0 to 1" in refused([hold(0, 2)], BOX)
+
+    def test_setups_out_of_plan_order_are_refused(self) -> None:
+        # Review r1: (0, 3) ran setup 3 before 1 and 2, (3, 1) setup 1 after
+        # 2, though tp-rs planned each on the stock the earlier ones left.
+        assert "consecutive plan setups in ascending order" in refused([hold(0, 3)])
+        assert "for example [1, 2]" in refused([hold(1, 3)])
+        assert "consecutive" in refused([hold(3, 1)])
+        check_holds([hold(2, 3, 4)], PYRAMID)
 
     def test_a_direction_not_of_unit_length_is_refused(self) -> None:
         assert "unit length" in refused([hold(1, direction=(0, 2, 0))])
@@ -129,25 +137,32 @@ class TestFusionSetups:
     ) -> None:
         out = fusion_setups(PYRAMID, [hold(1, 2, 3, 4, direction=(0, 1, 0))])
         assert [g.members for g in out] == [(0,), (1, 2, 3, 4)]
-        assert [g.name for g in out] == [None, "2 +Y 3+2"]
+        assert [g.name for g in out] == [None, "setup 1 +Y 3+2"]
         assert [g.hold for g in out] == [None, 0]
         assert out[1].oriented == (1, 2, 3, 4)
         assert out[1].wcs is not None
         assert out[1].wcs.z_axis == Vec3(0, 1, 0)
 
     def test_setups_stand_in_the_order_of_their_first_members(self) -> None:
-        out = fusion_setups(PYRAMID, [hold(3, 1), hold(2)])
-        assert [g.members for g in out] == [(0,), (2,), (3, 1), (4,)]
-        assert [g.hold for g in out] == [None, 1, 0, None]
+        out = fusion_setups(PYRAMID, [hold(3, 4), hold(2)])
+        assert [g.members for g in out] == [(0,), (1,), (2,), (3, 4)]
+        assert [g.hold for g in out] == [None, None, 1, 0]
         # A hold of one in its own WCS is its setup as without holds.
-        assert out[1].name is None
-        assert out[2].name == "3 [0.000, 0.447, -0.894] 3+2"
+        assert out[2].name is None
+        assert out[3].name == "setup 3 [0.000, 0.447, -0.894] 3+2"
+
+    def test_a_holds_name_does_not_depend_on_the_holds_before_it(self) -> None:
+        # Review r1: "3 +Y 3+2" became "2 +Y 3+2" when a hold was added in
+        # front, and Fusion kept the old name.
+        alone = fusion_setups(PYRAMID, [hold(3, 4, direction=(0, 1, 0))])
+        after = fusion_setups(PYRAMID, [hold(0, 1), hold(3, 4, direction=(0, 1, 0))])
+        assert alone[-1].name == after[-1].name == "setup 3 +Y 3+2"
 
     def test_only_members_off_the_setups_frame_get_a_tool_orientation(
         self,
     ) -> None:
         [g] = fusion_setups(BOX, [hold(0, 1, direction=(0, 0, 1))])
-        assert (g.name, g.oriented) == ("1 +Z 3+2", (1,))
+        assert (g.name, g.oriented) == ("setup 0 +Z 3+2", (1,))
         # Along the setup's axes, but from another origin, its heights would
         # read off.
         moved = [BOX[0], milling((0, 0, 1), (1, 0, 0), (0, 0, 5))]
@@ -155,8 +170,8 @@ class TestFusionSetups:
         assert g.oriented == (1,)
         same = [BOX[0], milling((0, 0, 1), (1, 0, 0))]
         [g] = fusion_setups(same, [hold(0, 1)])
-        assert (g.name, g.oriented) == ("1 +Z 3+2", ())
+        assert (g.name, g.oriented) == ("setup 0 +Z 3+2", ())
 
     def test_a_hold_of_one_turned_to_another_direction_is_oriented(self) -> None:
         [_, g] = fusion_setups(BOX, [hold(1, direction=(0, 0, 1))])
-        assert (g.name, g.oriented) == ("2 +Z 3+2", (1,))
+        assert (g.name, g.oriented) == ("setup 1 +Z 3+2", (1,))
