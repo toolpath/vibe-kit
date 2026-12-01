@@ -55,6 +55,8 @@ ran inside Fusion through its own runner.
 
 ## Rebuild the add-in and the download
 
+There is no release page yet: the ZIP is built here and shared by whoever maintains the kit.
+
 ```sh
 uv run --locked python packaging/assemble_addin.py            # build/addin/ToolpathCAMKit
 uv run --locked python packaging/assemble_addin.py --dev --install   # dev add-in into Fusion
@@ -64,13 +66,13 @@ uv run --locked python packaging/build_dist.py --platform macos-arm64 \
 
 - `assemble_addin.py` downloads the pinned upstream archive (cached in `build/cache`), verifies its
   digest and every file's digest, checks the file list equals the import closure of the registered
-  tools, applies `fusion-addin/patches/*.patch` (none today), overlays the kit's files and adds the
+  tools, applies `fusion-addin/patches/*.patch` (there is no patch folder today), overlays the kit's files and adds the
   upstream licenses and notices. `--tarball PATH` or `CAMKIT_UPSTREAM_TARBALL` avoids the download.
   `--addins-dir` picks the install folder.
 - `--dev` adds a `.camkit-dev` marker and the fixture's modelling tools. Exploring Fusion uses
   `kit_python` (`Fusion.python`), which every build serves.
-- `build_dist.py` needs a clean tree at a `cam-kit-v<version>` tag that matches the project version.
-  It checks that `pyproject.toml`, `camkit.__version__` and the add-in manifest agree and that the
+- `build_dist.py` needs a clean tree (a `cam-kit-v<version>` tag on HEAD, if there is one, must
+  match the project version). It checks that `pyproject.toml`, `camkit.__version__` and the add-in manifest agree and that the
   lock is current. `--allow-dirty` is for local builds only: the result records `dirty: true` and is
   not a release. Each platform ZIP carries a `.sha256`.
 - Before handing a ZIP out, check it with `shasum -c`, and scan its files and the wheel inside it
@@ -121,9 +123,9 @@ The add-in has `runOnStartup` set and starts with Fusion. Check it with
 - A discovery record per session is in `<kit root>/runtime/instances/`. A record with no answering
   add-in is stale and is skipped.
 - After `assemble_addin.py --dev --install`, restart Fusion (or stop and run `ToolpathCAMKit` in
-  Utilities, Scripts and Add-Ins). `doctor --json` shows 41 capabilities and `dev: true`; a release
-  build shows 34 and `dev: false` (no modelling tools, so `examples/fixture/create_plate.py` needs
-  the dev build).
+  Utilities, Scripts and Add-Ins). `doctor --json` shows `dev: true` and more capabilities than a
+  release build, which shows `dev: false` (it has no modelling tools, so
+  `examples/fixture/create_plate.py` needs the dev build).
 - `doctor` warns when a release install answers with a development add-in, because `repair` keeps
   files it did not install. `camkit fusion start` launches Fusion and waits for the add-in.
 - Fusion can show a dialog (recovered documents, a second instance) that stalls a run. Dismiss it
@@ -154,15 +156,16 @@ to f360-experiments.
 
 ## Comparing translations on the same parts
 
-Where vibe-kit's importer and the kit's executor treat an operation family differently, the one
-that generates cleaner on the same parts wins. Not run yet: it needs wevans' parts and their
-exports (the support bar with contour lead failures, a scallop part, the pyramid hold test).
+Not yet run. Where vibe-kit's earlier importer and the kit's executor treat an operation family
+differently (leads, scallop overlap, holds), the one that generates cleaner on the same parts wins
+([0013](decisions/0013-merge-with-vibe-kit.md)). It needs the support-bar, scallop and pyramid
+parts with their cached `cam-export.zip` files (no Engine call).
 
-1. Check out `3452bba` in a scratch worktree; its `loader.py` runs vibe-kit's importer inside Fusion
-   through Fusion's built-in MCP server (Preferences > General > API).
-2. For each part, use one cached `cam-export.zip` (no Engine call). Open two copies of the part.
-3. Import into one copy with the old importer, and apply into the other with
-   `apply_setup.py` (`--hold` for the pyramid, as its plan states it).
-4. Per operation compare: generated `valid`, `empty` or warning text, machining time, feed and
-   rapid distance (`kit_exec_toolpath_stats`), and gouges and uncut faces from `check_motion.py`.
-5. Record the result per family (leads, scallop, holds) in the decision record.
+1. Open two copies of a part in Fusion. In one, run the earlier importer's `loader.py` (from a
+   `3452bba` checkout in a scratch worktree) through the kit: `camkit run --document '<handle>'`,
+   which sends it to `kit_python` in write mode. In the other, apply the same plan with
+   `apply_setup.py` (`--hold` for the pyramid, as its plan states it). Whether the old loader runs
+   unchanged under `kit_python` is part of what is not yet known.
+2. Per operation compare the generated state (`valid`, `empty`, warning text), machining time, feed
+   and rapid distance (`kit_exec_toolpath_stats`), and gouges and uncut faces from `check_motion.py`.
+3. Record the result per family in the decision record.

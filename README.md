@@ -28,10 +28,23 @@ You don't need Python, uv or Git: setup brings its own.
 
 ## Step 1: Install the kit and give your agent the skills
 
-1. Get the release ZIP for your platform, `toolpath-cam-kit-<version>-macos-arm64.zip`, and its
-   `.sha256` file. Check it: `shasum -a 256 -c toolpath-cam-kit-<version>-macos-arm64.zip.sha256`.
-   (Releases are built with `packaging/build_dist.py`; see [development](docs/development.md).)
-2. Extract it and open **Set up Toolpath CAM Kit.command** (Windows: **Set up Toolpath CAM
+1. Get the kit ZIP, `toolpath-cam-kit-<version>-macos-arm64.zip`, and its `.sha256` file. There is
+   no published release yet. Either ask whoever maintains the kit to share them, or build them
+   from a clean checkout of this repository (needs Git and [uv](https://docs.astral.sh/uv/);
+   downloads the pinned uv and Fusion add-in sources):
+
+   ```sh
+   uv run --locked python packaging/assemble_addin.py
+   uv run --locked python packaging/build_dist.py --platform macos-arm64 \
+     --addin build/addin/ToolpathCAMKit --out dist
+   cd dist
+   shasum -a 256 -c toolpath-cam-kit-0.1.0-macos-arm64.zip.sha256
+   unzip toolpath-cam-kit-0.1.0-macos-arm64.zip
+   ```
+
+   Use the version in `pyproject.toml` for `0.1.0`. A ZIP you were sent is checked and extracted
+   the same way (the last two commands).
+2. Open **Set up Toolpath CAM Kit.command** in the extracted folder (Windows: **Set up Toolpath CAM
    Kit.cmd**). The file is not signed yet, so macOS blocks a double-click: right-click it and
    choose **Open**, or choose **Open Anyway** in **System Settings > Privacy & Security**.
 3. Setup lists every folder it will write, then installs the `camkit` command, the Fusion add-in
@@ -42,12 +55,13 @@ You don't need Python, uv or Git: setup brings its own.
    | `toolpath-cam-plan` | Analyze the open part, plan it, change one thing at a time, compare plans, plan 3+2 |
    | `toolpath-cam-apply` | Put a plan into Fusion as setups and operations, generate them and report what Fusion made |
    | `toolpath-cam-verify` | Check the plan's and Fusion's tool motion against the part |
-   | `toolpath-fusion-python` | Anything else in Fusion, through its Python API, with checks first |
+   | `toolpath-fusion-python` | Fusion CAM work the other skills do not cover, through its Python API, with checks first |
 
 4. Quit and reopen Fusion. The add-in starts with it.
 
 The command is not on your PATH, so give its full path:
-`"$HOME/Library/Application Support/Toolpath/CAMKit/bin/camkit"`. Below it is written `camkit`.
+`"$HOME/Library/Application Support/Toolpath/CAMKit/bin/camkit"`. Below it is written `camkit`;
+in your own terminal, type the full path.
 To update the skills later, run `camkit install-skills`. You don't need to call a skill by name;
 the agent picks the right one from what you ask.
 
@@ -59,10 +73,10 @@ to reach Fusion on this computer (localhost).
 
 ## Step 2: Give the kit your API key
 
-Setup offers to store it. To do it later, in your own terminal:
+Setup offers to store it. To do it later, in your own terminal, with the full path:
 
 ```sh
-camkit auth set
+"$HOME/Library/Application Support/Toolpath/CAMKit/bin/camkit" auth set
 ```
 
 It goes into the macOS Keychain (Windows Credential Manager). A `TOOLPATH_API_KEY` environment
@@ -144,10 +158,13 @@ Know before you rely on it:
   Fusion operation get a note in the setup saying why.
 - **3+2 is approximate on the planning side.** Toolpath plans each direction as its own setup with
   no shared fixture.
+- **The automatic fixes for Fusion's warnings (short leads, scallop overlap) have only run against
+  test doubles.** The agent reports every change with its old and new value.
 - **A plan can report no issues and still leave material.** Ask for the check.
 - **Evidence is thin.** Everything above ran on one synthetic plate on one Mac. No customer part
   has been run, and the motion check has not yet run end to end on a live document.
-- Not built yet: turning, posting, quoting, a signed macOS setup, testing on Windows.
+- Not built yet: turning, a post for your own machine (the kit posts with Fusion's generic Fanuc
+  post for its checks), quoting, a signed macOS setup, testing on Windows.
 
 ## If something goes wrong
 
@@ -162,7 +179,8 @@ Know before you rely on it:
 | `stale_document` | You switched documents. The agent asks which one you mean. |
 | `loopback_denied` in Codex | Allow network access for the session (Step 3). |
 
-`camkit uninstall` removes the kit but keeps your jobs, Fusion documents and edited skills.
+`camkit uninstall` removes the kit but keeps your jobs, Fusion documents and edited skills. Your API
+key stays in the keychain unless you pass `--remove-credentials`.
 
 ## More
 
