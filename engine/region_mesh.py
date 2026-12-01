@@ -5,9 +5,10 @@ Fusion's Python runs it too (`loader.color_features`). Lengths are mm, in the pa
 
 from __future__ import annotations
 
+import colorsys
 import math
 import struct
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 Point = Tuple[float, float, float]
 Triangle = Tuple[Point, Point, Point]
@@ -137,16 +138,48 @@ def tag(t: str) -> str:
     return t.lower().lstrip("0") or "0"
 
 
-def machined_as(part: Json, machining: Json) -> Dict[int, str]:
-    """The feature type each region is machined as in a run (its machining-time.json): that of the
-    last action to cut it, the finish where there is one. Regions no action cuts are left out."""
+def machined_by(part: Json, machining: Json) -> Dict[int, Json]:
+    """The feature each region is machined as in a run (its machining-time.json): that of the last
+    action to cut it, the finish where there is one, as `{tag, type, direction, setup, regions}`.
+    Regions no action cuts are left out."""
     features = {tag(f["featureTag"]): f for f in part.get("features") or []}
-    found: Dict[int, str] = {}
+    found: Dict[int, Json] = {}
     for setup in machining.get("setups") or []:
         for action in setup.get("actions") or []:
             for t in action.get("featureTags") or []:
                 f = features.get(tag(t))
                 if f and f.get("featureType"):
-                    for idx in f.get("regionIdxs") or []:
-                        found[idx] = f["featureType"]
+                    feature = {"tag": tag(t), "type": f["featureType"], "direction": f.get("machiningDirection"),
+                               "setup": setup.get("idx"), "regions": f.get("regionIdxs") or []}
+                    for idx in feature["regions"]:
+                        found[idx] = feature
     return found
+
+
+def machined_as(part: Json, machining: Json) -> Dict[int, str]:
+    """The feature type each region is machined as in a run; see `machined_by`."""
+    return {idx: f["type"] for idx, f in machined_by(part, machining).items()}
+
+
+def feature_names(found: Mapping[int, Json]) -> Dict[str, str]:
+    """A name a person can say for each feature of `machined_by`, by tag: its type and a number,
+    counted per type in region order ("pocket 3")."""
+    names: Dict[str, str] = {}
+    counts: Dict[str, int] = {}
+    for idx in sorted(found):
+        f = found[idx]
+        if f["tag"] not in names:
+            counts[f["type"]] = counts.get(f["type"], 0) + 1
+            names[f["tag"]] = f"{f['type']} {counts[f['type']]}"
+    return names
+
+
+def distinct_colors(count: int) -> List[Tuple[int, int, int]]:
+    """`count` colours, each far in hue from the ones before and after it: the hue steps by the
+    golden ratio, and saturation and brightness alternate so that near hues still differ."""
+    colors = []
+    for i in range(count):
+        s, v = ((0.85, 0.95), (0.55, 0.80), (0.90, 0.65))[i % 3]
+        r, g, b = colorsys.hsv_to_rgb((i * 0.61803398875) % 1.0, s, v)
+        colors.append((round(r * 255), round(g * 255), round(b * 255)))
+    return colors
