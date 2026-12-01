@@ -393,13 +393,13 @@ def _features(report: Report | None, region: int) -> tuple[str, ...]:
 
 def _empty_action_regions(
     export: CamExport, report: Report | None, motions: Sequence[OperationMotion]
-) -> dict[int, tuple[str, ...]]:
-    """Per region, the motions with no cutting move whose action machines a
-    feature on it: the operations that should have reached it."""
+) -> dict[int, tuple[int, ...]]:
+    """Per region, the motions (indices) with no cutting move whose action
+    machines a feature on it: the operations that should have reached it."""
     if report is None:
         return {}
-    out: dict[int, list[str]] = {}
-    for m in motions:
+    out: dict[int, list[int]] = {}
+    for k, m in enumerate(motions):
         if m.has_cutting or m.action is None:
             continue
         action = export.actions[m.action]
@@ -408,10 +408,10 @@ def _empty_action_regions(
         for tag in action.features:
             for f in report.features.with_tag(tag):
                 for r in f.region_idxs:
-                    names = out.setdefault(int(r), [])
-                    if m.name not in names:
-                        names.append(m.name)
-    return {r: tuple(n) for r, n in out.items()}
+                    found = out.setdefault(int(r), [])
+                    if k not in found:
+                        found.append(k)
+    return {r: tuple(k) for r, k in out.items()}
 
 
 def _surface_findings(
@@ -421,7 +421,7 @@ def _surface_findings(
     expected: Mapping[int, tuple[str, str]],
     report: Report | None,
     maps: PartMaps | None,
-    empty: Mapping[int, tuple[str, ...]] | None = None,
+    empty: Mapping[int, tuple[int, ...]] | None = None,
 ) -> tuple[list[Finding], int, int]:
     """The findings of one check, and how many regions were uncut and left
     at stock under the least area (counted, not listed). ``empty`` names, per
@@ -452,9 +452,7 @@ def _surface_findings(
         move: MoveKind | None = None,
         operation: str | None = None,
     ) -> None:
-        name, action, oid = op(i)
-        if operation is not None:
-            name, action, oid = operation, None, None
+        name, action, oid = op(i) if operation is None else (operation, None, None)
         out.append(
             Finding(
                 kind=kind,
@@ -536,19 +534,20 @@ def _surface_findings(
         if r.region in expected:
             continue
         if r.uncut_area_mm2 >= p.min_area_mm2:
-            names = (empty or {}).get(r.region, ())
+            idle = (empty or {}).get(r.region, ())
+            names = [motions[k].name for k in idle]
             add(
                 r,
                 "uncut",
                 "warning",
-                r.uncut_operation,
+                idle[0] if len(idle) == 1 else r.uncut_operation,
                 f"no cutting move within {p.uncut_tol_mm} mm of its stock over "
                 f"{r.uncut_area_mm2:.1f} of {r.area_mm2:.1f} mm² (up to "
                 f"{r.uncut_mm:.3f} mm{'+' if r.uncut_mm >= p.reach_mm else ''})"
                 + (f"; no toolpath: {', '.join(names)}" if names else ""),
                 depth_mm=r.uncut_mm,
                 area_mm2=r.uncut_area_mm2,
-                operation=", ".join(names) if names else None,
+                operation=", ".join(names) if len(names) > 1 else None,
             )
         elif r.uncut_area_mm2 > 0:
             small_uncut += 1

@@ -228,7 +228,7 @@ def test_an_uncut_region_names_the_operation_with_no_toolpath() -> None:
         report=box_report(("f", MINUS_Y)),
     )
     [uncut] = [f for f in r.findings if f.kind == "uncut"]
-    assert (uncut.region, uncut.operation) == (MINUS_Y, "0 Finish")
+    assert (uncut.region, uncut.operation, uncut.action) == (MINUS_Y, "0 Finish", 1)
     assert uncut.detail.endswith("; no toolpath: 0 Finish")
     assert ("toolpath", "plan", None) in kinds(r, "no_motion")
 
