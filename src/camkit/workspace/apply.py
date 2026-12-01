@@ -415,6 +415,68 @@ def setup_delta(
     return delta
 
 
+def proposed_setup(
+    proposal: SetupProposal, target: CaptureTarget
+) -> dict[str, JSONValue]:
+    """The proposal as a setup mutation records it: its WCS in world mm."""
+    to_world = target.transform
+    world: dict[str, JSONValue] = {
+        "origin_mm": _vec(to_world.point(proposal.wcs.origin)),
+        "x_axis": _vec(to_world.direction(proposal.wcs.x_axis)),
+        "z_axis": _vec(to_world.direction(proposal.wcs.z_axis)),
+    }
+    return {**proposal.to_json(), "wcs": world}
+
+
+def _vec_of(value: JSONValue) -> Vec3 | None:
+    if not isinstance(value, list) or len(value) != 3:
+        return None
+    xyz = [float(c) for c in value if isinstance(c, int | float)]
+    return Vec3(xyz[0], xyz[1], xyz[2]) if len(xyz) == 3 else None
+
+
+def wcs_changes(
+    recorded: Mapping[str, JSONValue], proposed: Mapping[str, JSONValue]
+) -> dict[str, JSONValue]:
+    """Where two recorded setup WCS (world mm) differ, within the read-back
+    tolerances. A record without a WCS compares equal."""
+    delta: dict[str, JSONValue] = {}
+    got, want = _dict(recorded.get("wcs")), _dict(proposed.get("wcs"))
+    for name, tol, measure in (
+        ("origin_mm", POSITION_TOLERANCE_MM, Vec3.distance_to),
+        ("x_axis", AXIS_TOLERANCE_DEG, Vec3.angle_deg_to),
+        ("z_axis", AXIS_TOLERANCE_DEG, Vec3.angle_deg_to),
+    ):
+        a, b = _vec_of(got.get(name)), _vec_of(want.get(name))
+        if a is not None and b is not None and measure(a, b) > tol:
+            delta[f"wcs.{name}"] = [got.get(name), want.get(name)]
+    return delta
+
+
+def setup_changes(
+    recorded: Mapping[str, JSONValue], proposed: Mapping[str, JSONValue]
+) -> dict[str, JSONValue]:
+    """Where the setup a mutation recorded differs from the one proposed now:
+    name, WCS, stock (box bounds, or the setup it continues from) and the
+    plan setups it holds. ``[recorded, proposed]`` per difference."""
+    delta = wcs_changes(recorded, proposed)
+    for name in ("name", "stock", "previous_setup_idx", "members", "hold"):
+        a = recorded.get(name, "box" if name == "stock" else None)
+        b = proposed.get(name, "box" if name == "stock" else None)
+        if a != b:
+            delta[name] = [a, b]
+    if proposed.get("stock", "box") == "box":
+        for name in ("stock_part_lower_mm", "stock_part_upper_mm"):
+            lo, hi = _vec_of(recorded.get(name)), _vec_of(proposed.get(name))
+            if (
+                lo is not None
+                and hi is not None
+                and lo.distance_to(hi) > POSITION_TOLERANCE_MM
+            ):
+                delta[name] = [recorded.get(name), proposed.get(name)]
+    return delta
+
+
 def observed_setup(rec: SetupRecord) -> dict[str, JSONValue]:
     return {
         "name": rec.name,
@@ -719,7 +781,7 @@ def _apply_locked(
                 "proposed": [o.name for o in todo],
             },
         )
-    grouping = _grouping_conflict(plan_rows, ctx.setup)
+    grouping = _grouping_conflict(plan_rows, ctx.setup, target)
     if grouping is not None:
         return block_all("conflict", "hold_changed", grouping[0], delta=grouping[1])
     setup_row = state.mutation(run.key())
@@ -737,6 +799,18 @@ def _apply_locked(
                 "apply that setup first (Fusion continues from the setup before "
                 "it in the CAM tree)",
                 delta={"previous_setup_idx": ctx.setup.previous_setup_idx},
+            )
+    if setup_row is None or setup_row.state != "applied":
+        later = _later_setup(plan_rows, ctx.setup)
+        if later is not None:
+            return block_all(
+                "conflict",
+                "later_setup_exists",
+                f"plan setup {later} continues from this setup's stock and is "
+                "applied; this setup would be created after it in the CAM tree "
+                "and cut after it. Delete the later setups in Fusion, "
+                "job.release_missing(), and apply the setups in order",
+                delta={"later_setup_idx": later},
             )
     if (
         setup_row is not None
@@ -955,14 +1029,8 @@ def _ensure_setup(
     ctx, prop = run.ctx, run.ctx.setup
     key = run.key()
     digest = prop.digest()
-    to_world = target.transform
-    world: dict[str, JSONValue] = {
-        "origin_mm": _vec(to_world.point(prop.wcs.origin)),
-        "x_axis": _vec(to_world.direction(prop.wcs.x_axis)),
-        "z_axis": _vec(to_world.direction(prop.wcs.z_axis)),
-    }
     # Reconciliation compares a candidate setup's WCS in world mm.
-    snapshot = _snapshot(run, {"setup": {**prop.to_json(), "wcs": world}})
+    snapshot = _snapshot(run, {"setup": proposed_setup(prop, target)})
     row, fresh = _claim(run, key, digest, snapshot)
     if not fresh:
         if row.state == "applied" and row.native_ids:
@@ -1268,6 +1336,38 @@ def _existing_setup(run: _Run, row: MutationRow) -> ApplyOutcome:
             native_id=native,
             mutation_id=row.mutation_id,
         )
+    prop = run.ctx.setup
+    recorded = _dict(_dict(row.snapshot).get("setup"))
+    if run.target is not None and recorded:
+        changed = setup_changes(recorded, proposed_setup(prop, run.target))
+        if changed:
+            return _outcome(
+                None,
+                "conflict",
+                "setup_changed",
+                f"kit setup {native} was applied from another proposal "
+                f"({', '.join(changed)} differ); delete it in Fusion and "
+                "job.release_missing() to build it again, or preview as then",
+                native_id=native,
+                mutation_id=row.mutation_id,
+                delta=changed,
+            )
+    notes: list[str] = []
+    if prop.stock == "continue":
+        broken, notes = _chain_break(run, native)
+        if broken:
+            return _outcome(
+                None,
+                "conflict",
+                "stock_chain_broken",
+                f"kit setup {native} should continue from the stock of setup "
+                f"{prop.previous_setup_idx}, the setup before it in the CAM tree, "
+                "and does not; delete the setups from here on in Fusion, "
+                "job.release_missing(), and apply them again in order",
+                native_id=native,
+                mutation_id=row.mutation_id,
+                delta=broken,
+            )
     return _outcome(
         None,
         "already_applied",
@@ -1276,6 +1376,7 @@ def _existing_setup(run: _Run, row: MutationRow) -> ApplyOutcome:
         native_id=native,
         mutation_id=row.mutation_id,
         name=ours[0].name,
+        notes=notes,
     )
 
 
@@ -1539,33 +1640,83 @@ def _confirm(
 
 
 def _grouping_conflict(
-    rows: Iterable[MutationRow], prop: SetupProposal
+    rows: Iterable[MutationRow], prop: SetupProposal, target: CaptureTarget
 ) -> tuple[str, dict[str, JSONValue]] | None:
     """Why a plan setup of this proposal was applied in another grouping (a
-    hold added, changed or dropped since); None where none was."""
-    want = set(prop.member_idxs)
+    hold added, changed or dropped since, its members in another order, or
+    the hold turned to another frame); None where none was."""
+    want = list(prop.member_idxs)
+    proposed = proposed_setup(prop, target)
     for r in rows:
         if not r.key.is_setup or r.state != "applied":
             continue
         setup = _dict(_dict(r.snapshot).get("setup"))
         got = setup.get("members")
         recorded = (
-            {int(x) for x in got if isinstance(x, int)}
+            [int(x) for x in got if isinstance(x, int)]
             if isinstance(got, list)
-            else {r.key.setup_idx}
+            else [r.key.setup_idx]
         )
-        if recorded & want and recorded != want:
-            return (
-                f"plan setups {sorted(recorded)} were applied as one Fusion setup "
-                f"({setup.get('name', '?')!r}); this preview holds "
-                f"{sorted(want)}. Apply with the holds used then, or delete that "
-                "setup in Fusion and job.release_missing() first",
-                {
-                    "applied_as": [int(x) for x in sorted(recorded)],
-                    "proposed": [int(x) for x in sorted(want)],
-                },
-            )
+        if not set(recorded) & set(want):
+            continue
+        frame = (
+            wcs_changes(setup, proposed)
+            if recorded == want and (prop.hold is not None or len(recorded) > 1)
+            else {}
+        )
+        if recorded == want and not frame:
+            continue
+        what = (
+            f"faced another way ({', '.join(frame)})"
+            if frame
+            else f"holding {recorded}; this preview holds {want}"
+        )
+        return (
+            f"plan setups {recorded} were applied as one Fusion setup "
+            f"({setup.get('name', '?')!r}), {what}. Apply with the holds used "
+            "then, or delete that setup in Fusion and job.release_missing() first",
+            {"applied_as": list(recorded), "proposed": list(want), **frame},
+        )
     return None
+
+
+def _later_setup(rows: Iterable[MutationRow], prop: SetupProposal) -> int | None:
+    """An applied setup recorded as continuing from this proposal's stock."""
+    for r in rows:
+        if not r.key.is_setup or r.state != "applied":
+            continue
+        setup = _dict(_dict(r.snapshot).get("setup"))
+        if (
+            setup.get("stock") == "continue"
+            and setup.get("previous_setup_idx") == prop.setup_idx
+        ):
+            return r.key.setup_idx
+    return None
+
+
+def _chain_break(run: _Run, native: int) -> tuple[dict[str, JSONValue], list[str]]:
+    """How a continued setup's stock chain reads in Fusion now, where it is
+    broken: the setup before it in the CAM tree is not the applied setup it
+    continues from, or its stock no longer continues. Notes say what could not
+    be read."""
+    delta: dict[str, JSONValue] = {}
+    notes: list[str] = []
+    previous = _previous_setup(run.state, run)
+    tree = reconcile.listing(run.host, run.ctx.document)
+    if tree is None:
+        notes.append("the CAM tree could not be read; the setup order was not checked")
+    else:
+        order: list[int] = [n.operation_id for n in tree if n.kind == "setup"]
+        at = order.index(native) if native in order else -1
+        before = order[at - 1] if at > 0 else None
+        if previous is None or before != previous:
+            delta["previous_setup"] = [previous, before]
+    rec = run.host.setup(native)
+    for name, want in CONTINUE_EXPRESSIONS:
+        got = rec.expressions.get(name)
+        if got != want:
+            delta[f"stock.{name}"] = [want, got]
+    return delta, notes
 
 
 def _previous_setup(state: WorkspaceState, run: _Run) -> int | None:

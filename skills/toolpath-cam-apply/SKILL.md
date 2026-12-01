@@ -75,8 +75,10 @@ which is right for the toolpaths but not how a 3+2 job is run.
 
 `apply_setup.py --hold 1,2,3,4:0,1,0` (`job.preview(source, plan.setups[1], plan=plan,
 holds=[Hold((1, 2, 3, 4), Vec3(0, 1, 0))])`) makes plan setups 1 to 4 one Fusion setup named
-`CAM Kit <n> <direction> 3+2 <plan>`, facing +Y. The direction is the way the setup faces, away from
-the side the part is held on; ask, or say what you assumed. Leave it out to take the first member's.
+`CAM Kit setup 1 <direction> 3+2 <plan>`, facing +Y. The direction is the way the setup faces, away
+from the side the part is held on; ask, or say what you assumed. Leave it out to take the first
+member's. A hold takes consecutive plan setups in ascending order, as tp-rs planned their stock
+(`hold_invalid` otherwise).
 
 - Each tilted member's operations get a tool orientation of its own WCS (construction lines in the
   helper geometry), their heights WCS z there. Where Fusion refuses the orientation the operation is
@@ -84,8 +86,8 @@ the side the part is held on; ask, or say what you assumed. Leave it out to take
   from the wrong side.
 - The setup's WCS comes from a body face or edge along each axis, else from helper construction
   lines (`orientation` in the setup's read-back says which).
-- A setup applied without the hold (or with another) conflicts (`hold_changed`): apply with the holds
-  used then, or delete that setup in Fusion and `--release-missing` first.
+- A setup applied without the hold, with another, or facing another way conflicts (`hold_changed`):
+  apply with the holds used then, or delete that setup in Fusion and `--release-missing` first.
 
 ## 6. Overrides
 
@@ -116,6 +118,8 @@ previous_setup_missing`, and another setup in between in the CAM tree is refused
 | `conflict: different_plan` | Another plan owns this setup: keep it, or `--additional-setup` (both stay). |
 | `conflict: legacy_setup` | A setup from the kit's retired drill/pocket path: the user deletes it, then `--release-missing`. |
 | `conflict: hold_changed` | The plan setup was applied in another grouping (see section 5). |
+| `conflict: setup_changed` | The setup was applied from another proposal (WCS, stock or name, for example after a frame change): the user deletes it, then `--release-missing`. |
+| `conflict: stock_chain_broken`, `later_setup_exists` | A continued setup no longer follows the setup it continues from in the CAM tree, or no longer continues its stock; or an earlier setup would be made after a later one. The user deletes the setups from there on, `--release-missing`, and applies them in order. |
 
 Kit notes: a pass with no operation (unsupported, or failed in tp-rs) and an operation Fusion refused
 each get a Manual NC comment in the setup, "`<pass> (note)`", saying why. It posts as a comment, so a

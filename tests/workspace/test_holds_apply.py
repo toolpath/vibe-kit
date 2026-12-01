@@ -41,6 +41,7 @@ from camkit.workspace import apply as apply_module
 from camkit.workspace import passes as passes_module
 from camkit.workspace import preview as preview_module
 from camkit.workspace.apply import apply_proposals
+from camkit.workspace.reconcile import release_missing
 from camkit.workspace.state import WorkspaceState
 from camkit.workspace.verify import verify
 
@@ -164,6 +165,35 @@ def test_a_hold_makes_one_setup_with_a_tool_orientation_per_tilted_member(
     assert len(host.ops) == 9
 
 
+def test_a_hold_reapplied_in_another_direction_conflicts(
+    state: WorkspaceState,
+) -> None:
+    # Review r1: only the members were compared, so a hold turned to +X reused
+    # the +Z setup and built its newly unoriented member's operations in it.
+    host = ExecHost()
+    apply_proposals(host, state, preview(host, state, holds=[HOLD]))
+    turned = Hold((0, 1), Vec3(1, 0, 0))
+    res = apply_proposals(host, state, preview(host, state, setup=1, holds=[turned]))
+    assert res.setup.status == "conflict" and res.setup.code == "hold_changed"
+    assert "wcs.z_axis" in res.setup.delta
+    assert {o.code for o in res} == {"hold_changed"}
+    assert len(host.setups) == 1 and len(host.ops) == 9
+
+
+def test_a_setup_whose_proposal_changed_since_it_was_applied_conflicts(
+    state: WorkspaceState,
+) -> None:
+    host = ExecHost()
+    apply_proposals(host, state, preview(host, state))
+    shop = Frame(Vec3(1, 2, 3), Vec3(1, 0, 0), Vec3(0, 0, 1))
+    pv = preview(host, state, frame=shop)
+    assert pv.setup.reframed
+    res = apply_proposals(host, state, pv)
+    assert res.setup.status == "conflict" and res.setup.code == "setup_changed"
+    assert "wcs.origin_mm" in res.setup.delta
+    assert len(host.setups) == 1 and len(host.ops) == 7
+
+
 def test_any_member_previews_the_whole_hold(state: WorkspaceState) -> None:
     host = ExecHost()
     by_second = preview(host, state, setup=1, holds=[HOLD])
@@ -219,6 +249,62 @@ def test_a_later_setup_continues_from_the_stock_the_first_left(
     assert [o.status for o in res] == ["applied"] * 2
     rerun = apply_proposals(host, state, preview(host, state, setup=1))
     assert rerun.setup.status == "already_applied"
+
+
+def _two_setups_applied(host: ExecHost, state: WorkspaceState) -> tuple[int, int]:
+    first = apply_proposals(host, state, preview(host, state))
+    second = apply_proposals(host, state, preview(host, state, setup=1))
+    assert second.setup.status == "applied"
+    return int(first.setup.native_id or 0), int(second.setup.native_id or 0)
+
+
+def _delete_setup(host: ExecHost, setup_id: int) -> None:
+    """The user deletes a setup and its operations in Fusion."""
+    del host.setups[setup_id]
+    for op_id in [k for k, o in host.ops.items() if o.setup_id == setup_id]:
+        del host.ops[op_id]
+
+
+def test_a_continued_setup_whose_previous_setup_is_gone_reports_the_broken_chain(
+    state: WorkspaceState,
+) -> None:
+    # Review r1: the chain was checked only when the setup was created, so a
+    # re-apply said already_applied while Fusion continued from nothing.
+    host = ExecHost()
+    first, _ = _two_setups_applied(host, state)
+    _delete_setup(host, first)
+    res = apply_proposals(host, state, preview(host, state, setup=1))
+    assert res.setup.status == "conflict" and res.setup.code == "stock_chain_broken"
+    assert res.setup.delta["previous_setup"] == [first, None]
+    assert {o.code for o in res} == {"setup_conflict"}
+
+
+def test_a_continued_setup_set_back_to_box_stock_reports_the_broken_chain(
+    state: WorkspaceState,
+) -> None:
+    host = ExecHost()
+    _, second = _two_setups_applied(host, state)
+    host.setups[second].stock_mode = "fixedbox"
+    res = apply_proposals(host, state, preview(host, state, setup=1))
+    assert res.setup.code == "stock_chain_broken"
+    assert "stock.job_stockMode" in res.setup.delta
+
+
+def test_an_earlier_setup_is_not_recreated_after_a_later_one(
+    state: WorkspaceState,
+) -> None:
+    """Recreated, setup 0 would land after setup 1 in the CAM tree: its
+    roughing would run after the setup that continues from it."""
+    host = ExecHost()
+    first, _ = _two_setups_applied(host, state)
+    _delete_setup(host, first)
+    released = release_missing(
+        host, state, workspace_id=WS, document=host.context().handle
+    )
+    assert any(k.is_setup and k.setup_idx == 0 for k in released)
+    res = apply_proposals(host, state, preview(host, state))
+    assert res.setup.status == "conflict" and res.setup.code == "later_setup_exists"
+    assert len(host.setups) == 1
 
 
 def test_a_continued_setup_must_follow_its_previous_one_in_the_tree(
