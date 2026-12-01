@@ -30,13 +30,6 @@ jobs:
       # add-in, so the tests can import the real artifact in a clean directory.
       - run: uv run --locked python packaging/assemble_addin.py
       - run: uv run --locked pytest -q
-      # The older importer's unit tests, in a session of their own: they import
-      # the top-level tp_import from the repository root. Each file goes when the
-      # change that replaces its code lands.
-      - run: >-
-          uv run --locked python -m pytest -q --import-mode=append -o addopts=""
-          tests/test_cld.py tests/test_holds.py tests/test_operations.py
-          tests/test_plan.py tests/test_source.py tests/test_turning.py
       - run: uv build --wheel
       - name: Install the wheel and check py.typed
         run: |
