@@ -301,9 +301,12 @@ type _CallRule = Callable[["_Checker", ast.Call, str, _T | None], None]
 
 
 def _rule_delete(c: _Checker, node: ast.Call, attr: str, recv: _T | None) -> None:
-    """Row 1: ``deleteMe()`` on anything but a CAM object (warn)."""
+    """Row 1: ``deleteMe()`` on design objects, or on objects of unknown type
+    (warn). A known class outside ``adsk.fusion`` (a CAM object, an appearance,
+    an attribute) is not geometry a setup or operation selects."""
+    known = recv is not None and recv.kind == "cls"
     if attr == "deleteMe" and not (
-        recv is not None and recv.kind == "cls" and recv.name.startswith("adsk.cam.")
+        known and recv is not None and not recv.name.startswith("adsk.fusion.")
     ):
         c.hazard("delete_selected_geometry", node)
 
@@ -590,6 +593,8 @@ class _Checker:
             return self.attribute(node, base, report=report)
         if isinstance(node, ast.Call):
             return self.call(node, report=report)
+        if isinstance(node, ast.ListComp | ast.SetComp | ast.GeneratorExp):
+            return self.comprehension(node, report=report)
         if isinstance(node, ast.Subscript):
             base = self.ev(node.value, report=report)
             self.ev(node.slice, report=report)
@@ -613,6 +618,25 @@ class _Checker:
                 self.ev(child.iter, report=report)
                 for cond in child.ifs:
                     self.ev(cond, report=report)
+        return None
+
+    def comprehension(
+        self, node: ast.ListComp | ast.SetComp | ast.GeneratorExp, *, report: bool
+    ) -> _T | None:
+        """``[x.item(i) for i in ...]``: a list of the element's class. The
+        targets are bound in a scope of their own, as Python binds them."""
+        self.scopes.append(_Scope())
+        try:
+            for generator in node.generators:
+                items = self.ev(generator.iter, report=report)
+                self.store(generator.target, self.element_of(items), None)
+                for condition in generator.ifs:
+                    self.ev(condition, report=report)
+            element = self.ev(node.elt, report=report)
+        finally:
+            self.scopes.pop()
+        if element is not None and element.kind == "cls":
+            return _T("list", element.name)
         return None
 
     def compare(

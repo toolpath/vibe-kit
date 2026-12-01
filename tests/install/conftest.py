@@ -15,13 +15,15 @@ import pytest
 
 from camkit.install import ADDIN_ID, ADDIN_NAME, Env, Layout, SetupOptions, setup
 from camkit.install.installer import InstallError
+from camkit.install.skills import skill_names
 from camkit.paths import default_kit_root
 
 PACKAGING = Path(__file__).resolve().parents[2] / "packaging"
 if str(PACKAGING) not in sys.path:
     sys.path.insert(0, str(PACKAGING))
 
-SKILLS = ("toolpath-cam-apply", "toolpath-cam-plan")
+# The skills this repository ships, so a fake release installs the real set.
+SKILLS = skill_names(Path(__file__).resolve().parents[2] / "skills")
 PYTHON_VERSION = "3.13.16"
 
 

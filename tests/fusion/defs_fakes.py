@@ -56,6 +56,20 @@ class UserInterface(Base):
     def terminateActiveCommand(self) -> bool:
         return bool()
 
+class Appearances(Base):
+    @property
+    def count(self) -> int:
+        return int()
+    def item(self, index: int) -> Appearance:
+        return Appearance()
+
+class Appearance(Base):
+    @property
+    def name(self) -> str:
+        return str()
+    def deleteMe(self) -> bool:
+        return bool()
+
 class ObjectCollection(Base):
     @staticmethod
     def create() -> ObjectCollection:
@@ -195,6 +209,9 @@ class Design(core.Base):
     @property
     def rootComponent(self) -> Component:
         return Component()
+    @property
+    def appearances(self) -> core.Appearances:
+        return core.Appearances()
     @property
     def pmiSettings(self) -> core.Base:
         return core.Base()

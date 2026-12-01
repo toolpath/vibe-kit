@@ -126,6 +126,37 @@ def test_each_hazard_rule_fires_and_stays_quiet(rule: str, index: ApiIndex) -> N
     assert rule not in _ids(quiet, index, mode)
 
 
+@pytest.mark.parametrize(
+    ("code", "fires"),
+    [
+        ("design.rootComponent.bRepBodies.item(0).deleteMe()", True),
+        ("bodies = [design.rootComponent.bRepBodies.item(i) for i in range(2)]\n"
+         "for b in bodies:\n    b.deleteMe()", True),
+        ("x = something()\nx.deleteMe()", True),
+        ("design.appearances.item(0).deleteMe()", False),
+        ("named = [design.appearances.item(i) for i in range(design.appearances.count)]\n"
+         "for a in named:\n    a.deleteMe()", False),
+        ("for a in (design.appearances.item(i) for i in range(2)):\n    a.deleteMe()",
+         False),
+    ],
+)  # fmt: skip
+def test_deleting_is_flagged_on_design_objects_and_unknowns_only(
+    code: str, fires: bool, index: ApiIndex
+) -> None:
+    # Live 2026-12-01: deleting unused appearances after colouring faces was
+    # warned as deleting selected geometry.
+    assert ("delete_selected_geometry" in _ids(code, index, "write")) is fires
+
+
+def test_comprehension_targets_stay_in_the_comprehension(index: ApiIndex) -> None:
+    code = (
+        "a = something()\n"
+        "named = [a for a in [design.appearances.item(0)]]\n"
+        "a.deleteMe()\n"
+    )
+    assert "delete_selected_geometry" in _ids(code, index, "write")
+
+
 def test_hazard_messages_name_the_safe_way_and_the_registry_row(
     index: ApiIndex,
 ) -> None:

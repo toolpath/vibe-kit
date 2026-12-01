@@ -52,35 +52,35 @@ def test_installs_lists_and_records_then_keeps_edits(
     installed: Kit, capsys: pytest.CaptureFixture[str]
 ) -> None:
     claude, codex, flags = _dirs(installed.tmp)
-    extra = installed.layout.skills_source("0.1.0") / "toolpath-fusion-python"
+    # A skill the release gained after setup ran.
+    extra = installed.layout.skills_source("0.1.0") / "toolpath-cam-extra"
     extra.mkdir()
     (extra / "SKILL.md").write_text("---\nname: x\n---\nRun {{CAMKIT}} api search\n")
     status = cli.main(["install-skills", *flags, "--yes"])
     out = capsys.readouterr().out
     assert status == 0
-    assert f"Claude Code: {claude / 'toolpath-fusion-python'}" in out
+    assert f"Claude Code: {claude / 'toolpath-cam-extra'}" in out
     assert f"installed: {codex / 'toolpath-cam-plan'}" in out
-    text = (claude / "toolpath-fusion-python" / "SKILL.md").read_text()
+    text = (claude / "toolpath-cam-extra" / "SKILL.md").read_text()
     assert "{{CAMKIT}}" not in text and "bin/camkit" in text
     record = read_installed(installed.layout.installed_file)
     assert record is not None
     paths = {s.tree.path for s in record.skills}
     assert (
-        claude / "toolpath-fusion-python" in paths
-        and codex / "toolpath-cam-apply" in paths
+        claude / "toolpath-cam-extra" in paths and codex / "toolpath-cam-apply" in paths
     )
     assert (
         installed.claude_skills / "toolpath-cam-plan" in paths
     )  # setup's copies stay owned
 
-    edited = codex / "toolpath-fusion-python" / "SKILL.md"
+    edited = codex / "toolpath-cam-extra" / "SKILL.md"
     edited.write_text("mine\n")
     (extra / "SKILL.md").write_text("---\nname: x\n---\nnew text\n")
     status, body = _json(capsys, "install-skills", *flags, "--yes")
     messages = body["data"]["messages"]  # type: ignore[index]
     assert status == 0 and edited.read_text() == "mine\n"
-    assert f"kept_edited: {codex / 'toolpath-fusion-python'}" in messages
-    assert "new text" in (claude / "toolpath-fusion-python" / "SKILL.md").read_text()
+    assert f"kept_edited: {codex / 'toolpath-cam-extra'}" in messages
+    assert "new text" in (claude / "toolpath-cam-extra" / "SKILL.md").read_text()
 
 
 def test_nothing_is_written_without_confirmation(

@@ -132,15 +132,17 @@ note. Report each one as a Toolpath-side gap or a refused operation, not as an i
 Generation reports `valid`, `empty` (not a success), `stale`, `invalid`, `no_toolpath`, `suppressed`,
 `generating`, `missing` or `timeout` (a rerun polls, never relaunches) per operation, with Fusion's
 warning text: a warning is not an error (plate A's adaptive: "Top height is below the stock ...",
-because tp-rs's heights assume the faced stock). Report every warning.
+because tp-rs's heights assume the faced stock). Report every warning. `verify_job.py` is read-only:
+owned operations, edits since apply, path states, unfinished edits, copies and kit notes. It checks
+the kit's records, not the motion: for gouges, uncut surface and how far Fusion's motion strays from
+the plan's, use the `toolpath-cam-verify` skill (`check_motion.py`) once the paths are generated.
 
 An adaptive or pocket rough in a setup after the first that comes back `empty` is most likely stock
 an earlier setup already cleared (Fusion's continued stock): the result says "empty on continued
 stock", with Toolpath's own cutting length for it, and it is not counted as a failure. Check it with
 `check_motion.py` (no uncut region named for it confirms it); a long Toolpath cut means the two stock
 models disagree. Do not report it as a translation failure. An empty rough in the first setup (box
-stock) stays a failure. `verify_job.py` is read-only:
-owned operations, edits since apply, path states, unfinished edits, copies and kit notes.
+stock) stays a failure.
 
 ### Fix what Fusion flags, one round
 
@@ -202,7 +204,7 @@ object is verifiably gone; the next apply recreates each exactly once. Nothing i
   identical, and Fusion's machining time differs. Quote Toolpath's time.
 - Nothing was simulated or posted for a machine and no fixture is modelled. Never call the document
   ready to run: it is a programmed draft for a programmer to review. For a gouge and coverage check of
-  what Fusion generated, use the verify skill.
+  what Fusion generated, use the `toolpath-cam-verify` skill.
 
 ## Hazards that cost a part or a Fusion session
 

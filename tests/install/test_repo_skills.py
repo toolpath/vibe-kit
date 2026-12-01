@@ -20,7 +20,12 @@ SUBS = sk.Substitutions(
 
 def test_every_shipped_skill_renders_without_placeholders() -> None:
     names = sk.skill_names(SKILLS)
-    assert "toolpath-fusion-python" in names and "toolpath-cam-apply" in names
+    assert names == (
+        "toolpath-cam-apply",
+        "toolpath-cam-plan",
+        "toolpath-cam-verify",
+        "toolpath-fusion-python",
+    )
     for name in names:
         rendered = sk.render(SKILLS / name, SUBS)
         assert all(b"{{CAMKIT" not in data for data in rendered.values()), name
@@ -48,3 +53,9 @@ def test_the_plan_and_apply_skills_point_to_fusion_python() -> None:
         text = (SKILLS / name / "SKILL.md").read_text()
         assert "toolpath-fusion-python" in text, name
         assert "never tell the user it cannot be done" in text.lower(), name
+
+
+def test_the_apply_skill_sends_motion_checks_to_verify() -> None:
+    text = (SKILLS / "toolpath-cam-apply" / "SKILL.md").read_text()
+    section = text.split("## 7. ", 1)[1].split("\n## 8. ", 1)[0]
+    assert "toolpath-cam-verify" in section and "check_motion.py" in section
