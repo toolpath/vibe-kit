@@ -99,7 +99,7 @@ def test_other_directions_reuse_only_the_part_and_refresh_spends(
     engine.analyze(source)
     engine.identity()
     before = calls(fake)
-    other = engine.analysis_status(source, directions=[Vec3(1, 1, 0)])
+    other = engine.analysis_status(source, directions=[Vec3(0, -1, 0)])
     assert (other.state, other.metered) == ("would_reuse_part_only", True)
     assert other.part_id is not None
     again = engine.analysis_status(source, refresh=True)

@@ -106,6 +106,26 @@ def test_direction_along_none_and_ambiguous() -> None:
     assert "directions=" in e.value.message
 
 
+def test_directions_a_plan_can_state_and_what_can_be_added() -> None:
+    # vibe-kit f634300's known answer: a discovered direction that is already a
+    # candidate is not offered again.
+    up, down, side = Vec3(0, 1, 0), Vec3(0, -1, 0), Vec3(1, 0, 0)
+    r = replace(
+        report(down, up), added_directions=(up,), discovered_directions=(down, side, up)
+    )
+    d = r.directions()
+    assert (d.preparation_id, d.candidates, d.added, d.can_add) == (
+        "prep",
+        (down, up),
+        (up,),
+        (side,),
+    )
+    assert report().directions().can_add == ()
+    near = replace(report(up), discovered_directions=(Vec3(0, 1, 1e-7),))
+    assert near.directions().can_add == ()
+    assert "can add: 1\n  (1, 0, 0)" in d.summary()
+
+
 def test_shortfalls_truthiness() -> None:
     assert not plan().shortfalls
     assert plan(unmachined=("00ab",)).shortfalls

@@ -3,7 +3,8 @@
 How to change what a plan is asked for with the kit, and what was learned about each change
 (Engine API 1.49.0, 2026-11-30). Every change is a new metered plan: change one input per run and
 compare with `first.compare(other).summary()`. All lengths are mm; directions are part-space unit
-vectors that must be candidate directions of the report (`report.direction_along(v)`).
+vectors that must be candidate directions of the report (`report.direction_along(v)`). Any other
+direction can be added to the part first (see "A direction the part does not list").
 
 | To change | Where |
 | --- | --- |
@@ -13,6 +14,7 @@ vectors that must be candidate directions of the report (`report.direction_along
 | Vise, vacuum table, or nothing | `workholding` |
 | The first setup's direction; the planner adds the rest | `job.plan(..., start_directions=[d])` |
 | Exactly these setups and no others | `job.plan(..., only_directions=[d1, d2])` |
+| A setup in a direction the report does not list | `directions.py --add X Y Z`, then plan from that report |
 | Real tools from a Fusion library | `[library]` |
 
 Fields and units: `shop-inputs.md`.
@@ -61,6 +63,38 @@ Not every listed feature can be cut. A wall that meets another face in a sharp i
 the tool axis cannot be finished with a round tool, and a wall the full depth of the part may be
 beyond every tool in the crib. The plan leaves it unmachined without saying why. Try the opposite
 direction, another reading of the same face, or a longer tool before calling it impossible.
+
+## A direction the part does not list
+
+`report.candidate_directions` are only the directions the analysis chose to look from. The Engine
+plans from any direction once the part has been analyzed from it:
+
+```sh
+camkit run --document HANDLE <skill>/recipes/directions.py                 # candidates, added, can add
+camkit run --document HANDLE <skill>/recipes/directions.py --add 0 1 0     # dry run: what it costs
+camkit run --document HANDLE <skill>/recipes/directions.py --add 0 1 0 --go
+```
+
+`--add` takes any length (part space; `--world` for a Fusion world direction) and can be repeated.
+With `--go` it analyzes the part again from those directions (metered, 1 analysis), prints the new
+lists and says which became candidates. In a script it is
+`job.engine.analyze(source.step, directions=[d])`. Then:
+
+- Plan from the report that has the direction. `job.engine.analyze(source.step)` without
+  `directions` returns the analysis recorded for that request, from before the add; the same
+  `directions` again return the new one without paying.
+- Copy the direction from the candidates as served (`report.direction_along(v)`). One added as the
+  opposite of an existing direction is stored as the exact opposite, and one whose analysis fails,
+  or that lies within 0.1° of a direction the part has, adds nothing (the recipe refuses the
+  second before spending).
+- Read the features again before planning: the new direction brings features of its own, and the
+  report's `preparationId` may change. Read them from the new report (`report.features`,
+  `job.engine.datasheets(report, ids)`); `list_features.py` and `plan_top_first.py` read the
+  analysis without added directions.
+- A face normal is the usual thing to add: "cut this face square on" is that face's normal, which
+  Fusion gives for a picked face (world: `--world`).
+- The part keeps an added direction for good (every later analysis and plan looks from it too),
+  and takes at most 12. Add what the request needs, not every direction under "can add".
 
 ## Real tools from a Fusion library
 

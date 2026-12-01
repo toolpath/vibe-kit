@@ -51,10 +51,11 @@ STEP-only work runs without a document: `{{CAMKIT}} run <skill>/recipes/analyze_
 
 Recipes: `inspect_open_part.py` (live, no Engine), `analyze_step.py` (STEP only), `plan_top_first.py`
 (top-only plan, alternative, comparison), `list_features.py` (filter by type/diameter/direction),
+`directions.py` (the directions a plan can state; `--add` adds one to the part),
 `calculate_toolpaths.py` (the CAM export apply needs), `query_maps.py` (what a face, region,
 feature, action, operation or tool maps to; unmetered). The recipes that can spend
-(`plan_top_first.py`, `list_features.py`, `analyze_step.py`, `calculate_toolpaths.py`) spend only
-with `--go`: see §6.
+(`plan_top_first.py`, `list_features.py`, `directions.py`, `analyze_step.py`,
+`calculate_toolpaths.py`) spend only with `--go`: see §6.
 
 ## 4. Shop inputs: load them, ask for what is missing
 
@@ -91,8 +92,9 @@ print(first.compare(alternative).summary(limit=10))
 
 - `only_directions` allows only the named setups; `start_directions` seeds them and lets the
   planner append more; omit both for an unrestricted plan. Never pass both.
-- `direction_not_candidate`: the report lacks that direction. Offer a new analysis with
-  `directions=[...]` (metered); never silently widen the request.
+- `direction_not_candidate`: the report lacks that direction. Offer to add it to the part
+  (`directions.py --add`, metered; the part keeps it) and plan from the report that has it; never
+  silently widen the request. See "A direction the part does not list" in `request-recipes.md`.
 - A difference is attributed to a second setup only when the comparison says exactly one was appended.
 - The crib is the `[library]` library, else the document's own; omit `crib=`. It is uploaded once
   per content. A changed library is a new crib, so the next `job.plan` is a new (metered) plan.
@@ -210,6 +212,7 @@ Scripts and `--json` commands report a stable `code` (and `choices` when there i
 | `job_failed`, `indeterminate` | Report it with ids; start a new attempt only if the user asks. |
 | `would_spend`, `toolpaths_required` | Nothing was spent. Say what the step costs; with the user's go rerun with `--go`. |
 | `direction_not_candidate`, `plan_widened` | Offer a new analysis with `directions=[...]` (metered); never widen silently. |
+| `non_unit_direction`, `too_many_directions` | Normalize the direction; a part takes at most 12 added. Add only what the request needs. |
 | `kernel_mismatch`, `region_space_unverified` | Plan and report disagree: replanning is metered; ask. |
 | `stale_map`, `report_mismatch` | The body or report changed: capture or analyze again, not retry. |
 | `terminal_required` | `auth set` needs the user's own terminal. |

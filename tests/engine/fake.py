@@ -28,6 +28,8 @@ PREPARATION = "abc123"
 TOP = {"x": 0.0, "y": 0.0, "z": 1.0}
 SIDE = {"x": 1.0, "y": 0.0, "z": 0.0}
 BOTTOM = {"x": 0.0, "y": 0.0, "z": -1.0}
+FRONT = {"x": 0.0, "y": -1.0, "z": 0.0}
+"""Found on the part but not a candidate until added."""
 NOW = "2026-11-27T00:00:00+00:00"
 
 
@@ -118,6 +120,8 @@ class FakeEngine:
     idempotent: dict[str, httpx.Response] = field(default_factory=dict)
     toolpaths: dict[str, str] = field(default_factory=dict)  # plan -> job
     cam_export: bytes | None = b"PK-synthetic-export"
+    added: dict[str, list[dict[str, float]]] = field(default_factory=dict)  # part
+    job_added: dict[str, list[dict[str, float]]] = field(default_factory=dict)
 
     @property
     def transport(self) -> httpx.MockTransport:
@@ -270,8 +274,13 @@ class FakeEngine:
             return problem(409, "part_source_not_uploaded")
 
         def make() -> httpx.Response:
+            # Like the Engine: the part keeps every direction added, once.
+            asked = json.loads(r.content).get("directions", []) if r.content else []
+            have = self.added.setdefault(pid, [])
+            have += [d for d in asked if d not in have]
             jid = str(uuid.uuid4())
             self.jobs[jid] = self._job(jid, pid, product="part")
+            self.job_added[jid] = list(have)
             return httpx.Response(
                 202, json={"jobId": jid, "partId": pid, "status": "queued"}
             )
@@ -297,6 +306,10 @@ class FakeEngine:
 
     def part_json(self, pid: str, job_id: str) -> dict[str, object]:
         job = self.jobs[job_id]
+        added = self.job_added.get(job_id, [])
+        # A direction the part has already adds nothing to the candidates.
+        candidates = [TOP, SIDE, BOTTOM]
+        candidates += [d for d in added if d not in candidates]
         feats = []
         for i in range(self.n_features):
             direction = SIDE if i == 2 else TOP
@@ -330,9 +343,9 @@ class FakeEngine:
             "units": {"length": "mm", "angle": "deg"},
             "regions": regions,
             "features": feats,
-            "candidateDirections": [TOP, SIDE, BOTTOM],
-            "discoveredDirections": [TOP, SIDE, BOTTOM],
-            "addedDirections": [],
+            "candidateDirections": candidates,
+            "discoveredDirections": [TOP, SIDE, BOTTOM, FRONT],
+            "addedDirections": added,
             "directionZBounds": None,
             "boundingBox": {
                 "lower": {"x": 0, "y": 0, "z": -10},

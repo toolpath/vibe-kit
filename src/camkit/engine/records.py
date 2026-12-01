@@ -218,6 +218,39 @@ class Features(Records[FeatureId, Feature]):
         return tuple(self._by_tag)
 
 
+SERVED_DIRECTION_TOL = 1e-6
+"""Two served directions closer than this (chord length) are the same one."""
+
+
+@dataclass(frozen=True, slots=True)
+class Directions:
+    """The directions of one analysis.
+
+    ``candidates`` are the directions a plan can state, exact as served.
+    ``added`` are those of them added to the part. ``can_add`` are the other
+    directions the analysis found on the part; ``analyze(..., directions=[d])``
+    makes one a candidate, as it does any other unit direction.
+    """
+
+    preparation_id: str | None
+    candidates: tuple[Vec3, ...]
+    added: tuple[Vec3, ...]
+    can_add: tuple[Vec3, ...]
+
+    def summary(self, limit: int = 10) -> str:
+        lines = [f"preparationId {self.preparation_id}"]
+        for name, vs in (
+            ("candidate", self.candidates),
+            ("added", self.added),
+            ("can add", self.can_add),
+        ):
+            lines.append(f"{name}: {len(vs)}")
+            lines += [f"  {fmt_vec(v)}" for v in vs[: max(0, limit)]]
+            if len(vs) > limit:
+                lines.append(f"  ... {len(vs) - limit} more")
+        return "\n".join(lines)
+
+
 @dataclass(frozen=True, slots=True)
 class Report:
     """One analysis result of one part, pinned by part, job and report ids."""
@@ -248,6 +281,22 @@ class Report:
     def feature(self, key: FeatureId | FeatureTag) -> Feature:
         """Look up a feature by its id or (unique) tag."""
         return self.features[key]
+
+    def directions(self) -> Directions:
+        """What a plan can state, what was added, and what else can be added."""
+
+        def known(d: Vec3) -> bool:
+            return any(
+                (d - c).length() < SERVED_DIRECTION_TOL
+                for c in self.candidate_directions
+            )
+
+        return Directions(
+            preparation_id=self.preparation_id,
+            candidates=self.candidate_directions,
+            added=self.added_directions,
+            can_add=tuple(d for d in self.discovered_directions if not known(d)),
+        )
 
     def direction_along(self, v: Vec3, tolerance_deg: float = 0.1) -> Vec3:
         """The exact served candidate direction within ``tolerance_deg`` of ``v``.

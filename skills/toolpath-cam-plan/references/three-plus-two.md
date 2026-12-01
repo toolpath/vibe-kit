@@ -20,9 +20,11 @@ So tell the planner which direction comes first, which it may use, and leave the
 
 Ask, or state your assumption, for each hold: which face is it held on, and which directions can the
 machine reach from there? Held on its -Y side on a trunnion, the part is reachable from +Y and the
-four sides (+X, -X, +Z, -Z); -Y is not. Only the report's candidate directions can be used
-(`report.candidate_directions`); many parts serve just the six axis directions, which limits tilts
-to 90°.
+four sides (+X, -X, +Z, -Z); -Y is not. A tilt must be one of the report's candidate directions
+(`report.candidate_directions`), but any direction can be made one: `directions.py --add X Y Z`
+adds it to the part (see "A direction the part does not list" in `request-recipes.md`), and the
+plan is then made from that report. Add the tilts the hold needs, such as a face's normal, or the
+hold's own direction for a zero-tilt cut.
 
 ## Step 2: write the request
 
@@ -104,5 +106,5 @@ setup with a tool orientation per tilt; say so, and offer the plan setups as sep
   part can be held where you assumed.
 - The planner does not know the orientations share a hold, so it does not minimise re-orientations
   or tool changes across them.
-- Only the part's candidate directions are available as tilts.
+- A tilt outside the report's candidate directions has to be added to the part first.
 - Machining time per hold is the sum of its orientations; tilt and positioning time is not counted.

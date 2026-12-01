@@ -690,3 +690,49 @@ def test_plan_recipe_spends_nothing_without_go(
     out = capsys.readouterr().out
     assert "METERED next" not in out and "== top only" in out
     assert [engine.count(r) for r in spent] == paid
+
+
+def test_directions_recipe_lists_adds_and_spends_only_with_go(
+    fusion: FakeFusion,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    engine = FakeEngine()
+    real = Workspace.active
+
+    def active(*args: Any, **kwargs: Any) -> Workspace:
+        return real(*args, engine_factory=engine_factory(engine), **kwargs)
+
+    monkeypatch.setattr(Workspace, "active", staticmethod(active))
+    recipe = _plan_recipe("directions")
+
+    assert recipe.main([]) == 0
+    assert "METERED next: 1 analysis" in capsys.readouterr().out
+    assert engine.count("update_part") == 0
+    assert recipe.main(["--go"]) == 0
+    out = capsys.readouterr().out
+    assert "candidates (a plan can state these): 3" in out
+    assert "can add (found on the part): 1\n  part (0, -1, 0)" in out
+
+    # Near a candidate: refused before anything is spent.
+    assert recipe.main(["--add", "0", "0", "5", "--go"]) == 2
+    assert "within 0.1 deg of candidate (0, 0, 1)" in capsys.readouterr().err
+    assert recipe.main(["--add", "0", "0", "0", "--go"]) == 2
+    assert "zero_vector" in capsys.readouterr().err
+    assert engine.count("update_part") == 1
+
+    assert recipe.main(["--add", "0", "-3", "0"]) == 0
+    out = capsys.readouterr().out
+    assert "METERED next: 1 analysis from 1 added direction(s)" in out
+    assert engine.count("update_part") == 1
+    assert recipe.main(["--add", "0", "-3", "0", "--go"]) == 0
+    out = capsys.readouterr().out
+    assert engine.of("update_part")[1].json() == {
+        "directions": [{"x": 0.0, "y": -1.0, "z": 0.0}]
+    }
+    assert "added to the part: 1" in out and "(0, -1, 0): candidate (0, -1, 0)" in out
+    assert "directions=[Vec3(0.0, -1.0, 0.0)]" in out
+
+    assert recipe.main(["--add", "0", "-1", "0"]) == 0  # recorded: no new spend
+    assert "METERED next" not in capsys.readouterr().out
+    assert engine.count("update_part") == 2

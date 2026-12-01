@@ -11,7 +11,8 @@ import httpx
 import pytest
 
 from camkit.engine import JobFailed, JobWaitInterrupted, SqliteReceiptStore
-from camkit.errors import EngineError
+from camkit.errors import EngineError, InvalidInput
+from camkit.geometry import Vec3
 
 from .conftest import Opener
 from .fake import API_KEY, KERNEL, PREPARATION, Crash, FakeEngine, feature_id, problem
@@ -80,14 +81,54 @@ def test_identical_digest_reuses_part_and_analysis(
     assert fake.count("get_part") == 2  # the new session re-reads (reauthorizes)
     assert again.report_id == first.report_id
 
-    from camkit.geometry import Vec3
-
     open_engine(store).analyze(source, directions=[Vec3(0.6, 0.8, 0.0)])
     assert fake.count("create_part") == 1  # same part
     assert fake.count("update_part") == 2  # different analysis request
     assert fake.of("update_part")[1].json() == {
         "directions": [{"x": 0.6, "y": 0.8, "z": 0.0}]
     }
+
+
+def test_added_directions_are_kept_and_reused_per_request(
+    fake: FakeEngine, open_engine: Opener, source: Path
+) -> None:
+    engine = open_engine()
+    front = Vec3(0, -1, 0)
+    plain = engine.analyze(source)
+    assert front in plain.directions().can_add
+    added = engine.analyze(source, directions=[front])
+    assert added.direction_along(front) == front
+    assert added.directions().added == (front,)
+    assert front not in added.directions().can_add
+    # The plain request is reused as recorded, without the added direction:
+    # pass the same directions again for the report that has it.
+    assert engine.analyze(source).report_id == plain.report_id
+    assert engine.analyze(source, directions=[front]).report_id == added.report_id
+    assert fake.count("update_part") == 2
+
+
+@pytest.mark.parametrize(
+    ("directions", "code"),
+    [
+        ([Vec3(0, 2, 0)], "non_unit_direction"),
+        ([Vec3(0, 0, 0)], "non_unit_direction"),
+        ([Vec3(0, 0, 1)] * 13, "too_many_directions"),
+    ],
+)
+def test_bad_directions_are_refused_before_any_request(
+    fake: FakeEngine,
+    open_engine: Opener,
+    source: Path,
+    directions: list[Vec3],
+    code: str,
+) -> None:
+    engine = open_engine()
+    with pytest.raises(InvalidInput) as e:
+        engine.analyze(source, directions=directions)
+    assert e.value.code == code
+    with pytest.raises(InvalidInput):
+        engine.analysis_status(source, directions=directions)
+    assert fake.seen == []
 
 
 def test_presigned_urls_and_keys_never_reach_the_store(

@@ -80,7 +80,7 @@ PY
 - Scripts that need no document (`analyze_step.py part.step`) run without `--document` and work with
   Fusion closed.
 - Plan skill recipes: `inspect_open_part.py`, `analyze_step.py`, `plan_top_first.py`,
-  `list_features.py`, `calculate_toolpaths.py`, `query_maps.py`. Apply skill recipes:
+  `list_features.py`, `directions.py`, `calculate_toolpaths.py`, `query_maps.py`. Apply skill recipes:
   `apply_setup.py`, `verify_job.py`, `recover_moved_occurrence.py`, `recover_changed_library.py`,
   `recover_uncertain_write.py`. Read a recipe before running it.
 
@@ -110,8 +110,8 @@ first of: script argument, `shop.toml`, measured setup. Fields and units:
 Every new `engine.analyze`, `job.plan` and `job.calculate_toolpaths` is a metered job. Datasheets,
 uploads, the analysis mesh, maps and reads of earlier results are not.
 
-- The recipes that can spend (`plan_top_first.py`, `list_features.py`, `analyze_step.py`,
-  `calculate_toolpaths.py`) spend only with `--go`. Without it they reuse recorded results, print
+- The recipes that can spend (`plan_top_first.py`, `list_features.py`, `directions.py`,
+  `analyze_step.py`, `calculate_toolpaths.py`) spend only with `--go`. Without it they reuse recorded results, print
   the status and stop at the first metered step with what it costs. Run without `--go` first, tell
   the user the cost, and add `--go` only after they agree.
 - Identical inputs in a workspace reuse the recorded result. Changing one shop input replans without

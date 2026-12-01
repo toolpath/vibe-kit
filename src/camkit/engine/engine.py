@@ -105,6 +105,9 @@ MAPPING_VERSION = 1
 """Bumped when the kit's request mapping changes, so old receipts don't match."""
 DATASHEET_CHUNK = 25
 MAX_ADDED_DIRECTIONS = 12
+"""The most directions a part may have added, in one request or in all."""
+UNIT_DIRECTION_TOL = 1e-4
+"""How far an added direction's length may be from 1: the Engine refuses more."""
 PEER_LEASE_S = 120.0
 LIBRARY_EXPIRY_MARGIN = timedelta(minutes=10)
 MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024
@@ -801,6 +804,14 @@ class Engine:
 
         Identical bytes reuse the same part and, for the same ``directions``,
         the same analysis. ``refresh=True`` runs (and pays for) a new analysis.
+
+        ``directions`` (unit vectors, part space) are added to the part for good:
+        this analysis and every later analysis and plan of the part look from
+        them too, and each becomes a candidate unless it is within 0.1 deg of a
+        direction the part has or its analysis fails. Read the served vectors
+        back with ``report.direction_along``. A later call with other
+        ``directions`` (or none) returns the analysis recorded for that call,
+        so pass the same ones again to reuse this report.
         """
         path = Path(source)
         return self._run(lambda: self._analyze(path, tuple(directions), refresh))
@@ -817,7 +828,17 @@ class Engine:
                 "source_unreadable", f"Cannot read {path.name}: {e.strerror}"
             ) from e
         if len(directions) > MAX_ADDED_DIRECTIONS:
-            raise InvalidInput("too_many_directions", "At most 12 added directions")
+            raise InvalidInput(
+                "too_many_directions",
+                f"A part takes at most {MAX_ADDED_DIRECTIONS} added directions",
+            )
+        for d in directions:
+            if not d.is_unit(UNIT_DIRECTION_TOL):
+                raise InvalidInput(
+                    "non_unit_direction",
+                    f"Direction {fmt_vec(d)} has length {d.length():.6g}; pass "
+                    "a unit vector (Vec3.normalized())",
+                )
         return data, sha256_hex(data), path.suffix.lower() or ".step"
 
     async def _part(
