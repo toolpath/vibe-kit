@@ -186,10 +186,19 @@ def resolve_base_url(explicit: str | None = None) -> str:
     return os.environ.get(BASE_URL_ENV, "").strip() or DEFAULT_BASE_URL
 
 
+_LOOPBACK = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
 def _origin(base_url: str) -> str:
     parts = urlsplit(base_url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise InvalidInput("invalid_base_url", "base_url must be an http(s) URL")
+    if parts.scheme == "http" and parts.hostname.lower() not in _LOOPBACK:
+        # The API key would cross the network in clear.
+        raise InvalidInput(
+            "invalid_base_url",
+            "base_url must use https unless it is localhost, 127.0.0.1 or ::1",
+        )
     try:
         number = parts.port
     except ValueError as e:

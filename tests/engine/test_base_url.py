@@ -51,3 +51,20 @@ def test_default_port_is_the_same_origin() -> None:
     )
     with pytest.raises(InvalidInput):
         Engine.open(base_url="http://localhost:99999")
+
+
+@pytest.mark.parametrize(
+    "url", ["http://127.0.0.1:3000", "http://[::1]:3000/", "http://LOCALHOST"]
+)
+def test_plain_http_is_allowed_on_loopback(url: str) -> None:
+    assert Engine.open(base_url=url).api_origin.startswith("http://")
+
+
+@pytest.mark.parametrize(
+    "url", ["http://api.toolpath.com", "http://10.0.0.5:3000", "http://localhost.evil"]
+)
+def test_plain_http_elsewhere_is_refused(url: str) -> None:
+    """The API key would cross the network in clear."""
+    with pytest.raises(InvalidInput) as e:
+        Engine.open(base_url=url)
+    assert e.value.code == "invalid_base_url"
