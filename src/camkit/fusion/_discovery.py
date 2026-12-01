@@ -54,6 +54,8 @@ class HostHello:
     """A development add-in (``.camkit-dev``: the fixture modelling tools)."""
     api_defs: str | None = None
     """The running build's API definition folder, when the add-in reports it."""
+    addin_path: str | None = None
+    """The folder the running add-in was loaded from, when it reports it."""
 
 
 def _port(value: object, path: str) -> int:
@@ -183,6 +185,7 @@ def parse_hello(raw: Mapping[str, object]) -> HostHello:
         ),
         dev=opt(raw, "dev", "hello", boolean) or False,
         api_defs=opt(raw, "api_defs", "hello", string),
+        addin_path=opt(raw, "addin_path", "hello", string),
     )
 
 

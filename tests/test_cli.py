@@ -336,7 +336,7 @@ def test_doctor_shows_the_api_origin_from_the_environment(
     assert _checks(_data(body))["engine"]["code"] == "invalid_base_url"
 
 
-def _pending_install(home: Path, version: str, previous: str) -> None:
+def _pending_install(home: Path, version: str, previous: str) -> Path:
     """An upgraded install waiting for its Fusion handshake."""
     from camkit.install.state import Installed, OwnedTree, write_installed
 
@@ -356,13 +356,14 @@ def _pending_install(home: Path, version: str, previous: str) -> None:
         ),
     )
     (home / "active.json").write_text(f'{{"version": "{version}"}}\n')
+    return addin
 
 
 def test_doctor_confirms_the_install_when_its_addin_answers(
     home: Path, fusion: FakeFusion, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # Live 2026-11-30: doctor's handshake left the install pending forever.
-    _pending_install(home, "0.1.0", "0.0.9")
+    fusion.host.addin_path = str(_pending_install(home, "0.1.0", "0.0.9"))
     (home / "runtime" / "addin.log").write_text("2026-11-30 start ok\n")
     status, body = _json(capsys, "doctor", "--json")
     checks = _checks(_data(body))
@@ -392,15 +393,40 @@ def test_doctor_warns_when_a_release_install_answers_with_a_dev_addin(
 ) -> None:
     # Live 2026-11-30: repair left a developer's dev add-in in place over the
     # release install, and doctor reported it healthy.
-    _pending_install(home, "0.1.0", "0.0.9")
-    status, body = _json(capsys, "doctor", "--json")
-    assert "addin" not in _checks(_data(body))
+    fusion.host.addin_path = str(_pending_install(home, "0.1.0", "0.0.9"))
     fusion.host.dev = True
     status, body = _json(capsys, "doctor", "--json")
     checks = _checks(_data(body))
     assert status == 0 and checks["addin"]["status"] == "warn"
     assert checks["addin"]["detail"].startswith("development add-in loaded")
     assert checks["fusion"]["instances"][0]["dev"] is True
+    # Review r1: a dev add-in of the same version confirmed the pending release
+    # and pruned the rollback release, though the release add-in never answered.
+    assert (
+        checks["install"]["status"] == "warn" and "confirmed" not in checks["install"]
+    )
+    assert checks["install"]["state"]["pending_confirmation"] is True
+    assert sorted(p.name for p in (home / "releases").iterdir()) == ["0.0.9", "0.1.0"]
+    fusion.host.dev = False
+    status, body = _json(capsys, "doctor", "--json")
+    assert "addin" not in _checks(_data(body))
+    assert _checks(_data(body))["install"]["confirmed"] is True
+
+
+@pytest.mark.parametrize("reported", [None, "elsewhere"])
+def test_doctor_confirms_nothing_from_an_addin_it_cannot_match(
+    home: Path,
+    fusion: FakeFusion,
+    capsys: pytest.CaptureFixture[str],
+    reported: str | None,
+) -> None:
+    _pending_install(home, "0.1.0", "0.0.9")
+    fusion.host.addin_path = None if reported is None else str(home / reported)
+    status, body = _json(capsys, "doctor", "--json")
+    install = _checks(_data(body))["install"]
+    assert status == 0 and install["status"] == "warn" and "confirmed" not in install
+    assert "not confirmed" in install["detail"]
+    assert sorted(p.name for p in (home / "releases").iterdir()) == ["0.0.9", "0.1.0"]
 
 
 def test_version(capsys: pytest.CaptureFixture[str]) -> None:

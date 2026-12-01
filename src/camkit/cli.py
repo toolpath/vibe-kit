@@ -403,6 +403,7 @@ def _check_fusion_records(runtime: Path) -> Check:
                 "python": hello.python,
                 "capabilities": len(hello.capabilities),
                 "dev": hello.dev,
+                "addin_path": hello.addin_path,
             }
         )
     data: dict[str, object] = {
@@ -510,20 +511,23 @@ def _check_engine() -> Check:
 def _confirm_install(install: Check, fusion: Check) -> tuple[Check, Check]:
     """Match the running add-in to the installed release.
 
-    A handshake from the installed version confirms a pending setup, which
-    prunes the release kept for rollback. Any other running version means
-    Fusion still runs the previous add-in.
+    Only the installed release add-in confirms a pending setup, which prunes
+    the release kept for rollback: a release (not development) add-in of the
+    installed version, loaded from the folder setup installed it to. Any
+    other running version means Fusion still runs the previous add-in; an
+    answer that cannot be matched to the installed add-in confirms nothing.
     """
     state = install.data.get("state")
     if fusion.status != "ok" or not isinstance(state, dict) or not state["installed"]:
         return install, fusion
     version = state["version"]
     instances = fusion.data.get("instances")
-    running = {
-        str(i["addin_version"])
+    compatible = [
+        i
         for i in (instances if isinstance(instances, list) else [])
         if isinstance(i, dict) and i.get("compatible") is True
-    }
+    ]
+    running = {str(i["addin_version"]) for i in compatible}
     if version not in running:
         detail = (
             f"Fusion runs add-in {', '.join(sorted(running))}, but {version} is "
@@ -533,11 +537,28 @@ def _confirm_install(install: Check, fusion: Check) -> tuple[Check, Check]:
         return install, Check("fusion", "warn", detail, fusion.data)
     if not state["pending_confirmation"]:
         return install, fusion
+    addin = state.get("addin")
+    installed_at = addin.get("path") if isinstance(addin, dict) else None
+    release = [
+        i
+        for i in compatible
+        if i.get("dev") is False
+        and str(i["addin_version"]) == version
+        and isinstance(installed_at, str)
+        and _same_folder(i.get("addin_path"), installed_at)
+    ]
+    if not release:
+        detail = (
+            f"{install.detail}; not confirmed: the add-in that answered is not the "
+            f"installed release add-in ({installed_at}). Restart Fusion and run "
+            "doctor again."
+        )
+        return Check("install", "warn", detail, install.data), fusion
     from camkit import install as install_module
 
     try:
         env = _install_env()
-        install_module.confirm(env, addin_version=str(version))
+        install_module.confirm(env, addin_version=str(release[0]["addin_version"]))
         state = install_module.status(env)
     except CamKitError as e:
         detail = (
@@ -546,6 +567,17 @@ def _confirm_install(install: Check, fusion: Check) -> tuple[Check, Check]:
         return Check("install", "warn", detail, install.data), fusion
     detail = f"{install.detail}; confirmed by Fusion add-in {version}"
     return Check("install", "ok", detail, {"state": state, "confirmed": True}), fusion
+
+
+def _same_folder(reported: object, installed: str) -> bool:
+    if not isinstance(reported, str) or not reported:
+        return False
+    if Path(reported) == Path(installed):
+        return True
+    try:
+        return os.path.samefile(reported, installed)
+    except OSError:
+        return False
 
 
 def _check_dev_addin(install: Check, fusion: Check) -> Check | None:

@@ -53,6 +53,7 @@ class FakeHost:
         self.dev = False
         self.api_defs: str | None = None
         self.requests = 0
+        self.addin_path: str | None = None
         host = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -134,6 +135,7 @@ class FakeHost:
             "capabilities": sorted(self.tools),
             "dev": self.dev,
             "api_defs": self.api_defs,
+            "addin_path": self.addin_path,
         }
 
     def record(self) -> dict[str, object]:
