@@ -76,6 +76,9 @@ def hello_payload(
             "capabilities": sorted(tools),
             "dev": dev,
             "api_defs": api_defs,
+            # Which add-in answered: doctor confirms an install only from the
+            # folder setup installed it to.
+            "addin_path": str(Path(__file__).resolve().parents[1]),
         }
     ).encode("utf-8")
 

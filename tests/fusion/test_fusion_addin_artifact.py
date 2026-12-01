@@ -256,6 +256,7 @@ def test_assembled_artifact_serves_in_a_clean_directory(
                 caps = set(fusion.capabilities)
                 assert caps == (RELEASE_TOOLS | DEV_TOOLS if dev else RELEASE_TOOLS)
                 assert fusion.hello.python
+                assert fusion.hello.addin_path == str(built.resolve())
                 application().activeDocument = None
                 with pytest.raises(FusionError) as e:
                     fusion.context()
