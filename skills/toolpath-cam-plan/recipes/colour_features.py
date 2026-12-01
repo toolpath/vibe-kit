@@ -11,7 +11,7 @@ how many faces take it, and the faces left alone (uncut, or with no region
 matched at --floor). With --go it makes one appearance per type in the
 design, named "Toolpath feature: <type>" from a library paint, and sets it on
 those faces of the captured body; faces it coloured before and no longer
-should lose that colour. --clear takes every "Toolpath feature: " colour off
+should lose that colour, and appearances of types no face takes go. --clear takes every "Toolpath feature: " colour off
 every face of the design and deletes those appearances. Both write to the
 document (it becomes modified, nothing is saved) through kit_python in write
 mode: the call is recorded in the workspace with its receipt. Unmetered.
@@ -109,9 +109,21 @@ else:
         elif ours(face):
             face.appearance = None
             uncoloured += 1
+    # Types no face takes any more: their appearances go, unless still in use.
+    deleted = []
+    named = [design.appearances.item(i) for i in range(design.appearances.count)]
+    for a in named:
+        if a.name.startswith(prefix) and a.name[len(prefix) :] not in made:
+            name = a.name
+            try:
+                if a.deleteMe():
+                    deleted.append(name)
+            except RuntimeError:
+                pass
     result = {
         "coloured": coloured,
         "uncoloured": uncoloured,
+        "deleted": deleted,
         "face_count": len(faces),
         "revision_before": before,
         "revision_after": body.revisionId,
@@ -124,6 +136,8 @@ def show(out: PythonResult) -> int:
     if not out.ok:
         return 1
     print(json.dumps(out.result, indent=1, ensure_ascii=False))
+    # Seen live (Fusion 2706.1.17): the receipt does not track appearances.
+    print("The receipt does not track appearances: the result above is the change.")
     r = out.result
     if isinstance(r, dict) and r.get("revision_before") != r.get("revision_after"):
         print(

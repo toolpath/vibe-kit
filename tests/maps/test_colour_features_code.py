@@ -173,6 +173,7 @@ def test_faces_take_their_types_appearance_by_index() -> None:
     assert out == {
         "coloured": {"pocket": 2, "hole": 1},
         "uncoloured": 0,
+        "deleted": [],
         "face_count": 4,
         "revision_before": "rev-1",
         "revision_after": "rev-1",
@@ -185,11 +186,12 @@ def test_a_second_run_reuses_appearances_and_uncolours_what_it_no_longer_wants()
     d, body, appearances = design()
     steel = Appearance("Steel")
     body.faces.items[1].appearance = steel  # the user's own
-    run(d, body, colour_args({"pocket": [0, 2]}))
+    run(d, body, colour_args({"pocket": [0, 2], "hole": [3]}))
     out = run(d, body, colour_args({"pocket": [0]}))
-    assert [f.appearance for f in body.faces.items[1:3]] == [steel, None]
-    assert len(appearances.items) == 1
-    assert isinstance(out, dict) and out["uncoloured"] == 1
+    assert [f.appearance for f in body.faces.items[1:]] == [steel, None, None]
+    assert [a.name for a in appearances.items] == ["Toolpath feature: pocket"]
+    assert isinstance(out, dict)
+    assert (out["uncoloured"], out["deleted"]) == (2, ["Toolpath feature: hole"])
 
 
 def test_clearing_touches_only_the_kits_appearances() -> None:
