@@ -1314,7 +1314,7 @@ def test_a_tilted_operation_takes_its_tool_orientation_from_helper_lines(
     assert kinds == ["curves", "axes"]
     occ = _helper(h)
     names = [sk.name for sk in occ.component.sketch_list]
-    assert "2 AdaptiveRough tool orientation" in names
+    assert sum(n.startswith("2 AdaptiveRough tool orientation ") for n in names) == 1
     out = _payload(_operation(h, spec, h.world.setups[0].operationId))
     assert out["tool_orientation"] == {
         "overrideToolView": "true",
@@ -1322,7 +1322,7 @@ def test_a_tilted_operation_takes_its_tool_orientation_from_helper_lines(
         "view_origin_mode": "'point'",
     }
     [op] = h.world.operations
-    axes = [sk for sk in occ.component.sketch_list if sk.name.endswith("orientation")]
+    axes = [sk for sk in occ.component.sketch_list if "tool orientation" in sk.name]
     [sketch] = axes
     z_line, x_line = (cast(FLine, c) for c in sketch.curves)
 
@@ -1356,8 +1356,45 @@ def test_a_refused_tool_orientation_refuses_the_operation(
     assert not h.world.operations
     # What this call drew for it is gone too.
     names = [sk.name for sk in _helper(h).component.sketch_list]
-    assert not any(n.endswith("orientation") for n in names)
+    assert not any("tool orientation" in n for n in names)
     assert "2 AdaptiveRough 1" not in names
+
+
+def test_a_new_frame_draws_new_lines_instead_of_reusing_the_old(
+    host: Callable[..., Host],
+) -> None:
+    # Review r1: lines were keyed by the operation's name only, so an operation
+    # re-created after its member's WCS changed selected the old frame's lines.
+    h = host()
+    _payload(_prepare(h))
+    sid = h.world.setups[0].operationId
+    _payload(_operation(h, {**_spec(), "tool_orientation": TILTED}, sid))
+    h.world.operations[0].deleteMe()
+    moved = {**TILTED, "origin_mm": [30.0, 0.0, -4.0]}
+    _payload(_operation(h, {**_spec(), "tool_orientation": moved}, sid))
+    occ = _helper(h)
+    axes = [sk for sk in occ.component.sketch_list if "tool orientation" in sk.name]
+    assert len(axes) == 2 and axes[0].name != axes[1].name
+    [op] = h.world.operations
+    z = cast(FCad, op.parameters.by_name["view_orientation_axisZ"].value).value[0]
+    assert cast(FLine, z).startSketchPoint.geometry.x == pytest.approx(3.0)
+
+
+def test_lines_that_read_back_off_the_frame_refuse_the_operation(
+    host: Callable[..., Host],
+) -> None:
+    """A sketch under the frame's key whose lines lie elsewhere (edited by hand)
+    is caught when the selection is read back."""
+    h = host()
+    _payload(_prepare(h))
+    frame = h.exec.decode_frame(TILTED, "t")
+    key = h.exec.orientation_key("2 AdaptiveRough", frame)
+    h.geo.draw_axes(_helper(h), key, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0))
+    spec = {**_spec(), "tool_orientation": TILTED}
+    out = _operation(h, spec, h.world.setups[0].operationId)
+    assert _code(out) == "orientation_refused"
+    assert "not the frame's origin" in _message(out)
+    assert not h.world.operations
 
 
 def test_a_tool_orientation_is_decoded_strictly(host: Callable[..., Host]) -> None:

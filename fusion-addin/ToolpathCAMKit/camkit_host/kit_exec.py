@@ -56,8 +56,11 @@ MAX_SHEET_CHARS = 20_000_000
 MAX_POINTS = 100_000
 MM_PER_CM = 10.0
 UNIT_TOLERANCE = 1e-6
-ORIENTATION_KEY = "{name} tool orientation"
-"""The helper drawing an operation's tool orientation lines are keyed by."""
+ORIENTATION_KEY = "{name} tool orientation {frame}"
+"""The helper drawing an operation's tool orientation lines are keyed by: its
+name and its frame's digest, so lines drawn for another frame are never reused."""
+ORIENTATION_TOL_CM = 1e-4
+"""How far a selected orientation line or point may read off its frame."""
 TOOL_ORIENTATION_INPUT: tuple[tuple[str, Scalar], ...] = (
     ("overrideToolView", True),
     ("view_orientation_mode", "'axesZX'"),
@@ -118,6 +121,13 @@ class FrameSpec:
     origin: geo.Vec
     x_axis: geo.Vec
     z_axis: geo.Vec
+
+
+def orientation_key(name: str, frame: FrameSpec) -> str:
+    """The drawing key of ``name``'s tool orientation lines for ``frame``."""
+    values = [round(v, 6) + 0.0 for v in (*frame.origin, *frame.x_axis, *frame.z_axis)]
+    digest = hashlib.sha256(json.dumps(values).encode("utf-8")).hexdigest()[:10]
+    return ORIENTATION_KEY.format(name=name, frame=digest)
 
 
 @dataclass(frozen=True, slots=True)
@@ -383,7 +393,7 @@ def _draw_orientation(
     helper: adsk.fusion.Occurrence, key: str, frame: FrameSpec
 ) -> dict[str, object]:
     """Draw an operation's tool orientation lines unless drawn already."""
-    axes_key = ORIENTATION_KEY.format(name=key)
+    axes_key = orientation_key(key, frame)
     row: dict[str, object] = {"key": axes_key, "kind": "axes"}
     if geo.drawn_axes(helper, axes_key) is not None:
         return {**row, "status": "present"}
@@ -898,7 +908,8 @@ def kit_exec_operation(
     helpers = geo.helper_occurrences(design, workspace_id)
     helper = helpers[0] if helpers else None
     drawn_key = "" if selection is None else drawing_key(op_spec.name, selection)
-    axes_key = ORIENTATION_KEY.format(name=op_spec.name)
+    frame = op_spec.tool_orientation
+    axes_key = "" if frame is None else orientation_key(op_spec.name, frame)
     # Sketches this call draws go again on a refusal: nothing of a refused spec stays.
     fresh = (
         helper is not None
@@ -925,7 +936,6 @@ def kit_exec_operation(
         return refuse(code, message)
 
     axes: geo.Axes | None = None
-    frame = op_spec.tool_orientation
     if frame is not None:
         if helper is None:
             return refuse(
@@ -977,9 +987,59 @@ def _orientation_refused(errors: list[dict[str, object]], what: str) -> Refused:
     )
 
 
-def _orient(op: adsk.cam.Operation, axes: geo.Axes) -> list[dict[str, object]]:
+def _picked(params: adsk.cam.CAMParameters, name: str) -> adsk.core.Base | None:
+    p = params.itemByName(name)
+    cad = adsk.cam.CadObjectParameterValue.cast(p.value) if p is not None else None
+    got = list(cad.value) if cad is not None else []
+    return got[0] if len(got) == 1 else None
+
+
+def _off_frame(
+    params: adsk.cam.CAMParameters, frame: FrameSpec
+) -> list[dict[str, object]]:
+    """The selected Z and X lines and origin point, read back from the
+    operation, where they do not lie along ``frame`` (part mm; the helper's
+    sketch coordinates are part cm)."""
+    origin = tuple(c / MM_PER_CM for c in frame.origin)
+    errors: list[dict[str, object]] = []
+
+    def off(name: str, why: str) -> None:
+        errors.append({"name": name, "value": "", "error": why})
+
+    for name, axis in (
+        ("view_orientation_axisZ", frame.z_axis),
+        ("view_orientation_axisX", frame.x_axis),
+    ):
+        line = adsk.fusion.SketchLine.cast(_picked(params, name))
+        if line is None:
+            off(name, "no line reads back")
+            continue
+        a, b = line.startSketchPoint.geometry, line.endSketchPoint.geometry
+        d = (b.x - a.x, b.y - a.y, b.z - a.z)
+        n = math.sqrt(sum(c * c for c in d))
+        start = (a.x, a.y, a.z)
+        if math.dist(start, origin) > ORIENTATION_TOL_CM:
+            off(name, f"starts at {start} cm, not the frame's origin {origin}")
+        elif n == 0 or any(
+            abs(c / n - w) > UNIT_TOLERANCE for c, w in zip(d, axis, strict=True)
+        ):
+            off(name, f"runs along {d}, not {axis}")
+    point = adsk.fusion.SketchPoint.cast(_picked(params, "view_origin_point"))
+    if point is None:
+        off("view_origin_point", "no point reads back")
+    else:
+        g = point.geometry
+        if math.dist((g.x, g.y, g.z), origin) > ORIENTATION_TOL_CM:
+            off("view_origin_point", f"reads {(g.x, g.y, g.z)} cm, not {origin}")
+    return errors
+
+
+def _orient(
+    op: adsk.cam.Operation, axes: geo.Axes, frame: FrameSpec
+) -> list[dict[str, object]]:
     """Select the tool orientation lines on a created operation: Z and X
-    unflipped, the origin where they start. The errors, none on success."""
+    unflipped, the origin where they start, then read the selection back
+    against ``frame``. The errors, none on success."""
     params = op.parameters
     errors, _ = _write_all(
         params,
@@ -1007,6 +1067,8 @@ def _orient(op: adsk.cam.Operation, axes: geo.Axes) -> list[dict[str, object]]:
     if not errors and (override is None or override.expression != "true"):
         got = None if override is None else override.expression
         errors.append({"name": "overrideToolView", "value": True, "error": f"{got}"})
+    if not errors:
+        errors += _off_frame(params, frame)
     return errors
 
 
@@ -1080,8 +1142,8 @@ def _create(
             refuse("write_failed", "Fusion did not return the new operation.")
         )
     try:
-        if axes is not None:
-            refused_view = _orient(made, axes)
+        if axes is not None and spec.tool_orientation is not None:
+            refused_view = _orient(made, axes, spec.tool_orientation)
             if refused_view:
                 made.deleteMe()
                 return _orientation_refused(refused_view, "its lines")
