@@ -24,8 +24,10 @@ from .constants import DEV_MARKER
 from .results import ToolResult, refuse
 from .upstream import Handler, RegisteredItem
 
-# Release: the upstream tools the kit and its agents use. No tool that writes or
-# reads arbitrary files (design_export, doc_insert_import are not packaged).
+# Release: the upstream tools the kit and its agents use. No upstream tool that
+# writes or reads arbitrary files (design_export, doc_insert_import are not
+# packaged). kit_python can, as the user, so the session bearer token is the
+# boundary.
 UPSTREAM_TOOLS = (
     "doc_get",
     "doc_save",

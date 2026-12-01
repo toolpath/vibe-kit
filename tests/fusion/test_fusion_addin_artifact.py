@@ -158,8 +158,9 @@ RELEASE_TOOLS = frozenset(
         "view_switch_workspace",
     }
 )
-"""Everything a release add-in serves: no tool that writes or reads arbitrary
-files (``design_export``, ``doc_insert_import``) and no modelling tool."""
+"""Everything a release add-in serves: no upstream tool that writes or reads
+arbitrary files (``design_export``, ``doc_insert_import``) and no modelling tool.
+``kit_python`` runs any code as the user, so the session token is the boundary."""
 DEV_TOOLS = frozenset(
     {
         "assembly_move",
