@@ -226,7 +226,9 @@ def _take_backups(layout: Layout, targets: list[Path]) -> tuple[Backup, ...]:
             backups.append(Backup(target, None))
             continue
         copy = layout.backup_dir / str(i)
-        if target.is_dir():
+        if target.is_symlink():  # a link goes back as the same link, not a copy
+            copy.symlink_to(os.readlink(target), target_is_directory=target.is_dir())
+        elif target.is_dir():
             copy_tree(target, copy)
         else:
             shutil.copy2(target, copy)
@@ -393,11 +395,14 @@ def setup(env: Env, opts: SetupOptions) -> Installed:
                 records.append(OwnedSkill(client, name, record))
             notes += _skill_note(outcome, target, layout.skills_source(version) / name)
         for s in stale:
-            if sk.remove(s.tree) is sk.Outcome.KEPT_EDITED:
+            removed = sk.remove(s.tree)
+            if removed is sk.Outcome.KEPT_EDITED:
                 records.append(s)
                 notes.append(
                     f"Kept your edited skill {s.tree.path} (no longer shipped)."
                 )
+            elif removed is sk.Outcome.KEPT_UNMANAGED:
+                notes.append(_LINK_NOTE.format(path=s.tree.path))
         if not names:
             out("This release has no personal skills to install.")
         env.checkpoint("skills")
@@ -493,9 +498,16 @@ def _require_explicit_targets(env: Env, opts: SetupOptions) -> None:
         )
 
 
+_LINK_NOTE = (
+    "Left {path} unchanged: it is a symlink, and the kit never writes through one."
+)
+
+
 def _skill_note(outcome: sk.Outcome, target: Path, source: Path) -> list[str]:
     if outcome is sk.Outcome.KEPT_EDITED:
         return [f"Kept your edited skill {target}. The kit's copy is in {source}."]
+    if outcome is sk.Outcome.KEPT_UNMANAGED and target.is_symlink():
+        return [f"{_LINK_NOTE.format(path=target)} The kit's copy is in {source}."]
     if outcome is sk.Outcome.KEPT_UNMANAGED:
         return [
             f"Left {target} unchanged: the kit didn't install it. "
@@ -651,8 +663,11 @@ def repair(env: Env) -> list[str]:
             source = layout.skills_source(version) / s.name
             if (source / "SKILL.md").is_file():
                 subs = _substitutions(layout, version, s.client)
-                sk.install(target, sk.render(source, subs), None)
-                out(f"{REPAIRED_PREFIX}{target}")
+                outcome, _record = sk.install(target, sk.render(source, subs), None)
+                if outcome is sk.Outcome.KEPT_UNMANAGED:
+                    unfixed.append(_LINK_NOTE.format(path=target))
+                else:
+                    out(f"{REPAIRED_PREFIX}{target}")
             else:
                 unfixed.append(f"No skill source in {source} to repair {target} from.")
         elif not sk.is_owned_unmodified(s.tree):
@@ -714,8 +729,11 @@ def uninstall(env: Env, *, remove_credentials: bool) -> list[str]:
 
     leftovers: list[str] = []
     for s in installed.skills if installed else ():
-        if sk.remove(s.tree) is sk.Outcome.KEPT_EDITED:
+        outcome = sk.remove(s.tree)
+        if outcome is sk.Outcome.KEPT_EDITED:
             out(f"Kept your edited skill {s.tree.path}.")
+        elif outcome is sk.Outcome.KEPT_UNMANAGED:
+            out(_LINK_NOTE.format(path=s.tree.path))
         else:
             out(f"Removed {s.tree.path}")
 

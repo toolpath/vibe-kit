@@ -13,6 +13,7 @@ import pytest
 from camkit.errors import InvalidInput
 from camkit.install import ADDIN_ID, ADDIN_NAME, SetupOptions, confirm, setup
 from camkit.install import installer as inst
+from camkit.install import skills as sk
 from camkit.install.installer import FINISH_LINE, FIRST_ADDIN_LINE, InstallError
 from camkit.install.launchers import invocation
 from camkit.install.state import read_installed, read_journal
@@ -524,3 +525,58 @@ def test_uninstall_without_its_record_still_removes_the_addin(kit: Kit) -> None:
     assert inst.uninstall(env, remove_credentials=False) == []
     assert not (kit.addins / ADDIN_NAME).exists()
     assert f"Removed {kit.addins / ADDIN_NAME}" in kit.lines
+
+
+def _link_to_checkout(kit: Kit, folder: Path) -> Path:
+    """Move ``folder`` into a fake checkout and leave a symlink in its place."""
+    checkout = kit.tmp / "checkout" / folder.name
+    checkout.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(folder), str(checkout))
+    folder.symlink_to(checkout, target_is_directory=True)
+    return checkout
+
+
+def test_a_linked_skill_folder_is_never_adopted_or_deleted_through(kit: Kit) -> None:
+    # Review r1: a developer's ~/.claude/skills/<skill> -> checkout link with the
+    # rendered content was adopted, and uninstall deleted the checkout's files.
+    kit.stage("0.1.0")
+    target = _skill(kit, "claude").parent
+    rendered = sk.render(
+        kit.layout.skills_source("0.1.0") / target.name,
+        inst._substitutions(kit.layout, "0.1.0", "claude"),
+    )
+    for rel, data in rendered.items():
+        (target / rel).parent.mkdir(parents=True, exist_ok=True)
+        (target / rel).write_bytes(data)
+    checkout = _link_to_checkout(kit, target)
+    kit.setup("0.1.0")
+    installed = read_installed(kit.layout.installed_file)
+    assert installed is not None
+    assert target not in {s.tree.path for s in installed.skills}
+    assert any(f"Left {target} unchanged" in line for line in kit.lines)
+    inst.uninstall(kit.env(), remove_credentials=False)
+    assert sorted(p.name for p in checkout.rglob("*")) == [
+        "SKILL.md",
+        "inspect.py",
+        "recipes",
+    ]
+
+
+def test_an_owned_skill_replaced_by_a_link_is_not_deleted_through(kit: Kit) -> None:
+    kit.setup("0.1.0")
+    checkout = _link_to_checkout(kit, _skill(kit, "codex").parent)
+    kit.lines.clear()
+    inst.uninstall(kit.env(), remove_credentials=False)
+    assert (checkout / "SKILL.md").is_file()
+    assert (checkout / "recipes" / "inspect.py").is_file()
+    assert any(f"Left {_skill(kit, 'codex').parent}" in line for line in kit.lines)
+
+
+def test_a_failed_setup_puts_a_linked_skill_folder_back_as_a_link(kit: Kit) -> None:
+    kit.setup("0.1.0")
+    target = _skill(kit, "codex").parent
+    _link_to_checkout(kit, target)
+    kit.raise_at = "launcher"
+    with pytest.raises(RuntimeError):
+        kit.setup("0.2.0")
+    assert target.is_symlink()

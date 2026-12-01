@@ -9,7 +9,7 @@ Files a user adds next to the kit's files are preserved.
 from __future__ import annotations
 
 import enum
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -76,6 +76,23 @@ def render(source: Path, subs: Substitutions) -> dict[str, bytes]:
     return {rel: subs.apply((source / rel).read_bytes()) for rel in tree_files(source)}
 
 
+def through_link(target: Path, rels: Iterable[str]) -> bool:
+    """``target``, or a folder or file under it named in ``rels``, is a symlink.
+
+    The kit never adopts, writes or deletes through a link: it may point into
+    a checkout or another tool's folder.
+    """
+    if target.is_symlink():
+        return True
+    for rel in rels:
+        path = target
+        for part in Path(rel).parts:
+            path = path / part
+            if path.is_symlink():
+                return True
+    return False
+
+
 def is_owned_unmodified(record: OwnedTree) -> bool:
     return record.path.is_dir() and matches(record.path, dict(record.files))
 
@@ -85,6 +102,10 @@ def install(
 ) -> tuple[Outcome, OwnedTree | None]:
     """Install ``rendered`` at ``target``. Returns the outcome and the new record."""
     new = OwnedTree(target, {rel: sha256_bytes(b) for rel, b in rendered.items()})
+    if through_link(target, rendered) or (
+        record is not None and through_link(target, record.files)
+    ):
+        return Outcome.KEPT_UNMANAGED, None
     if not target.exists():
         _write(target, rendered, ())
         return Outcome.INSTALLED, new
@@ -101,7 +122,10 @@ def install(
 
 
 def remove(record: OwnedTree) -> Outcome:
-    """Remove the kit's files from an unmodified copy; keep an edited one."""
+    """Remove the kit's files from an unmodified copy; keep an edited one, and
+    one reached through a symlink (``KEPT_UNMANAGED``)."""
+    if through_link(record.path, record.files):
+        return Outcome.KEPT_UNMANAGED
     if not record.path.exists():
         return Outcome.REMOVED
     if not is_owned_unmodified(record):
