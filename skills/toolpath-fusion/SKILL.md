@@ -8,7 +8,7 @@ description: Load a Toolpath machining plan into Autodesk Fusion as real setups,
 Fusion's MCP server has no CAM tools. Its one way to act is to run a Python script inside Fusion.
 A careless script takes Fusion down along with any unsaved work, so this skill has one rule above
 the others: **do not write Fusion CAM code. Call the kit's loader**, which wraps a maintained,
-tested importer.
+tested importer. The one exception is the parameter fixes under "After generating".
 
 The kit root is `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a plugin; if that text shows
 here unexpanded, you are in a plain clone and the kit root is two folders above this file (the
@@ -121,10 +121,58 @@ Look for:
 message before reporting; a fleet of ten parts produced six distinct messages across 70 operations.
 The known ones, and what they mean, are in `references/fusion-mcp.md`.
 
+## After generating: fix what Fusion flags
+
+Do this after every load, without being asked. Once nothing is generating, read `status.json` and
+take every operation that has a warning, an error or no toolpath. Apply the known fix for its
+message, regenerate, and check once more.
+
+| Fusion says | Fix (parameter = expression) |
+| --- | --- |
+| "Boundary Overlap is not allowed to use with shaft/holder" (scallop) | `boundaryOverlap` = `0 mm`. Leave the shaft and holder check on. |
+| "A contour was not machined because the given lead parameters would cause a collision", or a 2D contour with no toolpath | `entry_distance` = `0 mm`, `entry_radius` = `0.1 mm`, `entry_verticalRadius` = `0 mm`, `exit_sameAsEntry` = `true` |
+| Lead-out dropped | `exit_sameAsEntry` = `false`, `doLeadOut` = `false` |
+| "Some contours were not machined" | No known fix: smaller leads and no leads both leave it empty. Report it. |
+| A note operation ("... (note)") | Not a Fusion warning. Toolpath refused the pass; it needs another tool or a new plan. Report it. |
+
+Editing the parameters of operations that exist is the one piece of CAM code this skill allows
+outside the loader. Create, delete and reselect nothing. One call changes and regenerates:
+
+```python
+import adsk.core, adsk.cam
+
+FIXES = {('1 -Y', '9 FinishWall'): [('entry_distance', '0 mm'), ('entry_radius', '0.1 mm')]}
+
+def run(_context: str):
+    doc = adsk.core.Application.get().activeDocument
+    assert doc.name.startswith('<document from import.json>'), doc.name
+    cam = adsk.cam.CAM.cast(doc.products.itemByProductType('CAMProductType'))
+    was = {}
+    for setup in cam.setups:
+        for op in setup.allOperations:
+            for name, value in FIXES.get((setup.name, op.name), []):
+                p = op.parameters.itemByName(name)
+                if p:
+                    was[(setup.name, op.name, name)] = p.expression
+                    p.expression = value
+    cam.generateAllToolpaths(True)   # True: only what is now out of date
+    print(was)
+```
+
+- `generateAllToolpaths(True)` also regenerates the operations the change put out of date (a
+  roughing pass that rests on an edited one). Wait outside Fusion, then call `status` once.
+- One round. Where the fix did not clear the message, put the old values back (the script prints
+  them) and report the operation as not fixed.
+- For a message not in the table, read that operation's parameters with a read-only script and
+  try one change at most. If it works, say what it was so it can be added here.
+- Report every change with its old and new value, and say the changed entries have not been
+  simulated. Smaller leads mean the tool enters almost on the contour; a scallop pass with no
+  overlap can stop short at its boundary.
+
 ## What to tell the person
 
-- How many operations were made, how many have clean toolpaths, how many have warnings or none,
-  grouped by cause.
+- How many operations were made, how many have clean toolpaths, what you fixed, and what still
+  has a warning or no toolpath, grouped by cause.
 - That Fusion computed its own toolpaths from the plan's parameters. They resemble Toolpath's; they
   are not identical, and Fusion's machining time will differ. Quote Toolpath's time.
 - That nothing has been simulated or posted for a machine, no fixture is modelled, and the document
