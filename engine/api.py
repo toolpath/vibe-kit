@@ -158,6 +158,15 @@ class Client:
         """Plan the part and calculate its toolpaths; returns `{jobId, partId, planId, ...}`."""
         return self._json("POST", f"/parts/{part_id}/toolpaths", request, idempotency_key=idempotency_key)
 
+    def create_plan(self, part_id: str, request: Json, idempotency_key: Optional[str] = None) -> Json:
+        """Plan the part without calculating toolpaths; returns `{jobId, partId, planId, ...}`."""
+        return self._json("POST", f"/parts/{part_id}/plans", request, idempotency_key=idempotency_key)
+
+    def calculate_plan_toolpaths(self, plan_id: str, idempotency_key: Optional[str] = None) -> Json:
+        """Calculate the toolpaths of a plan as it stands, with its own material, crib, machine
+        and stock; returns `{jobId, partId, planId, ...}`."""
+        return self._json("POST", f"/plans/{plan_id}/toolpaths", {}, idempotency_key=idempotency_key)
+
     def plan(self, plan_id: str) -> Json:
         """The plan: its setups, their actions, and its `issues`, how it falls short."""
         return self._json("GET", f"/plans/{plan_id}")

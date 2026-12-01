@@ -21,27 +21,49 @@ that keep Fusion alive, and they apply here.
 
 ## The loop
 
-1. **Show.** Switch the region overlay on (below). Say in a line what the colours mean and that
-   grey regions are left uncut by the current plan.
-2. **Point.** The person picks one or more regions on the overlay (or faces on the part) and says
+Feature planning works on the **plan alone**. Toolpaths are not calculated, and nothing is loaded
+as operations, until the person says the plan is the one they want. A plan takes seconds; its
+toolpaths can take minutes, and the person is deciding how to machine the part, not yet looking
+at toolpaths.
+
+1. **Plan, without toolpaths.** `python3 engine/toolpath.py plan <part> --plan-only [--overrides F]`.
+   If the part has no analysis yet, `analyze` it first. `summary` then gives setups, directions,
+   tools and what is left uncut; there are no times until toolpaths are calculated.
+2. **Show.** Put the plan on the part: the region overlay (below), coloured by feature, or by
+   direction when the question is which side things are cut from. Say in a line what the colours
+   mean and that grey regions are left uncut by this plan.
+3. **Point.** The person picks one or more regions on the overlay (or faces on the part) and says
    what they want: machine it from another direction, in another setup, as another kind of
    feature, first, or not at all.
-3. **Restate.** Name what was picked ("region 212, part of pocket 3, cut from -Z in setup 1"),
-   list the other ways Toolpath can read it (`regions <part> --region N`), and write the request
-   with the `toolpath-plan` skill ("Change how a feature is machined", below).
-4. **Plan and load.** Plan, load with `loader.load`, and switch the overlay on again: each load
-   replaces it, hidden, with the new run's.
-5. **Report** what changed for the picked regions and anything that became uncut, then wait for
-   the next pick. Hide the overlay when the person is done (`loader.show_overlay(False)`).
+4. **Restate and plan again.** Name what was picked ("region 212, part of pocket 3, cut from -Z in
+   setup 1"), list the other ways Toolpath can read it (`regions <part> --region N`), write the
+   request with the `toolpath-plan` skill ("Change how a feature is machined", below), and plan
+   again with `--plan-only`. Show the new plan and report what changed for the picked regions and
+   anything that became uncut. Repeat from 3.
+5. **Commit.** When the person is satisfied ("calculate it", "load it", "go ahead"):
+   `python3 engine/toolpath.py toolpaths <part> [run-N]` calculates that plan's toolpaths into the
+   same run, and `loader.load` (the `toolpath-fusion` skill) loads it. Only now are there times.
 
-One change per round, unless the person gives several: each plan answers one question.
+One change per round, unless the person gives several: each plan answers one question. When the
+person asks to see the plan or its features "without loading toolpaths", that is steps 1 and 2.
 
 ## Show the regions (the overlay)
 
-Every load (`loader.load` in the `toolpath-fusion` skill) also builds a **region overlay**: a
-helper component named "Toolpath regions" holding one mesh body per region, coloured by the
-feature that machines it in that run (grey where the run leaves it uncut), and hidden. To show
-it, one line in a loader script:
+The **region overlay** is a helper component named "Toolpath regions" holding one mesh body per
+region, coloured by how a run machines it (grey where the run leaves it uncut). For a plan that
+is not loaded, which is the usual case in feature planning, make it from the run folder; it needs
+only the run's `plan.json` and the part's `mesh.stl`:
+
+```python
+    r = loader.region_overlay(PART, RUN + '/fusion/overlay.json', RUN)       # by='feature'
+    print(r['regions'], r['uncut_regions'], r['legend'])
+```
+
+`by` is `'feature'` (every feature its own colour), `'type'` (one per feature type) or
+`'direction'` (one per setup, so one per direction the part is cut from; the legend names each
+setup and its direction). Making it again replaces it, so changing `by` is the same call.
+
+Every load (`loader.load`) also builds it for the loaded run, coloured by feature and hidden:
 
 ```python
     loader.show_overlay(True)        # False hides it again
@@ -53,11 +75,10 @@ it, one line in a loader script:
   Prefer it whenever the person wants to point at part of a face, or asks to see regions.
 - It stands 0.05 mm off the surface so a click lands on it. It is display geometry: nothing
   machines it, and the part is untouched.
-- The load's result says whether it was made (`overlay` in `import.json`). It needs the part's
-  `mesh.stl`, which `analyze` saves; for a part analyzed before that, run
-  `python3 engine/toolpath.py mesh <part>` and make it directly:
-  `loader.region_overlay(PART, RUN + '/fusion/overlay.json', RUN, visible=True)`.
-- `loader.clear_overlay()` removes it. The next load replaces it with the new run's.
+- It needs the part's `mesh.stl`, which `analyze` saves; for a part analyzed before that, run
+  `python3 engine/toolpath.py mesh <part>` once. A load's result says whether it made one
+  (`overlay` in `import.json`).
+- `loader.clear_overlay()` removes it. The next load, or the next `region_overlay`, replaces it.
 
 ## Colour the part by feature
 
@@ -85,12 +106,15 @@ def run(_context: str):
 | --- | --- | --- |
 | `'feature'` (default) | Every machined feature has its own colour: two pockets differ. | The person wants to tell features apart or point at one. This is what "colour by feature" means. |
 | `'type'` | Every feature of one type shares a colour: all pockets alike. | The person asks for feature types, or wants a legend short enough to read. |
+| `'direction'` | Every setup has its own colour: all that is cut from one direction alike. | The person asks which side, direction or setup things are machined from. Give the legend: setup, direction, colour. |
+
+The run needs only its plan (`--plan-only` is enough); toolpaths need not have been calculated.
 
 - It needs the part's `mesh.stl`. If it is missing, run `python3 engine/toolpath.py mesh <part>` once.
 - It colours the open document's one part, which must stand where the planned STEP has it (true
   when the STEP was exported from that document). Faces are matched to regions by position.
-- It reads the run's plan: a face has the colour of the feature that machines it last, the finish
-  where there is one. Faces the run leaves uncut keep their own appearance.
+- A face has the colour of the feature that machines it last, the finish where there is one.
+  Faces the run leaves uncut keep their own appearance.
 - On a part with a hundred features it can take a minute or two in Fusion. If the call times out
   on your side, do not send it again: wait, then read `colors.json`, which is written when it ends.
 - `loader.clear_colors()` takes the colours off and removes their appearances. Offer it: the

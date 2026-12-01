@@ -124,6 +124,25 @@ class RegionsTest(unittest.TestCase):
 
 
 
+
+class PlanOnly(unittest.TestCase):
+    def test_a_run_planned_alone_is_summarized_from_its_plan_without_times(self):
+        part = {"features": [{"featureTag": "a1", "featureType": "face", "regionIdxs": [0]}],
+                "regions": [{"idx": 0, "shapeKind": "Plane", "area": 4.0}, {"idx": 1, "shapeKind": "Plane", "area": 2.0}]}
+        plan = {"setups": [{"idx": 0, "direction": {"x": 0, "y": 0, "z": 1},
+                            "actions": [{"idx": 0, "intent": "Rough", "toolName": "T1", "featureTags": ["a1"]}]}]}
+        s = toolpath.summarize(part, plan, None)
+        self.assertTrue(s["toolpaths"].startswith("not calculated"))
+        self.assertIsNone(s["machiningSeconds"])
+        self.assertEqual((s["setupCount"], s["actionCount"], s["tools"]), (1, 1, ["T1"]))
+        self.assertEqual(s["setups"], [{"index": 0, "direction": "+Z", "actions": 1}])
+        self.assertEqual((s["longestActions"], s["untouchedRegions"]["totalArea"]), ([], 2.0))
+        timed = toolpath.summarize(part, plan, {"totalMachiningTimeSeconds": 9.0, "setups": [
+            {"idx": 0, "actions": [{"idx": 0, "toolName": "T1", "featureTags": ["a1"], "machiningTime": 9.0}]}]})
+        self.assertEqual((timed["toolpaths"], timed["machiningSeconds"], timed["setups"][0]["seconds"]), ("calculated", 9.0, 9.0))
+        self.assertEqual(toolpath.diff({}, {}, s, timed)["machiningSeconds"], {"old": None, "new": 9.0})
+
+
 class Directions(unittest.TestCase):
     def test_what_a_plan_can_state_and_what_can_be_added(self):
         up, down, side = {"x": 0, "y": 1, "z": 0}, {"x": 0, "y": -1, "z": 0}, {"x": 1, "y": 0, "z": 0}
