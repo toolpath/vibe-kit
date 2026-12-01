@@ -169,6 +169,24 @@ def run(_context: str):
   simulated. Smaller leads mean the tool enters almost on the contour; a scallop pass with no
   overlap can stop short at its boundary.
 
+## Colouring the part by feature
+
+To show how Toolpath reads the part, colour each face by the feature type the run machines it as:
+
+```python
+    PART = '/abs/path/to/out/<part>'            # holds part.json and mesh.stl
+    r = loader.color_features(PART, RUN, RUN + '/fusion/colors.json')
+    print(r['legend'], r['uncut_faces'], r['faces_off_the_mesh'])
+```
+
+- It needs the part's `mesh.stl`: run `python3 engine/toolpath.py mesh <part>` once if it is missing.
+- It works on the open document's one part, standing where the planned STEP has it, as
+  `loader.load` does. Faces are matched to regions by position, not by area.
+- Give the person the legend (feature type, colour, face count) and say how many faces the run
+  leaves uncut; those keep their own appearance. `faces_off_the_mesh` above zero means the part
+  in Fusion is not the one that was planned: say so and do not trust the colours.
+- `loader.clear_colors()` takes the colours off again. Offer it; the document is not saved.
+
 ## What to tell the person
 
 - How many operations were made, how many have clean toolpaths, what you fixed, and what still
@@ -191,5 +209,5 @@ Say so plainly when one of these comes up, and offer what is possible instead.
 - **Real tool-library tools.** For a plan made with a Fusion tool library, tools are currently
   rebuilt from the plan's dimensions, not taken from the library entry.
 - **Reading the selection.** A read-only script can read `app.userInterface.activeSelections` to
-  learn which face or operation the person picked; map a face to a Toolpath region with the
-  `toolpath-plan` skill (`regions`). There is no helper for this yet.
+  learn which face or operation the person picked. Map a face to its Toolpath region with
+  `regions <part> --at X Y Z` (the face's centroid in mm; see the `toolpath-plan` skill).

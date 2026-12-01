@@ -10,6 +10,7 @@ timed-out call loses nothing.
     loader.start_generation()
     loader.status("<run>/fusion/status.json")             # once per call: never poll in a loop
     loader.post_motion("<run>/fusion/nc", "<run>/fusion/post.json")
+    loader.color_features("<part dir>", "<run>", "<run>/fusion/colors.json")   # loader.clear_colors() undoes it
 
 `verify.report` reads them from those paths.
 """
@@ -115,6 +116,104 @@ def open_part():
     if fusion.is_part_design(design):
         design.designIntent = adsk.fusion.DesignIntentTypes.HybridDesignIntentType
     return parts[0]
+
+
+FEATURE_APPEARANCE = "Toolpath feature: "
+# A colour per feature type, in the order the types sort.
+FEATURE_COLORS = [
+    ("blue", (31, 119, 180)), ("orange", (255, 127, 14)), ("green", (44, 160, 44)), ("red", (214, 39, 40)),
+    ("purple", (148, 103, 189)), ("brown", (140, 86, 75)), ("pink", (227, 119, 194)), ("olive", (188, 189, 34)),
+    ("cyan", (23, 190, 207)), ("navy", (0, 32, 128)), ("yellow", (255, 221, 0)), ("lime", (150, 230, 60)),
+    ("maroon", (128, 0, 32)), ("teal", (0, 128, 128)), ("magenta", (230, 0, 230)), ("tan", (210, 180, 140)),
+    ("light blue", (150, 200, 255)), ("dark green", (0, 90, 40)),
+]
+# How far, in mm, a point of a face may lie from the mesh of the region it is on.
+ON_REGION_MM = 0.5
+
+
+def color_features(part_dir: str, run_dir: str, result_path: str) -> dict:
+    """Each face of the open part in the colour of the feature type the run machines it as, by
+    the region the face lies on (`engine/region_mesh.py`; needs the part's mesh.stl). Faces the
+    run leaves uncut, and faces off the mesh, keep their own appearance. The legend is in the
+    result. `clear_colors` undoes it."""
+    import adsk.core
+    import adsk.fusion
+
+    from engine import region_mesh
+    from tp_import import fusion
+
+    part = open_part()
+    if part is None:
+        raise RuntimeError("the active document does not hold exactly one part")
+    with open(os.path.join(part_dir, "part.json"), encoding="utf-8") as f:
+        report = json.load(f)
+    with open(os.path.join(run_dir, "machining-time.json"), encoding="utf-8") as f:
+        types = region_mesh.machined_as(report, json.load(f))
+    locator = region_mesh.Locator(report, region_mesh.read_stl(os.path.join(part_dir, "mesh.stl")))
+    design = fusion.part_design(part)
+    colors = {t: FEATURE_COLORS[i % len(FEATURE_COLORS)] for i, t in enumerate(sorted(set(types.values())))}
+    clear_colors()
+    legend = {t: {"color": name, "faces": 0} for t, (name, _) in colors.items()}
+    uncut = off_mesh = 0
+    made = {}
+    for body in fusion.part_bodies(part):
+        for face in body.faces:
+            p = face.pointOnFace
+            region, distance = locator.nearest((p.x * 10, p.y * 10, p.z * 10))
+            if region is None or distance > ON_REGION_MM:
+                off_mesh += 1
+            elif region not in types:
+                uncut += 1
+            else:
+                kind = types[region]
+                if kind not in made:
+                    made[kind] = feature_appearance(design, kind, colors[kind][1])
+                face.appearance = made[kind]
+                legend[kind]["faces"] += 1
+    return write(result_path, {
+        "document": adsk.core.Application.get().activeDocument.name,
+        "legend": legend,
+        "uncut_faces": uncut,
+        "faces_off_the_mesh": off_mesh,
+    })
+
+
+def clear_colors() -> int:
+    """Takes `color_features`' colours off the open part's faces; how many faces it cleared."""
+    from tp_import import fusion
+
+    part = open_part()
+    cleared = 0
+    for body in fusion.part_bodies(part) if part is not None else []:
+        for face in body.faces:
+            if face.appearance is not None and face.appearance.name.startswith(FEATURE_APPEARANCE):
+                face.appearance = None
+                cleared += 1
+    return cleared
+
+
+def feature_appearance(design, kind: str, rgb: tuple):
+    """The design's appearance for feature type `kind`, made from a library paint on first use."""
+    import adsk.core
+
+    name = FEATURE_APPEARANCE + kind
+    appearance = design.appearances.itemByName(name)
+    if appearance is None:
+        libraries = adsk.core.Application.get().materialLibraries
+        base = None
+        for i in range(libraries.count):
+            try:  # itemByName raises, not returns None, in a library without the name
+                base = libraries.item(i).appearances.itemByName("Paint - Enamel Glossy (Yellow)")
+            except RuntimeError:
+                continue
+            if base is not None:
+                break
+        if base is None:
+            raise RuntimeError("no appearance library holds the paint the colours are made from")
+        appearance = design.appearances.addByCopy(base, name)
+    color = adsk.core.ColorProperty.cast(appearance.appearanceProperties.itemByName("Color"))
+    color.value = adsk.core.Color.create(*rgb, 255)
+    return appearance
 
 
 def start_generation() -> dict:

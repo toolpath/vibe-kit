@@ -85,12 +85,17 @@ gets machined), and the limits that belong in every 3+2 answer.
 People point at geometry; the API speaks in region indices. To map a face to Toolpath:
 
 ```sh
+python3 engine/toolpath.py regions part --at 12.5 -48.6 11.6           # by the face's centroid, mm
 python3 engine/toolpath.py regions part --kind Plane --near-area 264   # candidates by area
 python3 engine/toolpath.py regions part --region 15                    # every feature on it
 ```
 
-Match on kind and area, and treat a match as a candidate, not a fact: symmetric parts have faces of
-equal area, and one CAD face can be split into several regions. If two regions fit, say so and ask,
+With the face's centroid (Fusion gives it; mm, part coordinates), `--at` lists the five regions
+whose centroids lie nearest, each with its distance, centroid, normal and box. It needs the mesh:
+run `mesh part` once. A distance near zero with the right kind and area is the face. One CAD face
+can be split into several regions, whose centroids then sit apart from the face's: check the boxes.
+Without a position, match on kind and area and treat a match as a candidate, not a fact: symmetric
+parts have faces of equal area. If two regions fit, say so and ask,
 or check which features make sense for the request. The feature list for a region shows every way
 the planner can read that face (a wall from −X, the floor of an open pocket from +Y, and so on),
 and that list is the menu of what can be asked for.
