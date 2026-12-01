@@ -269,16 +269,18 @@ def show_overlay(visible: bool = True) -> bool:
 
 
 def region_overlay(part_dir: str, result_path: str, run_dir: str | None = None, visible: bool = True,
-                   by: str = "feature") -> dict:
-    """Toolpath's regions as things a person can see and pick: one mesh body per region, in a
-    helper component beside the part, built from the analysis mesh (needs the part's mesh.stl) and
-    standing a hair off the surface so that a click lands on it. Each is named "region N", with
-    the name of the feature that machines it where `run_dir` is given, and coloured `by` that
-    feature, its type or its setup's direction as `color_features` colours faces (grey where the
-    run leaves it uncut; a colour per region with no run). The run needs only its plan. A face
-    Toolpath split shows here as its several regions, which colours on the part's own faces
-    cannot. The part is not touched. `show_overlay` shows and hides it, `clear_overlay` removes
-    it, and making it again replaces it."""
+                   by: str = "feature", unit: str = "region") -> dict:
+    """Toolpath's reading of the part as things a person can see and pick: mesh bodies in a helper
+    component beside the part, built from the analysis mesh (needs the part's mesh.stl) and
+    standing a hair off the surface so that a click lands on one. `unit` is what one body is, as
+    the quoting planner's selection: "region" (each region), "face" (the regions split from one
+    face of the part, together) or "feature" (the regions one feature machines; needs `run_dir`).
+    A body's name says what it is and which regions it holds, and the result lists every body's
+    regions. With `run_dir` bodies are coloured `by` feature, type or setup direction as
+    `color_features` colours faces: a body whose regions differ takes the colour most of its area
+    has, and grey where the run leaves it uncut. With no run every body has a colour of its own.
+    The run needs only its plan. The part is not touched. `show_overlay` shows and hides it,
+    `clear_overlay` removes it, and making it again replaces it."""
     import adsk.core
     import adsk.fusion
 
@@ -288,6 +290,8 @@ def region_overlay(part_dir: str, result_path: str, run_dir: str | None = None, 
     part = open_part()
     if part is None:
         raise RuntimeError("the active document does not hold exactly one part")
+    if unit == "feature" and not run_dir:
+        raise ValueError("unit 'feature' needs a run: the features are the ones its plan machines")
     if run_dir:
         report, machined = reading(part_dir, run_dir)
         key_of, legend = legend_for(machined, by)
@@ -295,11 +299,24 @@ def region_overlay(part_dir: str, result_path: str, run_dir: str | None = None, 
         with open(os.path.join(part_dir, "part.json"), encoding="utf-8") as f:
             report = json.load(f)
         machined, key_of, legend = {}, None, {}
-    names = region_mesh.feature_names(machined)
+    groups = region_mesh.overlay_groups(report, machined, unit)
     triangles = region_mesh.region_triangles(report, region_mesh.read_stl(os.path.join(part_dir, "mesh.stl")))
+    areas = {r["idx"]: r.get("area") or 0 for r in report.get("regions") or []}
     design = fusion.part_design(part)
     clear_overlay()
-    plain = dict(zip(sorted(triangles), region_mesh.distinct_colors(len(triangles))))
+    plain = region_mesh.distinct_colors(len(groups))
+
+    def look(i: int, group: dict) -> tuple:
+        """The appearance of a body: its name and colour."""
+        if not run_dir:
+            return group["name"], plain[i]
+        weight: dict = {}
+        for idx in group["regions"]:
+            key = key_of(machined[idx]) if idx in machined else None
+            weight[key] = weight.get(key, 0) + areas[idx]
+        key = max(weight, key=weight.get)
+        return ("uncut", OVERLAY_UNCUT) if key is None else (legend[key]["name"], legend[key]["rgb"])
+
     occurrence = design.rootComponent.occurrences.addNewComponent(adsk.core.Matrix3D.create())
     component = occurrence.component
     component.name = REGION_OVERLAY
@@ -308,27 +325,20 @@ def region_overlay(part_dir: str, result_path: str, run_dir: str | None = None, 
     if feature:
         feature.startEdit()
     made = {}
-    rows = []
     try:
-        for idx, tris in sorted(triangles.items()):
-            if not tris:
-                continue
-            coordinates, normals = region_mesh.lifted(tris, OVERLAY_LIFT_MM)
+        for i, group in enumerate(groups):
+            coordinates, normals = region_mesh.lifted(
+                [t for idx in group["regions"] for t in triangles[idx]], OVERLAY_LIFT_MM)
             count = len(coordinates) // 3
+            if not count:
+                continue
             body = component.meshBodies.addByTriangleMeshData(
                 [c / 10 for c in coordinates], list(range(count)), normals, list(range(count)))
-            cut_by = machined.get(idx)
-            body.name = f"region {idx}" + (f" {names[cut_by['tag']] if cut_by else 'uncut'}" if run_dir else "")
-            if not run_dir:
-                look = (f"region {idx}", plain[idx])
-            elif cut_by:
-                look = (legend[key_of(cut_by)]["name"], legend[key_of(cut_by)]["rgb"])
-            else:
-                look = ("uncut", OVERLAY_UNCUT)
-            if look[0] not in made:
-                made[look[0]] = feature_appearance(design, "overlay " + look[0], look[1])
-            body.appearance = made[look[0]]
-            rows.append({"region": idx, "body": body.name, **({"tag": cut_by["tag"]} if cut_by else {})})
+            body.name = group["name"]
+            name, rgb = look(i, group)
+            if name not in made:
+                made[name] = feature_appearance(design, "overlay " + name, rgb)
+            body.appearance = made[name]
     finally:
         if feature:
             feature.finishEdit()
@@ -337,12 +347,15 @@ def region_overlay(part_dir: str, result_path: str, run_dir: str | None = None, 
         "document": adsk.core.Application.get().activeDocument.name,
         "component": REGION_OVERLAY,
         "visible": visible,
-        "by": by if run_dir else "region",
-        "regions": len(rows),
-        "uncut_regions": sum(1 for r in rows if run_dir and "tag" not in r),
+        "unit": unit,
+        "by": by if run_dir else unit,
+        "bodies_made": len(groups),
+        "regions": sum(len(g["regions"]) for g in groups),
+        "uncut_regions": sum(1 for g in groups for idx in g["regions"] if run_dir and idx not in machined),
         "legend": [{k: v for k, v in entry.items() if k not in ("rgb", "regions")} for entry in legend.values()]
         if by != "feature" else [],
-        "bodies": rows,
+        "bodies": [{"body": g["name"], "regions": g["regions"], **({"tags": g["tags"]} if g["tags"] else {})}
+                   for g in groups],
     })
 
 

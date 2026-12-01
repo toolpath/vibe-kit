@@ -205,6 +205,53 @@ def feature_names(found: Mapping[int, Json]) -> Dict[str, str]:
     return names
 
 
+OVERLAY_UNITS = ("region", "face", "feature")
+
+
+def regions_words(regions: Sequence[int], limit: int = 6) -> str:
+    """Region indices as a person reads them: "region 4", "regions 4, 6", or a count past `limit`."""
+    if len(regions) == 1:
+        return f"region {regions[0]}"
+    return "regions " + ", ".join(map(str, regions)) if len(regions) <= limit else f"{len(regions)} regions"
+
+
+def overlay_groups(part: Json, found: Mapping[int, Json], unit: str) -> List[Json]:
+    """What each body of a region overlay holds, as `{name, regions, tag}`: by `unit` one region,
+    one face (every region split from one face of the part, by `splitOrigin`), or one feature
+    (the regions a feature of `machined_by` machines; a region nothing machines stays alone).
+    As the quoting planner's Region, Face and Feature selection. Every region with triangles is
+    in exactly one group, and a name says which regions it holds, or how many."""
+    if unit not in OVERLAY_UNITS:
+        raise ValueError(f"unit is one of {OVERLAY_UNITS}")
+    names = feature_names(found)
+    regions = [r for r in part.get("regions") or [] if r["triangleEnd"] > r["triangleStart"]]
+    groups: Dict[Any, Json] = {}
+    for r in regions:
+        idx, cut_by = r["idx"], found.get(r["idx"])
+        if unit == "face":
+            key: Any = ("face", r["splitOrigin"])
+        elif unit == "feature" and cut_by:
+            key = ("feature", cut_by["tag"])
+        else:
+            key = ("region", idx)
+        groups.setdefault(key, {"regions": [], "tags": []})
+        groups[key]["regions"].append(idx)
+        if cut_by and cut_by["tag"] not in groups[key]["tags"]:
+            groups[key]["tags"].append(cut_by["tag"])
+    out = []
+    for (kind, ref), group in groups.items():
+        held, tags = sorted(group["regions"]), group["tags"]
+        what = (names[tags[0]] if len(tags) == 1 else f"{len(tags)} features") if tags else ("uncut" if found else "")
+        if kind == "face":
+            name = f"face {ref} {regions_words(held)}" + (f" {what}" if what else "")
+        elif kind == "feature":
+            name = f"{names[ref]} {regions_words(held)}"
+        else:
+            name = f"region {ref}" + (f" {what}" if what else "")
+        out.append({"name": name, "regions": held, "tags": tags})
+    return out
+
+
 def distinct_colors(count: int) -> List[Tuple[int, int, int]]:
     """`count` colours, each far in hue from the ones before and after it: the hue steps by the
     golden ratio, and saturation and brightness alternate so that near hues still differ."""
