@@ -1,8 +1,0 @@
-{
-  "name": "vibe-kit",
-  "description": "Toolpath skills for planning a part, loading it into Fusion, and verifying it",
-  "owner": { "name": "Toolpath" },
-  "plugins": [
-    { "name": "vibe-kit", "source": "./" }
-  ]
-}
