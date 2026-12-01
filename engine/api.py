@@ -131,11 +131,16 @@ class Client:
         tool crib names it by. Nothing reads it until a job does."""
         return self._upload("tool-libraries", path)["toolLibraryId"]
 
-    def analyze(self, part_id: str, feature_details: bool = True, idempotency_key: Optional[str] = None) -> Json:
+    def analyze(
+        self, part_id: str, feature_details: bool = True, idempotency_key: Optional[str] = None,
+        directions: Optional[list] = None,
+    ) -> Json:
         """Queue analysis of the part, with feature datasheets when `feature_details`; returns
-        `{jobId, partId, status}`."""
+        `{jobId, partId, status}`. `directions` (unit `{x, y, z}`) are added to the part for good:
+        it is analyzed from them from now on, and a plan can state a setup in one."""
         query = {"featureDetails": "true" if feature_details else "false"}
-        return self._json("PATCH", f"/parts/{part_id}", {}, query=query, idempotency_key=idempotency_key)
+        body = {"directions": directions} if directions else {}
+        return self._json("PATCH", f"/parts/{part_id}", body, query=query, idempotency_key=idempotency_key)
 
     def part(self, part_id: str, job_id: Optional[str] = None) -> Json:
         """The part as its latest analysis (or the one `job_id` names) read it, with fresh URLs."""
