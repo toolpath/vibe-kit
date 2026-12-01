@@ -135,6 +135,7 @@ FEATURE_COLORS = [
 # The component `region_overlay` makes, how far off the surface its bodies stand so that a click
 # lands on one, not on the part's face under it, and the colour of a region the run leaves uncut.
 REGION_OVERLAY = "Toolpath regions"
+DESIGN_WORKSPACE = "FusionSolidEnvironment"
 OVERLAY_LIFT_MM = 0.05
 OVERLAY_UNCUT = (150, 150, 150)
 # How far, in mm, a point of a face may lie from the mesh of the region it is on.
@@ -223,6 +224,7 @@ def color_features(part_dir: str, run_dir: str, result_path: str, by: str = "fea
                     made[key] = feature_appearance(design, legend[key]["name"], legend[key]["rgb"])
                 face.appearance = made[key]
                 faces[key] += 1
+    design_workspace()
     counts = {}
     for f in {f["tag"]: f for f in machined.values()}.values():
         counts[f["type"]] = counts.get(f["type"], 0) + 1
@@ -256,9 +258,23 @@ def overlay_for(export_zip: str) -> dict:
     return {"made": True, "visible": False, "regions": made["regions"], "uncut_regions": made["uncut_regions"]}
 
 
+def design_workspace() -> None:
+    """Brings up the Design workspace, where a plan is looked at: a click there picks one face or
+    one body of the overlay. In Manufacture a click takes a whole component, the overlay entire."""
+    import adsk.core
+
+    ui = adsk.core.Application.get().userInterface
+    if ui.activeWorkspace.id != DESIGN_WORKSPACE:
+        ui.workspaces.itemById(DESIGN_WORKSPACE).activate()
+
+
 def show_overlay(visible: bool = True) -> bool:
-    """Shows or hides the region overlay a load made; whether the document has one."""
+    """Shows or hides the region overlay a load made; whether the document has one. Showing it
+    brings up the Design workspace (`design_workspace`)."""
     from tp_import import fusion
+
+    if visible:
+        design_workspace()
 
     part = open_part()
     found = [] if part is None else [
@@ -279,7 +295,8 @@ def region_overlay(part_dir: str, result_path: str, run_dir: str | None = None, 
     regions. With `run_dir` bodies are coloured `by` feature, type or setup direction as
     `color_features` colours faces: a body whose regions differ takes the colour most of its area
     has, and grey where the run leaves it uncut. With no run every body has a colour of its own.
-    The run needs only its plan. The part is not touched. `show_overlay` shows and hides it,
+    The run needs only its plan. The part is not touched. Shown, it brings up the Design
+    workspace, where a click picks one body. `show_overlay` shows and hides it,
     `clear_overlay` removes it, and making it again replaces it."""
     import adsk.core
     import adsk.fusion
@@ -347,6 +364,8 @@ def region_overlay(part_dir: str, result_path: str, run_dir: str | None = None, 
         if feature:
             feature.finishEdit()
     occurrence.isLightBulbOn = visible
+    if visible:
+        design_workspace()
     return write(result_path, {
         "document": adsk.core.Application.get().activeDocument.name,
         "component": REGION_OVERLAY,
