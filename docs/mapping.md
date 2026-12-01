@@ -116,6 +116,10 @@ after the host confirms the document entry's SHA-256.
   export settings say `mm`. The Engine reads the file correctly. The recorded label is wrong.
 - Two exports of an unchanged body differ in a header timestamp and product id, so the file hash is
   not an identity. The kit reuses the archived export for an unchanged revision and placement.
+- Setting a face's appearance (an override) left the body's `revisionId` unchanged, on a Part-intent
+  root body and on an occurrence's native face; `Appearance.deleteMe` removed unused design
+  appearances; the kit's write receipt does not show appearance changes (Fusion 2706.1.17, scratch
+  documents, 2026-12-01). Colouring therefore does not make maps stale.
 
 ### Maps
 
