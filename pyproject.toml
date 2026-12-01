@@ -72,6 +72,7 @@ files = [
   "tests",
   "examples",
   "skills/toolpath-cam-plan",
+  "skills/toolpath-fusion-python",
   "packaging",
   "fusion-addin",
 ]
