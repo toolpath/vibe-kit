@@ -141,13 +141,13 @@ def _relinked(maps: PartMaps, *extra: tuple[int, int, str]) -> PartMaps:
 
 def test_mixed_faces_take_their_largest_machined_region(maps: PartMaps) -> None:
     """Face 18 (region 2, a refused side) also holds the top (region 1, the
-    facing): it takes the top's type. Face 10 (the pocket floor, region 10)
-    also holds the blind hole's bottom (region 8, smaller): it stays a pocket.
-    Both count as mixed."""
+    facing): it takes the top's type, and is not mixed (review r1: an uncut
+    region has no type). Face 10 (the pocket floor, region 10) also holds the
+    blind hole's bottom (region 8, smaller): it stays a pocket, and is mixed."""
     m = _relinked(maps, (1, 18, "high"), (8, 10, "high"))
     c = plan_feature_colours(m, plate.plan(plate.report()), faces())
     assert (c.faces[18], c.faces[10]) == ("face", "pocket")
-    assert c.mixed == (10, 18)
+    assert c.mixed == (10,)
     assert 18 not in c.uncut
 
 

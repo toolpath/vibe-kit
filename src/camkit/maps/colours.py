@@ -166,7 +166,7 @@ def plan_feature_colours(
             uncut.append(face.index)
             continue
         coloured[face.index] = types[machined[0]]
-        if len({types.get(r) for r in regions}) > 1:
+        if len({types[r] for r in machined}) > 1:
             mixed.append(face.index)
     used = sorted(set(coloured.values()))
     palette = {t: PALETTE[i % len(PALETTE)] for i, t in enumerate(used)}
