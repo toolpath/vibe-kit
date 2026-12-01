@@ -1,19 +1,40 @@
 ---
-name: toolpath-features
-description: Show, in Autodesk Fusion, how Toolpath reads a part - show its regions as a pickable overlay, colour the part's faces by the machining feature each belongs to, tell two pockets or holes apart, name the feature under a picked face or region, and find the feature a person is pointing at. Use this whenever someone asks to colour, highlight, show or see the features, regions, pockets, holes or setups Toolpath found on a part, asks "what is this face machined as" or "which feature is this", or wants to pick a feature before changing how it is machined. Use it before the toolpath-plan skill when a request names a feature by pointing at it.
+name: toolpath-feature-planning
+description: Feature planning - see in Autodesk Fusion how Toolpath reads a part, point at a region or feature, and say how it should be machined. Shows Toolpath's regions as a pickable overlay, colours the part by machining feature, tells two pockets or holes apart, names the feature under a picked face or region, and turns "machine this from here" into a new plan. Use this whenever someone says "feature planning" or "plan by feature", asks to colour, highlight, show or see the features, regions, pockets, holes or setups Toolpath found, asks "what is this face machined as" or "which feature is this", or points at geometry and wants it machined differently, ignored, or moved to another setup.
 ---
 
-# Seeing how Toolpath reads the part
+# Feature planning
+
+**Feature planning** is the name for this interaction: the person looks at how Toolpath reads the
+part, points at a piece of it, and says how that piece should be machined; the plan is made again
+and they look at the result. Use the name with the person. It is the same thing the planner in
+Toolpath's quoting app does.
 
 Toolpath divides a part's surface into **regions** and groups regions into **features** (a pocket,
 a hole, a face, a chamfer), each with the direction it is machined from. A plan machines features.
-This skill puts that reading on the part in Fusion, so a person can see it and point at it.
 
 The kit root is `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a plugin; in a plain clone it is
 two folders above this file (the folder holding `loader.py`). The part folder is
 `<out>/<part>/`, made by the `toolpath-plan` skill, and a run is `<out>/<part>/run-N/`. Scripts run
 in Fusion through its MCP server, one call at a time; the `toolpath-fusion` skill has the rules
 that keep Fusion alive, and they apply here.
+
+## The loop
+
+1. **Show.** Switch the region overlay on (below). Say in a line what the colours mean and that
+   grey regions are left uncut by the current plan.
+2. **Point.** The person picks one or more regions on the overlay (or faces on the part) and says
+   what they want: machine it from another direction, in another setup, as another kind of
+   feature, first, or not at all.
+3. **Restate.** Name what was picked ("region 212, part of pocket 3, cut from -Z in setup 1"),
+   list the other ways Toolpath can read it (`regions <part> --region N`), and write the request
+   with the `toolpath-plan` skill ("Change how a feature is machined", below).
+4. **Plan and load.** Plan, load with `loader.load`, and switch the overlay on again: each load
+   replaces it, hidden, with the new run's.
+5. **Report** what changed for the picked regions and anything that became uncut, then wait for
+   the next pick. Hide the overlay when the person is done (`loader.show_overlay(False)`).
+
+One change per round, unless the person gives several: each plan answers one question.
 
 ## Show the regions (the overlay)
 
@@ -110,7 +131,19 @@ Read `colors.json` with a search for what you need; do not print it whole.
 
 ## Change how a feature is machined
 
-That is the `toolpath-plan` skill's job, with the feature's `regions`, `type` and `direction` from
-the legend: see "This face requests" there and "Machine a face a particular way" in its
-`references/request-recipes.md`. After the new plan is loaded, colour again: the colours belong
-to the run they were made from.
+The request itself is the `toolpath-plan` skill's job. What feature planning hands it, per pick:
+
+| The person says | What to state |
+| --- | --- |
+| "Machine this from that side" | A setup in that direction with the feature Toolpath offers there for the region (`regions <part> --region N`). If the direction is not one the part lists, add it first: `directions <part> --add X Y Z`. |
+| "Cut this as a wall / floor / face" | The same, choosing the reading with that `featureType`. |
+| "Do this in the first setup" | That feature under the first setup's direction. |
+| "Only cut this from here" | The feature stated, plus `exclusiveRegions` for its regions, after one run has shown it is machined. |
+| "Leave this alone", "this is already finished" | `doneRegions` with those regions (see "Leave regions alone" in `request-recipes.md`). Not `exclusiveRegions`, which only keeps other setups off them. |
+
+See "This face requests" in the `toolpath-plan` skill and "Machine a face a particular way" in its
+`references/request-recipes.md`. Region indices and feature tags hold only for the analysis they
+came from: after `directions --add`, read them again.
+
+After the new plan is loaded the overlay and any face colours belong to the old run: the load
+replaces the overlay, and colours are made again with `color_features`.

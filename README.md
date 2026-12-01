@@ -48,7 +48,7 @@ That is the whole install. It adds four skills, available in every project:
 | --- | --- |
 | `toolpath-plan` | Analyze a part, plan it, change the plan, compare plans, produce 3+2 plans |
 | `toolpath-fusion` | Load a plan into Fusion and report what Fusion made of it |
-| `toolpath-features` | Colour the part in Fusion by the features Toolpath machines, and name the feature under a face |
+| `toolpath-feature-planning` | Feature planning: show Toolpath's regions and features on the part in Fusion, point at one, and say how to machine it |
 | `toolpath-verify` | Check a plan and its Fusion document for gouges and uncut surface |
 
 To confirm, type `/` in Claude Code and look for entries starting with `/vibe-kit:`. You don't
