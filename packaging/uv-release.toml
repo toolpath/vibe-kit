@@ -1,0 +1,21 @@
+# The uv release shipped in each customer ZIP. build_dist.py checks every
+# archive against the release's published .sha256 file and against the digest
+# recorded here. (Not named uv.toml: uv would read that as its own config.)
+
+version = "0.13.1"
+base_url = "https://github.com/astral-sh/uv/releases/download/0.13.1"
+
+[platforms.macos-arm64]
+archive = "uv-aarch64-apple-darwin.tar.gz"
+sha256 = "cfe454573412ff7380d15fc7dae5997ab53ffce72fce0a78e91ddbc84001acd2"
+binary = "uv-aarch64-apple-darwin/uv"
+
+[platforms.windows-x64]
+archive = "uv-x86_64-pc-windows-msvc.zip"
+sha256 = "3b2661a463a5baea7f5076ea2b25ab71d77f36a6c0d809e5350651792f80a672"
+binary = "uv.exe"
+
+# uv's release archives carry no license text; these come from its tagged source.
+[licenses]
+"LICENSE-MIT" = { url = "https://raw.githubusercontent.com/astral-sh/uv/0.13.1/LICENSE-MIT", sha256 = "860e3d7a86b84e6a7012c7a635fc64df475cebc6cce34dfeb73a5982ec58176c" }
+"LICENSE-APACHE" = { url = "https://raw.githubusercontent.com/astral-sh/uv/0.13.1/LICENSE-APACHE", sha256 = "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4" }

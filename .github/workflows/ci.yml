@@ -26,6 +26,9 @@ jobs:
       - run: uv run --locked ruff format --check .
       - run: uv run --locked ruff check .
       - run: uv run --locked mypy
+      # Fetches the pinned upstream tarball, verifies its digest and assembles the
+      # add-in, so the tests can import the real artifact in a clean directory.
+      - run: uv run --locked python packaging/assemble_addin.py
       - run: uv run --locked pytest -q
       # The older unit tests, in a session of their own: their top-level packages
       # (verify, tp_import) clash with test package names above. Each file goes

@@ -67,7 +67,14 @@ select = ["E4", "E7", "E9", "F", "I", "B", "UP", "SIM", "RUF"]
 python_version = "3.13"
 strict = true
 warn_unreachable = true
-files = ["src", "tests", "examples", "skills/toolpath-cam-plan"]
+files = [
+  "src",
+  "tests",
+  "examples",
+  "skills/toolpath-cam-plan",
+  "packaging",
+  "fusion-addin",
+]
 mypy_path = "src"
 # The older unit tests (see [tool.ruff] extend-exclude).
 exclude = '^tests/test_(cld|compare|holds|operations|plan|region_mesh|source|turning|verify_\w+)\.py$'

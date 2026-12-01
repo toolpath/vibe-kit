@@ -1,0 +1,13 @@
+{
+	"autodeskProduct": "Fusion",
+	"type": "addin",
+	"id": "5349e248-1896-5602-9d12-d0b135d87be8",
+	"author": "Toolpath",
+	"description": {
+		"": "Toolpath CAM Kit: lets a local Python client read the active part and edit CAM setups and operations."
+	},
+	"version": "0.1.0",
+	"runOnStartup": true,
+	"supportedOS": "windows|mac",
+	"editEnabled": true
+}

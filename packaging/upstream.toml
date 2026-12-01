@@ -1,0 +1,147 @@
+# Pinned upstream source for the Fusion add-in. packaging/assemble_addin.py
+# verifies the archive digest, each listed file's SHA-256, that [files] is
+# exactly the import closure of [closure].roots (relative imports, including
+# those inside functions, plus package __init__ files), and that [dev_files] is
+# exactly what [closure].dev_roots add to it. Release builds package [files];
+# development builds (--dev) add [dev_files].
+
+[source]
+url = "https://codeload.github.com/Philip-Mestenhauser/Fusion-Essentials/tar.gz/586b34dc32a5ba0a1f49926a2616a10a09bc3f0a"
+repository = "https://github.com/Philip-Mestenhauser/Fusion-Essentials"
+commit = "586b34dc32a5ba0a1f49926a2616a10a09bc3f0a"
+sha256 = "0f9c49c287e452e756c6e05dac652de1dc0be089380d5b32747cdc564b3b01ca"
+archive_prefix = "Fusion-Essentials-586b34dc32a5ba0a1f49926a2616a10a09bc3f0a"
+
+[closure]
+# The server, dispatcher and shared helpers the kit host calls, and every
+# upstream tool in camkit_host.registration.UPSTREAM_TOOLS.
+roots = [
+  "commands/mcpServer/server/mcp_server.py",
+  "commands/mcpServer/server/task_manager.py",
+  "commands/mcpServer/mcp_primitives/__init__.py",
+  "commands/mcpServer/tools/_common.py",
+  "commands/mcpServer/tools/_cam_common.py",
+  "commands/mcpServer/tools/_write_guard.py",
+  "lib/fusion360utils/__init__.py",
+  "commands/mcpServer/tools/doc_get.py",
+  "commands/mcpServer/tools/doc_save.py",
+  "commands/mcpServer/tools/view_switch_workspace.py",
+  "commands/mcpServer/tools/sys_get_selection.py",
+  "commands/mcpServer/tools/cam_get.py",
+  "commands/mcpServer/tools/cam_edit_tools.py",
+  "commands/mcpServer/tools/cam_create_setup.py",
+  "commands/mcpServer/tools/cam_edit_setup.py",
+  "commands/mcpServer/tools/cam_activate_setup.py",
+  "commands/mcpServer/tools/cam_create_operation.py",
+  "commands/mcpServer/tools/cam_select_geometry.py",
+  "commands/mcpServer/tools/cam_edit_operation.py",
+  "commands/mcpServer/tools/cam_generate.py",
+  "commands/mcpServer/tools/cam_get_status.py",
+  "commands/mcpServer/tools/cam_inspect_toolpaths.py",
+]
+# Development builds only: camkit_host.registration.DEV_UPSTREAM_TOOLS, the
+# modelling and document tools examples/fixture/create_plate.py uses.
+dev_roots = [
+  "commands/mcpServer/tools/doc_new.py",
+  "commands/mcpServer/tools/doc_save_as.py",
+  "commands/mcpServer/tools/sketch_create.py",
+  "commands/mcpServer/tools/sketch_add_geometry.py",
+  "commands/mcpServer/tools/model_extrude.py",
+  "commands/mcpServer/tools/model_create_component.py",
+  "commands/mcpServer/tools/assembly_move.py",
+]
+# Replaced by Toolpath-owned files (not packaged, not walked).
+replaced = ["commands/__init__.py"]
+
+# 68 files.
+[files]
+"commands/mcpServer/__init__.py" = "cb36797cb4d69d0cca05f29325856199766c3c8e404b8f51dd3afbeb3349e368"
+"commands/mcpServer/endpoint.py" = "b4ebe8b4a2a499710815bf7bd9a416c33f78db3d1611976dfa925ece74e38876"
+"commands/mcpServer/guidance/__init__.py" = "048f202dbefa06d6215f9f8d2e26f22223371719410e2feb3732045126a11b72"
+"commands/mcpServer/guidance/loader.py" = "726ee29e82170d2ad2eb8f57ae0b2921830c5efefea66bbe712b5774c2779692"
+"commands/mcpServer/mcp_primitives/__init__.py" = "c8f6375819e3ae8fed2199db7a9e89be0cd7f33e1d0688377f399a6ac6e58ca0"
+"commands/mcpServer/mcp_primitives/annotations.py" = "9331dcc5e585990bffd826fc69763f1344ccbef635cdd939986bfc4c3bdd1632"
+"commands/mcpServer/mcp_primitives/item.py" = "c2621cc69fa2089c74b4adfd389fa3b3d3504bac76bedace719fde472193b3f3"
+"commands/mcpServer/mcp_primitives/registry.py" = "ba555b837106e001327ed2d0e9fb664e804aa49b34759009bb2da984ad53cd7c"
+"commands/mcpServer/mcp_primitives/tool.py" = "1f81b90134710bb562cd1365fb44901bcb9047217a1335d3b3a3f770eaadb050"
+"commands/mcpServer/server/__init__.py" = "d97128b39ddad3b40fd974c55423fdcde7361d1c043ecaf385127d396f3d22a8"
+"commands/mcpServer/server/drawing_jobs.py" = "f8d257e99adaffd6695dbc570c6ed3ea8a491acc03b2c66aaf3df399e2c10556"
+"commands/mcpServer/server/mcp_server.py" = "347f93be93856a12e88536cd4bd64561df12a67680d1a7e008d3b06b6bd67165"
+"commands/mcpServer/server/task_manager.py" = "638217aa6ef369649a642c71f63dc224a636d8f1d667e7c3109d3c2e066d6e09"
+"commands/mcpServer/tools/__init__.py" = "387aadf08cec9e6cbda1be5e27d09c6e08720da121be6bb6ad51bad9d49f1794"
+"commands/mcpServer/tools/_assembly_detail.py" = "a6c5a7c914640c6912f3a4be7f0f01d4b7855ec7b3236d4b8a5e4e1963d5c3cb"
+"commands/mcpServer/tools/_assert.py" = "4467f859f1a2ec320f030131dd277e9a65dfbde639fcf49a9a15c6d84869f73b"
+"commands/mcpServer/tools/_cam_additive.py" = "e448cee5c2dccd17320d36e70e0feab97a61ce1614f1978e55d2b0fba8d8b6ee"
+"commands/mcpServer/tools/_cam_common.py" = "37fcf4a25581b48fe0af78cf15a45ed38905455cc18880e8c972be021950da80"
+"commands/mcpServer/tools/_cam_presets.py" = "7684a3edd58206483f180fe88938974aac23e610d534b30bd9f72c9f3b5517ce"
+"commands/mcpServer/tools/_cam_read.py" = "7dbaf981b1f5fdda5cb4da3b8c0e245cce43071052a39ceae659a578e6ac8244"
+"commands/mcpServer/tools/_cam_templates.py" = "1aec5774766edaa660e4bbd272752a546308eae14a287461931a66bbc4d0c4b9"
+"commands/mcpServer/tools/_common.py" = "a23c2d8fc5dfdded01b3183f4402a3f1b3bdcdcf77e19b1711f76f8f1a67ff2e"
+"commands/mcpServer/tools/_contacts.py" = "83def7a7bd0491d91e67f194137cffd3040fe3c6a1f4a343f46bc471032c5925"
+"commands/mcpServer/tools/_data_common.py" = "a88371156f67dcd21804284de9d7bc74780d16aa844914f52a7067ae54cf7568"
+"commands/mcpServer/tools/_data_read.py" = "44c810553901c7783114bfd97c5a5728ee07eed91d4fcf499ee90ca0906334c3"
+"commands/mcpServer/tools/_design_common.py" = "d80f2a49034c19e5b04684b6967519a59af27633dbdf3095542c984d9bfaef3e"
+"commands/mcpServer/tools/_design_primitives.py" = "7b9e841716e2119662e68f43c519af85bd36563f7794081ba8723dc9f00bc268"
+"commands/mcpServer/tools/_doc_common.py" = "ed2e8a40e04fe3899946e6f62824c042118a63acc722c394ae4e4b6d689e302d"
+"commands/mcpServer/tools/_drawing_common.py" = "ac0ce2d0bccf62f3adcad8ad6afbf0b9a97b4c1295c760943aad673600b0039d"
+"commands/mcpServer/tools/_edit_feature_common.py" = "fbcee3bf9203af2d16c9989becc7631e2238de91efdf85079a1b9a4eb78dc10b"
+"commands/mcpServer/tools/_export.py" = "cdae409eda87a992a552e6e4e5458947d18e6ec6bc0dc900b5ef7613caad71b8"
+"commands/mcpServer/tools/_feature_address.py" = "95f1597a542883fc29de6f79fa2f481fdf71eec6a0aae226becea215135487fa"
+"commands/mcpServer/tools/_form_common.py" = "353c2dce6d19d0e929ffee6651df0b0ba6805740dcc9869743ffdba204353026"
+"commands/mcpServer/tools/_geom.py" = "ab3a1e2d41b768b3a5c8d4dbd9725972d0cf765b7bc4f0817b82072b22ff47bb"
+"commands/mcpServer/tools/_inputs.py" = "c0c977605b3e302da83d146acbaafe1874a67c372e84089d94742e0a92d5ac4d"
+"commands/mcpServer/tools/_joints.py" = "1555ea4d18b548e52b73d73f8abaeb0d49701aeb9e13563625c4a21185afc2fa"
+"commands/mcpServer/tools/_outputs.py" = "bf77bbbf58358e96afb389c65a17c60e75c640b06dcad17d9451c27b80d35c19"
+"commands/mcpServer/tools/_param_common.py" = "0f66a2cb6880920e249233086a5b034b2d7f8c9189a1dae117687871bb0f32fd"
+"commands/mcpServer/tools/_path_common.py" = "ffd5cedbbc75d98edfd50b6bac7a16673113204baf5c3db33ceb1c2e90a75294"
+"commands/mcpServer/tools/_plastic_common.py" = "dbad85b975078741b37c5034c4a846d01eaa429bed9b8011660216c1dd232da7"
+"commands/mcpServer/tools/_read_primitives.py" = "e66979b1bc73bfe8b7a07d6306279f82c77e4950fc346c94dbd8fa52348aae5a"
+"commands/mcpServer/tools/_relations.py" = "404c7c2cafdf6c81e327536b7bc0dd4fb7577a0372fafb4a4ae9302377be6b90"
+"commands/mcpServer/tools/_sheet_common.py" = "d4fa4bd1b9c642f007b9e04ab5b87f68aa7f9c292330e7c8b0582cb9cf4515c8"
+"commands/mcpServer/tools/_sheet_edit.py" = "2bdb96fd5a775145c1c27dd19b60041ec31065eb7d87883e0c17fa435364df05"
+"commands/mcpServer/tools/_sketch_detail.py" = "490f75003caf661d8b50627fcc6ad4a1858e100d35a30c231e50c5474f480918"
+"commands/mcpServer/tools/_sys_common.py" = "2c5131ad463b3ea68655a4f4d1dae4c47ac4a0d307c5e9a521a4bfac52423d7f"
+"commands/mcpServer/tools/_view_common.py" = "d2b5836020defbe46bede54f7728c0f6eec7751a66fbe784af53244c1916cca8"
+"commands/mcpServer/tools/_write_guard.py" = "059c2694117f19c1385cd15d1d03192a2919f4ea16d89a0285aca0807c17dd7b"
+"commands/mcpServer/tools/cam_activate_setup.py" = "cb998842b18c0d8b7a4bb019492d4c4f408c51e018755918e42be6a2e9b4eab2"
+"commands/mcpServer/tools/cam_create_operation.py" = "742c755fff2760d95c0ab8ef8611c5f7ee76371cc8b9f2e88efa62931c440670"
+"commands/mcpServer/tools/cam_create_setup.py" = "52e12553ae02852366a3854991e0907ba1147c571c4eb0a97060cdd012486d8b"
+"commands/mcpServer/tools/cam_edit_operation.py" = "e813bf85646e5498518b8a8c232876a027bfa717f1ac90a463f19e0e61ca33cf"
+"commands/mcpServer/tools/cam_edit_setup.py" = "561c14808f388837841ae14c408d6e8c30b0ecbb613016e06d5d9ed20934c5b1"
+"commands/mcpServer/tools/cam_edit_tools.py" = "cdc17217dc7d40dd7fcbe0c9a1a1ac012cb697d9239dbfb02a72fc273beee9ea"
+"commands/mcpServer/tools/cam_generate.py" = "8b008820c0726449bcebfc72e9292707e4476c8ce81dc97e5a7e077b0217e5fa"
+"commands/mcpServer/tools/cam_get.py" = "ffbdf23728022b4d2acbdb2de48d899b68fa660fed44490dad2a4413267df027"
+"commands/mcpServer/tools/cam_get_status.py" = "abaab1822dedd56012a01617ab36bbf2fd3b58e2e3a6b758958b642d14769b00"
+"commands/mcpServer/tools/cam_inspect_toolpaths.py" = "dcfec5f9503557b408c2c6b6addbb9b9bb65ca703947f74da24f98289fbbc63b"
+"commands/mcpServer/tools/cam_select_geometry.py" = "36ae5b2561641107fa3e3b538356ef0d0e4383a303da4e7afd7092ebd3e2a278"
+"commands/mcpServer/tools/doc_get.py" = "fce8ff93e146910dc47fd606470f2fb0df475ef572ea19a9123887b7efae8e94"
+"commands/mcpServer/tools/doc_save.py" = "9240ad9eb1455f09238996af71153c4c43a2963d2a1f825305a276345c88a139"
+"commands/mcpServer/tools/sys_get_selection.py" = "b2f29f4ab780cae29cf7cdf19501ab02ad0849a3cdf71c54be4d13097d709b78"
+"commands/mcpServer/tools/view_switch_workspace.py" = "57ba73527ba4ece03406682b161ef0c717b71b00b26f3156f58fcd37dbd69741"
+"commands/mcpServer/version.py" = "23a277b1e5646ff3fbbaeafc642ca034791310cd03e309d99f550ba622796336"
+"config.py" = "9918fea2b78d1829dcca2352a640b2dc4a833c5688f257f2a87cc499141a6823"
+"lib/fusion360utils/__init__.py" = "2e273ff64e1be3430a3623bd423119256487a958104e1702aeaa15215de4a804"
+"lib/fusion360utils/event_utils.py" = "3ae5847d57b5502d583ece9f576038055b4563d33e99013638183f82ac9fe8e0"
+"lib/fusion360utils/general_utils.py" = "1f8e07da12edb99abdbe75243c9af6c17e623d9d6723ee208744c29a0f8db892"
+
+# 10 files, development builds only.
+[dev_files]
+"commands/mcpServer/tools/_edge_common.py" = "2db69d06e73cbd52a9246e5b5599bb7a6189dc8f4d1cb3f095f9de1c2c3c8c59"
+"commands/mcpServer/tools/_sketch_batch.py" = "05acc8d4b438951d1e4fba1f26e7e0adf6166e7e180e5f14a9c60d4a255263fa"
+"commands/mcpServer/tools/assembly_move.py" = "b31ccd47d56b9e12ac8067956c2afd6b2fce639f4cdb65f32315f04d0fa5a187"
+"commands/mcpServer/tools/design_move_occurrence.py" = "e4e3b057ed826216aa01f498411c567cbb5d8745462ccd73ae3157eb0bad6c72"
+"commands/mcpServer/tools/doc_new.py" = "a8c4f2fea7e44fdc49bb4ba84e740fcb82be3c5e73656160fd9151a1d1721e3c"
+"commands/mcpServer/tools/doc_save_as.py" = "a609b9c4dd6a330c1f0ea6ada7102541e94570c125fcd6cdaeec04f9718d787f"
+"commands/mcpServer/tools/model_create_component.py" = "29abbeea564bc8513d8e653e845025abeaa0c99dcf28e14a550ff3cbced49b0f"
+"commands/mcpServer/tools/model_extrude.py" = "2cd4607a3bd1d8ad93a261a39f79510150227c7295b59666b3405b89c3c81e58"
+"commands/mcpServer/tools/sketch_add_geometry.py" = "c2643b72c77831b8039b559cd30db3915b84f33f1bc5a27a4eabb1441a9d16e5"
+"commands/mcpServer/tools/sketch_create.py" = "a0416075163c79b88b1116d1daf66ae2bd0fe0d52cdd85b117c00b20b1746dde"
+
+# Read at runtime by guidance/loader.py (imported by cam_get).
+[data]
+"commands/mcpServer/guidance/parametric_cad_design.json" = "ab192a3e24a677f0fea5736b0cf395687d5e84f005938e932537a407c28c0119"
+
+[licenses]
+"LICENSE-MIT" = "e39427eaa2cf295d63b7cac36bd16b9bd3a163bb1a2d35916c191f6bf852d61a"
+"LICENSE-APACHE" = "3029206ec2b25dbd455b09e2e68bb10941955baa94dfde1a5aa94aa0586925de"
+"THIRD_PARTY_NOTICES.md" = "bf5826a720d9a7a69c53071b071dfd44d19108a2fdf0eba81e0ef9a70eccabc3"

@@ -1,0 +1,79 @@
+# EXAMPLE ONLY. The kit never loads this file. To use it, copy it into a job
+# workspace as shop.toml and replace every value with your shop's own.
+#
+# Synthetic planning sample (from the kit's test fixture). All lengths are
+# millimetres. Unknown keys, non-finite numbers, non-unit or non-orthogonal
+# axes and reversed stock bounds are rejected with the field path.
+
+# Format version of this file. Must be 1.
+schema_version = 1
+
+# Engine material: "Aluminum", "LowCarbonSteel" or "StainlessSteel".
+material = "Aluminum"
+
+# Engine workholding assumption: "thinAir", "syntheticVise" or "vacuumTable".
+# It shapes Engine's planning model only; it says nothing about whether your
+# real fixture clears a tool.
+workholding = "syntheticVise"
+
+# With workholding = "vacuumTable" only: spoilboard height (mm, not negative).
+# spoilboard_height_mm = 0
+
+# Stock as a box placed on the part.
+[stock]
+# Stock frame origin in part space (mm).
+origin_mm = [0, 0, 0]
+# Stock frame X direction in part space (unit vector, perpendicular to z_axis).
+x_axis = [1, 0, 0]
+# Stock frame Z direction in part space (unit vector).
+z_axis = [0, 0, 1]
+# Lower corner of the stock box, measured in the stock frame (mm).
+lower_mm = [-25, -20, -10]
+# Upper corner of the stock box, measured in the stock frame (mm). Each
+# coordinate must be greater than the matching lower_mm coordinate.
+upper_mm = [25, 20, 2]
+
+# Setup work coordinate system (WCS) in Fusion world space. Its z_axis picks the
+# top setup for a constrained plan; apply uses it instead of the plan's own WCS
+# for the setup along the same axis.
+[frame]
+# WCS origin in Fusion world space (mm).
+origin_mm = [0, 0, 2]
+# WCS X direction (unit vector, perpendicular to z_axis).
+x_axis = [1, 0, 0]
+# WCS Z direction, the tool axis (unit vector).
+z_axis = [0, 0, 1]
+
+# Where the tools come from.
+[library]
+# "document": the open Fusion document's tool library.
+# "fusion_library": a Fusion library; also set url = "<exact library URL>".
+# "file": a tool library JSON export; also set path = "<file>" (a relative
+#         path is resolved against this file's folder).
+source = "document"
+
+# Optional: preset names to try per purpose, in order (up to 8 per purpose).
+# Purposes: face, wallFinish, floorFinish, surface, holeFinish, holeRough,
+# traditionalRough, adaptiveRough, faceRough, slot, drill, chamfer, keyseat,
+# dovetail, tap, threadMill.
+# [library.presets]
+# drill = ["Aluminum drilling"]
+
+# Machine limits. Every field is optional.
+[machine]
+# name = "VMC 1"           # display name
+# Highest spindle speed (rpm, positive integer). Actions above it are blocked
+# as machine-limit findings before anything is applied.
+max_rpm = 8000
+# tool_change_seconds = 6  # time for one tool change (seconds, not negative)
+
+# Optional: what [stock] and [frame] were measured on. A move of that
+# occurrence or a new body revision then flags them for remeasurement. Without
+# [source], the kit pins them to the part the first time a job uses them (in
+# its private state; this file is not rewritten), and again whenever you
+# change their values here. `capture.summary()` and `capture.placement` show
+# the current values.
+# [source]
+# occurrence_path = ""   # "" = the root body; else e.g. "Fixture plate:1"
+# body_revision = "<Fusion BRepBody.revisionId>"
+# placement = [1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1]  # row-major part -> world, mm
