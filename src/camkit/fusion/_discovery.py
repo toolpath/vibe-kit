@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import logging
 from collections.abc import Mapping
@@ -124,8 +125,16 @@ def _permission_denied(exc: BaseException) -> bool:
     return False
 
 
+def _pid_alive(pid: int) -> bool:
+    from camkit.engine.engine import _pid_alive as alive
+
+    return alive(pid)
+
+
 def read_records(directory: Path | None = None) -> list[InstanceRecord]:
-    """Every well-formed record in the runtime directory (oldest first).
+    """Every well-formed record of a running process in the runtime directory
+    (oldest first). A record whose process is gone (Fusion crashed or was
+    killed, so the add-in never removed it) is deleted, never probed.
 
     Raises ``filesystem_denied`` (naming the path) when the directory or a
     record cannot be read for lack of permission, as under an agent sandbox.
@@ -140,7 +149,7 @@ def read_records(directory: Path | None = None) -> list[InstanceRecord]:
     out: list[InstanceRecord] = []
     for path in paths_found:
         try:
-            out.append(_record(path))
+            record = _record(path)
         except PermissionError as e:
             raise filesystem_denied(str(path)) from e
         except (OSError, CamKitError) as e:
@@ -148,6 +157,13 @@ def read_records(directory: Path | None = None) -> list[InstanceRecord]:
                 "skipping discovery record",
                 extra={"resource": path.name, "reason": str(e)},
             )
+            continue
+        if _pid_alive(record.pid):
+            out.append(record)
+            continue
+        log.debug("removing a dead session's record", extra={"resource": path.name})
+        with contextlib.suppress(OSError):
+            path.unlink()
     return sorted(out, key=lambda r: r.started_at)
 
 
@@ -173,7 +189,11 @@ def parse_hello(raw: Mapping[str, object]) -> HostHello:
 def probe(record: InstanceRecord) -> HostHello | None:
     """The record's hello, or None when it is stale (unreachable, refused, other
     instance). Raises ``loopback_denied`` (naming host:port) when the connection
-    itself was refused for lack of permission, as under an agent sandbox."""
+    itself was refused for lack of permission, as under an agent sandbox.
+    A record whose process is gone is stale without being asked: its token
+    must not go to whatever listens on that port now."""
+    if not _pid_alive(record.pid):
+        return None
     transport = HostTransport(record.port, record.token, read_timeout_s=PROBE_TIMEOUT_S)
     try:
         hello = parse_hello(transport.hello())

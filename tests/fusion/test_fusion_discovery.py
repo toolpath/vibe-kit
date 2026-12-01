@@ -12,7 +12,7 @@ from fusion_fakes import FakeHost, closed_port, ok
 
 from camkit.errors import FusionError
 from camkit.fusion import Fusion
-from camkit.fusion._discovery import choose, probe, read_records
+from camkit.fusion._discovery import _record, choose, probe, read_records
 from camkit.fusion._transport import HostTransport
 
 
@@ -126,3 +126,27 @@ def test_denied_loopback_is_not_a_stale_record(
         with pytest.raises(FusionError) as e:
             choose(None, tmp_path)
         assert e.value.code == "loopback_denied"
+
+
+def _dead_pid() -> int:
+    import subprocess
+    import sys
+
+    child = subprocess.Popen([sys.executable, "-c", "pass"])
+    child.wait()
+    return child.pid
+
+
+def test_a_record_of_a_dead_process_is_removed_without_sending_its_token(
+    tmp_path: Path,
+) -> None:
+    # Review r1: a crashed Fusion left its record, and every connect probed it,
+    # sending the dead session's token to whatever owns that port now.
+    with FakeHost() as host:
+        path = host.publish(tmp_path, pid=_dead_pid())
+        assert probe(_record(path)) is None
+        with pytest.raises(FusionError) as e:
+            choose(None, tmp_path)
+        assert e.value.code == "fusion_unavailable"
+        assert host.requests == 0
+        assert not path.exists()

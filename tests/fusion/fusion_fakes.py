@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
 import sys
 import threading
 import types
@@ -51,6 +52,7 @@ class FakeHost:
         self.raw_reply: dict[str, object] | None = None
         self.dev = False
         self.api_defs: str | None = None
+        self.requests = 0
         host = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -70,6 +72,7 @@ class FakeHost:
                 self.wfile.write(data)
 
             def _authorized(self) -> bool:
+                host.requests += 1
                 if self.headers.get("Authorization") == f"Bearer {host.token}":
                     return True
                 self._send(401, {"error": "unauthorized"})
@@ -136,7 +139,7 @@ class FakeHost:
     def record(self) -> dict[str, object]:
         return {
             "instance_uuid": self.instance,
-            "pid": 1,
+            "pid": os.getpid(),
             "port": self.port,
             "token": self.token,
             "protocol": {"major": self.major, "minor": 0},

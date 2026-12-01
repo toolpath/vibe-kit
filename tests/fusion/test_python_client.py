@@ -5,7 +5,6 @@ mid-request, one that stops answering, one whose calls keep timing out)."""
 from __future__ import annotations
 
 import os
-import subprocess
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -36,12 +35,6 @@ class Rig:
 
     def connect(self) -> Fusion:
         return Fusion.connect(runtime_dir=self.runtime).__enter__()
-
-
-def _dead_pid() -> int:
-    proc = subprocess.Popen(["true"])
-    proc.wait()
-    return proc.pid
 
 
 @pytest.fixture
@@ -150,12 +143,11 @@ def _ledger(tmp_path: Path) -> tuple[WorkspaceState, pyexec.PythonLedger]:
 
 
 def test_a_host_that_dies_mid_call_is_a_crash_and_the_row_stays_indeterminate(
-    rig: Rig, tmp_path: Path
+    rig: Rig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The process is gone by the time the client looks (a SIGKILL or a crash).
-    rig.host.publish(rig.runtime, pid=_dead_pid())
-
     def die(arguments: dict[str, object]) -> dict[str, object]:
+        monkeypatch.setattr(pyexec, "_pid_alive", lambda pid: False)
         raise ConnectionAbortedError("Fusion went away mid-call")
 
     rig.host.tools["kit_python"] = die
