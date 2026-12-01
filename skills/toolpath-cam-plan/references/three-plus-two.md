@@ -1,0 +1,108 @@
+# Producing 3+2 plans
+
+The Engine API has no 3+2 process. Every setup is one direction with its own workholding, and the
+planner cannot be told that several directions share one hold or where the part is gripped. A 3+2
+plan is made by constraining an ordinary plan and reading the result as holds. This file is the
+whole process, with what it cannot tell you. Worked on a 25 × 14 × 44 mm test part on 2026-11-30
+(Engine API 1.49.0); the numbers below are from that part.
+
+## The idea
+
+A 3+2 hold grips the part once and reaches it from several directions by tilting. In plan terms:
+
+- the **held side** is a direction the tool can never come from in that hold;
+- every other direction the machine can tilt to is an **orientation** of the hold;
+- one fixture serves all of them, so setups, tool changes and holding are counted per hold.
+
+So tell the planner which direction comes first, which it may use, and leave the held side out.
+
+## Step 1: decide the holds
+
+Ask, or state your assumption, for each hold: which face is it held on, and which directions can the
+machine reach from there? Held on its -Y side on a trunnion, the part is reachable from +Y and the
+four sides (+X, -X, +Z, -Z); -Y is not. Only the report's candidate directions can be used
+(`report.candidate_directions`); many parts serve just the six axis directions, which limits tilts
+to 90°.
+
+## Step 2: write the request
+
+In `shop.toml`, set `workholding = "thinAir"` (see below) and a `[stock]` box with grip material on
+the held side. Then one of two shapes:
+
+**A. One 3+2 hold for the whole part.** `job.plan(report, shop=shop, only_directions=[primary,
+*tilts])`: the hold's primary direction first, then the tilts, the held side left out. The kit
+states every listed direction as a setup in that order. The run on 2026-11-30 stated only the
+primary and let the planner add tilts from the list (`additionalDirections`, not in the kit yet);
+whether stating every tilt changes the result was not measured.
+
+**B. A 3-axis first operation, then a 3+2 hold on the face it made.**
+`job.plan(report, shop=shop, start_directions=[first])`: everything the planner adds after the
+first setup is read as the second hold, gripping the side the first operation machined.
+
+**Why `thinAir`.** `syntheticVise` builds a vise for every direction separately. Inside one hold
+that is wrong: it clamps across the part for each tilt and blocks faces a real 3+2 setup reaches.
+`thinAir` models no fixture at all, which is wrong the other way (see the limits). No setting models
+one fixture for several directions.
+
+## Step 3: read the result as holds
+
+`plan.setups.summary()` lists one setup per direction. Regroup them:
+
+| Shape | Hold 1 | Hold 2 |
+| --- | --- | --- |
+| A | every setup | none |
+| B | setup 0 | setups 1 onward |
+
+Report per hold its orientations, actions and time (`result.setup_times_s()` summed over its
+setups, after toolpaths), and for the whole plan: the number of holds, tool changes counted in
+action order within each hold (a change of orientation is not a tool change, so `plan.tool_changes`
+over-counts here), and what is left.
+
+Results on the test part, same stock:
+
+| Plan | Holds | Machining time | Left uncut |
+| --- | --- | --- | --- |
+| Five vise setups | 5 | 382 s | 307 mm² |
+| B: 3-axis, then 3+2 | 2 | 396 s | none reported |
+| A: single 3+2 hold | 1 | 318 s | 117 mm² |
+
+The gain from 3+2 on this part was holds, not time.
+
+## Step 4: check what the planner could not know
+
+Do these every time, and say what you found.
+
+1. **How is the held face machined?** Find its region (`maps.face(n)`) and the actions on it
+   (`maps.region(r)`). In shape A the planner machined the held face as a wall from a side tilt
+   with a long thin end mill: a cut that separates the part from the stock holding it. Either leave
+   that face for a second operation or plan tabs; excluding it changed the time (318 s became about
+   212 s).
+2. **Is the first operation doing too much?** With no fixture modelled, the first direction takes
+   on work a real clamp would block. In shape B the first operation took 231 s under `thinAir`
+   against 76 s with a vise. Treat a first-operation time under `thinAir` as optimistic.
+3. **What is left?** `plan.untouched_regions` and the shortfalls. Anything reachable only from the
+   held side is expected here: it is the work for the next hold or operation.
+4. **Unusual tools.** `plan.tools.summary()`. One run chose a 50.8 mm keyseat cutter for an undercut
+   on a 25 mm part.
+
+## Refining a 3+2 plan
+
+Everything in `request-recipes.md` still applies inside a hold. Asking for a face to be cut from a
+particular tilt needs a feature stated per setup, which the kit does not send yet. When it was tried
+through the API, a 3D finishing pass on a small slanted face became a 4 s side-milling pass, but the
+planner moved most side work to that tilt (37 s more overall) and left another wall uncut. Check
+the whole plan after a change like this, not just the face you asked about.
+
+## Taking a 3+2 plan into Fusion
+
+The kit's apply makes one Fusion setup per plan setup. It does not yet load a hold as one Fusion
+setup with a tool orientation per tilt; say so, and offer the plan setups as separate Fusion setups.
+
+## Limits to state in every 3+2 answer
+
+- No fixture is modelled: nothing prevents cutting where the fixture is, and nothing confirms the
+  part can be held where you assumed.
+- The planner does not know the orientations share a hold, so it does not minimise re-orientations
+  or tool changes across them.
+- Only the part's candidate directions are available as tilts.
+- Machining time per hold is the sum of its orientations; tilt and positioning time is not counted.

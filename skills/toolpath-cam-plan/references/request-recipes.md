@@ -1,0 +1,98 @@
+# Request recipes
+
+How to change what a plan is asked for with the kit, and what was learned about each change
+(Engine API 1.49.0, 2026-11-30). Every change is a new metered plan: change one input per run and
+compare with `first.compare(other).summary()`. All lengths are mm; directions are part-space unit
+vectors that must be candidate directions of the report (`report.direction_along(v)`).
+
+| To change | Where |
+| --- | --- |
+| Material | `material` in `shop.toml` |
+| Spindle limit, tool-change time | `[machine]` `max_rpm`, `tool_change_seconds` |
+| Stock size and grip | `[stock]` |
+| Vise, vacuum table, or nothing | `workholding` |
+| The first setup's direction; the planner adds the rest | `job.plan(..., start_directions=[d])` |
+| Exactly these setups and no others | `job.plan(..., only_directions=[d1, d2])` |
+| Real tools from a Fusion library | `[library]` |
+
+Fields and units: `shop-inputs.md`.
+
+## Machine
+
+`tool_change_seconds` is sent but not added to the reported time; add it yourself. Small tools are
+speed-limited, so `max_rpm` changes time most on parts with tools under about 3 mm. It is not
+applied to tools from a Fusion library: run the machine limit check (§7 of the skill).
+
+## Stock
+
+The kit sends the stock as a box placed in part space (`[stock]`). The part must lie inside it or
+the job fails. Material under the part along the first setup's direction is what the vise grips.
+The Engine's own automatic stock leaves 6.35 mm (1/4 in) there; with less, plans got worse (slower,
+or an extra setup and uncut features). Ask the user for the box; never shrink it to save time.
+
+## Workholding
+
+`syntheticVise` (a vise synthesized for each setup), `vacuumTable` (with `spoilboard_height_mm`) or
+`thinAir` (nothing modelled). Compare plans under the same workholding. `thinAir` plans are
+optimistic: nothing stops the planner cutting where a fixture would be. These are planning
+assumptions, not statements about the real fixture.
+
+## Directions
+
+- `start_directions` states the first setups, in order; the planner appends what else it needs from
+  any candidate direction. `only_directions` states every setup and lets the planner add none.
+  Omit both for a free plan. Never pass both.
+- State a direction once. A statement the planner cannot honour fails the job (`job_failed`, for
+  example `refused_plan_spec`).
+- Region indices belong to one kernel version. A job under another fails with `stale_regions`:
+  analyze again and redo any mapping.
+- Anything reachable only from a direction you left out comes back as an issue or an untouched
+  region.
+
+## Machine a face a particular way
+
+1. Find the face's region: `maps.face(n)` (with its confidence). Never assume region = face index.
+2. List its features: `maps.region(r)`. Each is a reading of the face the planner can use (for
+   example a wall from -X in place of a slanted face from +Y).
+3. Plan with that reading's direction allowed (`start_directions`, or in `only_directions`), then
+   check with `maps` whether the feature is machined and what else became unmachined or untouched.
+
+Not every listed feature can be cut. A wall that meets another face in a sharp inside corner along
+the tool axis cannot be finished with a round tool, and a wall the full depth of the part may be
+beyond every tool in the crib. The plan leaves it unmachined without saying why. Try the opposite
+direction, another reading of the same face, or a longer tool before calling it impossible.
+
+## Real tools from a Fusion library
+
+`[library]` is the document's library (`source = "document"`, the default), a Fusion library by
+`url`, or a library file by `path` (Fusion keeps local libraries as JSON, or export one with
+`ToolLibrary.toJson()`). Pass the library whole and let the Engine choose tools and feeds; report
+which tools the plan used. Map presets only when the user asks for the library's own cutting data:
+
+```toml
+[library.presets]
+face = ["AluWrought_Face_Finish"]
+adaptiveRough = ["AluWrought_Adaptive_Rough"]
+drill = ["AluWrought_Drill"]
+```
+
+Each purpose takes up to 8 preset names, tried in order; read them out of the library, since they
+differ by vendor. A purpose left out is priced from the material. The kit always sends
+`fallbackTools=false`: only library tools are planned. A library the Engine has expired is uploaded
+again on the next plan.
+
+## Not in the kit yet
+
+The Engine accepts these; the kit does not send them. Say so plainly rather than working around it.
+What was learned about them (2026-11-30) is kept for when they are added:
+
+- **A feature per stated setup** (`planSpec.setups[].features`, by regions and `featureType`). A
+  pinned feature can come back unmachined with no reason given.
+- **`exclusiveRegions`**: no other setup may machine those regions; it does not make this setup
+  machine them. Use it only after a run has shown the feature is machined, or those faces are left
+  uncut everywhere with no issue raised.
+- **Directions the planner may add** as a list (`additionalDirections`). The kit sends only `[]`
+  (`only_directions`) or no list (`start_directions`).
+- **Automatic flat-bar stock** with oversize and snap; its grip (`oversizeZBottom`, default 6.35 mm)
+  follows the first setup, so stating another first setup moves the grip.
+- **Several libraries in one crib**, and the Engine's generated (`implicit`) tools.

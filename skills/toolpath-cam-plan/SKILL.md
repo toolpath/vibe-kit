@@ -1,6 +1,6 @@
 ---
 name: toolpath-cam-plan
-description: Answer questions about the part open in Autodesk Fusion and plan its machining with the Toolpath CAM Kit (what is open, its features, top-only versus multi-setup plans, shortfalls, toolpath calculation, which faces an action or operation machines). Use only when the user asks about a live Fusion part, a STEP file to analyze with the Toolpath Engine, or Toolpath CAM planning. Do not use for unrelated code, CAD or Toolpath work.
+description: Answer questions about the part open in Autodesk Fusion and plan its machining with the Toolpath CAM Kit (what is open, its features, top-only versus multi-setup plans, 3+2 or single-setup plans, shortfalls, toolpath calculation, which faces an action or operation machines). Use only when the user asks about a live Fusion part, a STEP file to analyze with the Toolpath Engine, or Toolpath CAM planning. Do not use for unrelated code, CAD or Toolpath work.
 ---
 
 # Toolpath CAM plan
@@ -83,6 +83,7 @@ report = job.engine.analyze(source.step)  # reused if already run
 top = report.direction_along(source.to_part_direction(shop.frame.z_axis))
 first = job.plan(report, shop=shop, only_directions=[top])  # top setup only
 print(first.shortfalls.summary(limit=10))
+print(first.untouched_regions.summary(limit=10))
 # Seed the top setup and let the planner add more:
 alternative = job.plan(report, shop=shop, start_directions=[top])
 print(first.compare(alternative).summary(limit=10))
@@ -95,8 +96,30 @@ print(first.compare(alternative).summary(limit=10))
 - A difference is attributed to a second setup only when the comparison says exactly one was appended.
 - The crib is the `[library]` library, else the document's own; omit `crib=`. It is uploaded once
   per content. A changed library is a new crib, so the next `job.plan` is a new (metered) plan.
+- Pass tool libraries whole and let the Engine choose the tools and work out feeds and speeds for
+  the material. Do not filter a library or second-guess its picks; report which tools the plan used
+  (`plan.tools.summary()`). Add `[library.presets]` only when the user asks for the library's own
+  cutting data. The kit always sends `fallbackTools=false`, so the Engine never invents a tool.
+- Change one input per run (one `shop.toml` field, one direction choice or one library) and compare.
+  On the first day of using the Engine this way, three inputs changed at once made a plan worse and
+  it took two more runs to find which one did it.
 - Print only decision rows: `summary(limit=…)`, `shortfalls`, `compare(...).summary()`, filtered
   features. Never print raw payloads; look up items by id (`plan.actions[id]`, `report.feature(id)`).
+- Machine, stock, workholding or direction changes, a face machined a particular way, and their
+  caveats: `references/request-recipes.md`. For 3+2, 3+1, a single setup on a 5-axis machine or
+  "hold it here and machine the rest", follow `references/three-plus-two.md`. When a result
+  surprises you, read `references/api-notes.md` before reasoning about it.
+
+### Read a plan in this order
+
+1. **What it leaves.** `plan.shortfalls` (setup `unmachined` entries and plan issues),
+   `plan.untouched_regions` (regions no action names) and, once toolpaths are calculated,
+   `result.refused` and `result.empty` (§8). A plan can report no issue and still leave regions
+   untouched, and a refused action is not an issue. A short time means nothing if material is left.
+2. **Setups and directions** (`plan.setups.summary()`). Each setup is another workholding
+   arrangement; on small parts that, not cycle time, drives cost. Report setups apart from time.
+3. **Time**, after toolpaths: `result.summary()` (per setup, longest actions). Tool changes are not
+   in it: add `plan.tool_changes` × `[machine].tool_change_seconds` yourself and say you did.
 
 ## 6. Metered calls: say before you spend
 
@@ -133,6 +156,8 @@ print(machine_limit_findings(first, cap).summary())
 
 Each finding names the rule, the observed and allowed rpm, and blocks that action. Status
 `not_checked` (no cap) is not a pass. Keep these findings separate from plan shortfalls and DFM.
+The Engine does not apply the machine's rpm limit to tools from a Fusion library (their presets
+run as written), so a plan can exceed the cap you stated; this check is how you find out.
 
 ## 8. Toolpaths and maps
 
@@ -142,6 +167,9 @@ returns None; `job.engine.toolpaths_status(plan)` says whether calculating would
 the user's go, `job.calculate_toolpaths(plan)` (metered once; reused after) or
 `calculate_toolpaths.py --go`. Nothing else calculates implicitly. The Engine gives the plan's
 actions new ids on a calculation; read actions from the plan you have, never from old ids.
+Once calculated, `result = job.engine.toolpaths(plan)` is an unmetered read: `result.summary()`,
+`result.refused`, `result.empty` (actions with no cutting move), `result.longest()`,
+`result.setup_times_s()` and `result.machining_time_s`. `calculate_toolpaths.py` prints them.
 
 `maps = job.maps(report, plan, source=source)` (unmetered, cached) joins Toolpath and Fusion both
 ways. Ask it instead of deriving joins: `maps.face(10)`, `maps.region(3)`, `maps.feature(tag)`,
@@ -157,7 +185,9 @@ ways. Ask it instead of deriving joins: `maps.face(10)`, `maps.region(3)`, `maps
 | `low`, `ambiguous`, `none` | A hint; several candidates (ask the user or check geometry); not found. |
 
 Never assume region index = face index (plate A numbers them in reverse). `stale_map` means
-capture or analyze again, not retry.
+capture or analyze again, not retry. `maps.region(n)` lists every feature on a region: each is a
+reading of that face the planner can use (a wall from -X, an open pocket floor from +Y), so it is
+the menu of what can be asked for. When two regions fit the face the user means, say so and ask.
 
 ## 9. Errors
 
@@ -197,8 +227,13 @@ Don't try to get the answer another way (screenshots, window titles, other tools
 
 - A plan is not a generated Fusion operation, and a generated path is not physical verification.
   Say which of the three you have (here: a plan only).
-- Report every shortfall, unmachined feature, unresolved tag and machine-limit finding. Never hide
-  or round away an issue, and never present unknown attribution as a cut surface.
+- Lead with what the user asked. Then, unasked, say what is left (shortfalls, untouched regions,
+  refused and empty actions), how many setups, and what you did not verify. Give time as the
+  Engine's machining time plus tool changes, and name the inputs behind it (machine, stock,
+  workholding, library) the first time.
+- Report every shortfall, untouched region, unmachined feature, unresolved tag and machine-limit
+  finding. Never hide or round away an issue, and never present unknown attribution as a cut
+  surface: an action naming a region's feature does not prove the region is cut.
 - Workholding modes (`thinAir`, `syntheticVise`, `vacuumTable`) are Engine planning assumptions.
   Make no claim about collisions or fixture clearance from them.
 
