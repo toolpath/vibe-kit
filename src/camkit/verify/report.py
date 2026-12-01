@@ -28,7 +28,7 @@ from typing import Final, Literal
 
 from camkit._json import JSONValue
 from camkit.cam_export import CamExport
-from camkit.cam_export.records import MillingTool
+from camkit.cam_export.records import MillingAction, MillingTool
 from camkit.engine.records import Plan, Report
 from camkit.ids import RegionIndex
 from camkit.maps import PartMaps
@@ -209,6 +209,7 @@ class MotionReport:
     spacing_mm: float
     sources: tuple[Source, ...]
     small_uncut_regions: int
+    small_left_at_stock_regions: int
     confidence: str
     caveats: tuple[str, ...]
     seconds: float
@@ -268,6 +269,11 @@ class MotionReport:
         if self.small_uncut_regions:
             lines.append(
                 f"  ({self.small_uncut_regions} regions uncut under "
+                f"{self.parameters.min_area_mm2} mm² each, counted not listed)"
+            )
+        if self.small_left_at_stock_regions:
+            lines.append(
+                f"  ({self.small_left_at_stock_regions} regions left at stock under "
                 f"{self.parameters.min_area_mm2} mm² each, counted not listed)"
             )
         for e in self.expected_unmachined[: max(0, limit)]:
@@ -385,6 +391,29 @@ def _features(report: Report | None, region: int) -> tuple[str, ...]:
     )
 
 
+def _empty_action_regions(
+    export: CamExport, report: Report | None, motions: Sequence[OperationMotion]
+) -> dict[int, tuple[str, ...]]:
+    """Per region, the motions with no cutting move whose action machines a
+    feature on it: the operations that should have reached it."""
+    if report is None:
+        return {}
+    out: dict[int, list[str]] = {}
+    for m in motions:
+        if m.has_cutting or m.action is None:
+            continue
+        action = export.actions[m.action]
+        if not isinstance(action, MillingAction):
+            continue
+        for tag in action.features:
+            for f in report.features.with_tag(tag):
+                for r in f.region_idxs:
+                    names = out.setdefault(int(r), [])
+                    if m.name not in names:
+                        names.append(m.name)
+    return {r: tuple(n) for r, n in out.items()}
+
+
 def _surface_findings(
     result: SurfaceCheck,
     motions: Sequence[OperationMotion],
@@ -392,10 +421,15 @@ def _surface_findings(
     expected: Mapping[int, tuple[str, str]],
     report: Report | None,
     maps: PartMaps | None,
-) -> tuple[list[Finding], int]:
+    empty: Mapping[int, tuple[str, ...]] | None = None,
+) -> tuple[list[Finding], int, int]:
+    """The findings of one check, and how many regions were uncut and left
+    at stock under the least area (counted, not listed). ``empty`` names, per
+    region, the operations with no cutting move that machine it: they go on
+    its uncut finding."""
     p = result.parameters
     out: list[Finding] = []
-    small = 0
+    small_uncut = small_rough = 0
 
     def op(i: int | None) -> tuple[str | None, int | None, int | None]:
         if i is None:
@@ -416,8 +450,11 @@ def _surface_findings(
         clearance_mm: float | None = None,
         measure: str | None = None,
         move: MoveKind | None = None,
+        operation: str | None = None,
     ) -> None:
         name, action, oid = op(i)
+        if operation is not None:
+            name, action, oid = operation, None, None
         out.append(
             Finding(
                 kind=kind,
@@ -499,6 +536,7 @@ def _surface_findings(
         if r.region in expected:
             continue
         if r.uncut_area_mm2 >= p.min_area_mm2:
+            names = (empty or {}).get(r.region, ())
             add(
                 r,
                 "uncut",
@@ -506,12 +544,14 @@ def _surface_findings(
                 r.uncut_operation,
                 f"no cutting move within {p.uncut_tol_mm} mm of its stock over "
                 f"{r.uncut_area_mm2:.1f} of {r.area_mm2:.1f} mm² (up to "
-                f"{r.uncut_mm:.3f} mm{'+' if r.uncut_mm >= p.reach_mm else ''})",
+                f"{r.uncut_mm:.3f} mm{'+' if r.uncut_mm >= p.reach_mm else ''})"
+                + (f"; no toolpath: {', '.join(names)}" if names else ""),
                 depth_mm=r.uncut_mm,
                 area_mm2=r.uncut_area_mm2,
+                operation=", ".join(names) if names else None,
             )
         elif r.uncut_area_mm2 > 0:
-            small += 1
+            small_uncut += 1
         if r.rough_area_mm2 >= p.min_area_mm2:
             add(
                 r,
@@ -523,14 +563,18 @@ def _surface_findings(
                 depth_mm=r.rough_stock_mm,
                 area_mm2=r.rough_area_mm2,
             )
-    return out, small
+        elif r.rough_area_mm2 > 0:
+            small_rough += 1
+    return out, small_uncut, small_rough
 
 
 def _against_toolpath(
     found: list[Finding], toolpath: list[Finding], p: CheckParameters
 ) -> list[Finding]:
     """Fusion's findings less those Toolpath's motion shows too (the plan's,
-    already listed), unless Fusion's is worse by more than its tolerance."""
+    already listed), unless Fusion's is deeper by more than its tolerance.
+    Depth is held against depth only: a depth of 0 is a depth, not a cue to
+    compare areas."""
     ours = {(f.kind, f.region): f for f in toolpath}
     out: list[Finding] = []
     for f in found:
@@ -539,8 +583,8 @@ def _against_toolpath(
             out.append(f)
             continue
         tol = p.uncut_tol_mm if f.kind in ("uncut", "left_at_stock") else p.gouge_tol_mm
-        a, b = f.depth_mm or f.area_mm2 or 0.0, twin.depth_mm or twin.area_mm2 or 0.0
-        if a > b + tol:
+        a, b = f.depth_mm, twin.depth_mm
+        if a is not None and b is not None and a > b + tol:
             out.append(
                 replace(f, detail=f"worse in Fusion: {f.detail}; Toolpath {b:.3f}")
             )
@@ -644,8 +688,14 @@ def verify_motion(
     bare = {r.region for r in tp_result.regions if r.bare_fraction >= 0.99}
     for r in sorted(bare - set(expected)):
         expected[r] = ("on the initial stock's face: bare stock", "stated")
-    tp_found, small = _surface_findings(
-        tp_result, tp, "toolpath", expected, report, maps
+    tp_found, small_uncut, small_rough = _surface_findings(
+        tp_result,
+        tp,
+        "toolpath",
+        expected,
+        report,
+        maps,
+        _empty_action_regions(export, report, tp),
     )
     for s in tp_result.skipped:
         not_checked.append(NotCheckedItem(tp[s.operation].name, "toolpath", s.reason))
@@ -675,6 +725,12 @@ def verify_motion(
             + ", ".join(tp[i].name for i in tp_result.assumed_shanks)
             + ": the shank was taken as the cutter's diameter"
         )
+    if tp_result.no_holders:
+        caveats.append(
+            "no holder stated for "
+            + ", ".join(tp[i].name for i in tp_result.no_holders)
+            + ": the holder is not checked"
+        )
     samples, spacing, seconds = tp_result.samples, tp_result.spacing_mm, 0.0
 
     sources: list[Source] = ["toolpath"]
@@ -699,7 +755,7 @@ def verify_motion(
             else:
                 usable.append(m)
         fu_result = check(surface, usable, tools, stock_box=box, parameters=p)
-        fu_found, _ = _surface_findings(
+        fu_found, _, _ = _surface_findings(
             fu_result, usable, "fusion", expected, report, maps
         )
         for s in fu_result.skipped:
@@ -795,6 +851,10 @@ def verify_motion(
         "value means at least that far)",
         "the analysis mesh's facets stand for the part: curved faces read off by "
         "their chord error",
+        "the tool-point measure picks points by their nearest sample's tangent "
+        "plane before measuring them exactly: on a concave curved face that plane "
+        "reads shallow by about l²/2r (l the distance to the sample, r the face's "
+        "radius), and a point under a concave edge is missed",
         "tool positions are taken every "
         f"{p.step_mm} mm on fed moves and {p.rapid_step_mm} mm on rapids",
     ]
@@ -820,7 +880,8 @@ def verify_motion(
         samples=samples,
         spacing_mm=spacing,
         sources=tuple(sources),
-        small_uncut_regions=small,
+        small_uncut_regions=small_uncut,
+        small_left_at_stock_regions=small_rough,
         confidence=confidence,
         caveats=tuple(caveats),
         seconds=seconds,

@@ -130,6 +130,9 @@ class SurfaceCheck:
     spacing_mm: float
     seconds: float
     assumed_shanks: tuple[int, ...] = ()
+    no_holders: tuple[int, ...] = ()
+    """Checked motions whose tool states no holder: no holder contact is
+    measured for them."""
 
     def region(self, idx: int) -> RegionResult | None:
         return next((r for r in self.regions if r.region == idx), None)
@@ -321,6 +324,7 @@ def check(
     rapid, rapid_op = inf.copy(), np.full(n, -1)
     skipped: list[SkippedOperation] = []
     assumed: list[int] = []
+    no_holder: list[int] = []
     side = PartSide(surface) if n else None
     for k, motion in enumerate(motions):
         tool = tools.get(motion.tool)
@@ -337,6 +341,8 @@ def check(
             continue
         if shape.shank_assumed:
             assumed.append(k)
+        if not shape.pieces("holder"):
+            no_holder.append(k)
         axis = motion.paths[0].axis
         d = sweep(surface, motion, shape, p)
         a = allowance(surface.normals, axis, motion.axial_stock, motion.radial_stock)
@@ -420,6 +426,7 @@ def check(
         spacing_mm=surface.spacing,
         seconds=round(time.monotonic() - started, 2),
         assumed_shanks=tuple(assumed),
+        no_holders=tuple(no_holder),
     )
 
 

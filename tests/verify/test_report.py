@@ -9,16 +9,22 @@ from dataclasses import replace
 import numpy as np
 import pytest
 from cam_export.export_fakes import build, drill_pass, job, tool_json
+from maps import plate
 
 from camkit.cam_export import CamExport
-from camkit.geometry import Frame
+from camkit.engine import Feature, Features, Records, Region, Report
+from camkit.geometry import Frame, Vec3
+from camkit.ids import FeatureId, FeatureTag, JobId, PartId, RegionIndex, ReportId
 from camkit.verify import (
+    CheckParameters,
+    Finding,
     MotionReport,
     NotCheckedItem,
     OperationMotion,
     gcode,
     verify_motion,
 )
+from camkit.verify.report import _against_toolpath
 
 from . import box
 from .box import facing, operation, walls
@@ -175,3 +181,147 @@ def test_a_posted_3_plus_2_program_is_checked_on_its_tilted_axis() -> None:
         (PLUS_X, "F tilted", "import")
     ]
     assert g[0].depth_mm == pytest.approx(0.1, abs=0.01)
+
+
+# ------------------------------------------- from vibe-kit's report tests
+
+ABOVE = np.array([[0.0, 0.0, 30.0], [1.0, 0.0, 30.0]])
+
+
+def box_report(*features: tuple[str, int]) -> Report:
+    """The box's regions, and ``features`` as (tag, region) pairs."""
+    return Report(
+        part_id=PartId("box"),
+        report_id=ReportId("box"),
+        job_id=JobId("j"),
+        kernel_version="0.36.0",
+        preparation_id="p",
+        source_digest="d",
+        filename=None,
+        features=Features(
+            Feature(
+                FeatureId(f"id-{tag}"),
+                FeatureTag(tag),
+                "Pocket",
+                (RegionIndex(region),),
+                Vec3(0, 0, 1),
+            )
+            for tag, region in features
+        ),
+        regions=Records(REGIONS, key=lambda g: g.idx, label="region"),
+        candidate_directions=(Vec3(0, 0, 1),),
+        added_directions=(),
+        discovered_directions=(),
+        bounding_box_mm=None,
+    )
+
+
+def test_an_uncut_region_names_the_operation_with_no_toolpath() -> None:
+    """vibe-kit ``test_an_unmachined_region_names_the_action_without_a_toolpath``:
+    the export's actions are both for feature ``f``, which is the -y wall; the
+    walls skip it and ``0 Finish`` has no cutting move."""
+    empty = replace(operation([ABOVE], "0 Finish", kind=box.RAPID), action=1)
+    r = verify_motion(
+        box.surface(MESH, REGIONS),
+        export(),
+        toolpath=[*ops(skip="-y"), empty],
+        report=box_report(("f", MINUS_Y)),
+    )
+    [uncut] = [f for f in r.findings if f.kind == "uncut"]
+    assert (uncut.region, uncut.operation) == (MINUS_Y, "0 Finish")
+    assert uncut.detail.endswith("; no toolpath: 0 Finish")
+    assert ("toolpath", "plan", None) in kinds(r, "no_motion")
+
+
+def _sides(stock_on_plus_x: float) -> list[OperationMotion]:
+    """+y and -x cut to size, +x by a pass leaving ``stock_on_plus_x``, -y not
+    at all."""
+    runs = walls(skip="-y")
+    to_size = [runs[1], runs[2]]  # +y, -x
+    plus_x = [runs[0]]
+    return [
+        replace(operation([facing()], "face"), action=0),
+        replace(operation(to_size, "walls"), action=1),
+        replace(operation(plus_x, "+x", radial=stock_on_plus_x, axial=0.0), action=1),
+    ]
+
+
+def test_measured_machined_only_where_nothing_is_uncut_or_left_at_stock() -> None:
+    """vibe-kit ``test_machined_after_all_only_where_the_measurements_say_so``,
+    and ``test_a_region_without_samples_is_unsampled``: a plan-skipped region
+    with no triangles is not checked, never measured machined."""
+    empty = Region(RegionIndex(6), "Plane", 1.0, 6, 12, 12)
+    regions = [*REGIONS, empty]
+    plus_y = NAMES[(0, 1, 0)]
+    plan = replace(
+        plate.plan(),
+        setups=Records((), key=lambda s: s.idx, label="setup"),
+        issues=Records((), key=lambda i: i.issue_id, label="issue"),
+        skipped_regions=tuple(RegionIndex(i) for i in (plus_y, PLUS_X, MINUS_Y, 6)),
+    )
+    r = verify_motion(
+        box.surface(MESH, regions),
+        export(),
+        toolpath=_sides(0.5),
+        report=box_report(),
+        plan=plan,
+    )
+    machined = {e.region: e.measured_machined for e in r.expected_unmachined}
+    bottom = NAMES[(0, 0, -1)]  # bare stock: expected, never machined
+    assert machined == {
+        plus_y: True,
+        PLUS_X: False,
+        MINUS_Y: False,
+        bottom: False,
+        6: False,
+    }
+    assert ("region 6", "surface") in [(n.subject, n.source) for n in r.not_checked]
+    assert not [f for f in r.findings if f.kind in ("uncut", "left_at_stock")]
+
+
+def test_small_uncut_and_left_at_stock_are_counted_not_listed() -> None:
+    r = verify_motion(
+        box.surface(MESH, REGIONS),
+        export(),
+        toolpath=_sides(0.5),
+        parameters=CheckParameters(min_area_mm2=1e4),
+    )
+    assert not [f for f in r.findings if f.kind in ("uncut", "left_at_stock")]
+    # -y: uncut, and left at stock along the edge the +x pass grazes.
+    assert (r.small_uncut_regions, r.small_left_at_stock_regions) == (1, 2)
+    assert "2 regions left at stock under" in r.summary()
+    big = verify_motion(box.surface(MESH, REGIONS), export(), toolpath=_sides(0.5))
+    assert ("toolpath", "plan", PLUS_X) in kinds(big, "left_at_stock")
+
+
+def test_fusion_is_held_against_toolpath_by_depth_alone() -> None:
+    """A depth of 0 on both sides is the same finding, whatever the areas."""
+
+    def uncut(source: str, area: float) -> Finding:
+        return Finding(
+            kind="uncut",
+            severity="warning",
+            source="fusion" if source == "fusion" else "toolpath",
+            origin="import" if source == "fusion" else "plan",
+            region=3,
+            operation="op",
+            action=0,
+            operation_id=None,
+            detail="d",
+            depth_mm=0.0,
+            area_mm2=area,
+        )
+
+    p = CheckParameters()
+    assert (
+        _against_toolpath([uncut("fusion", 60.0)], [uncut("toolpath", 50.0)], p) == []
+    )
+    deeper = replace(uncut("fusion", 1.0), depth_mm=0.5)
+    [kept] = _against_toolpath([deeper], [uncut("toolpath", 50.0)], p)
+    assert kept.detail.startswith("worse in Fusion")
+
+
+def test_a_tool_with_no_holder_is_a_caveat() -> None:
+    r = check(ops())
+    assert any(c.startswith("no holder stated for face, walls") for c in r.caveats)
+    assert any("concave edge is missed" in c for c in r.caveats)
