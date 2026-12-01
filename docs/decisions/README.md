@@ -23,5 +23,6 @@ consequences and a status.
 | [0010](0010-local-engine-stack.md)                       | A local Engine stack for API iteration                             | Accepted           |
 | [0011](0011-broad-native-apply.md)                       | Build every CAM-export pass natively, keyed by pass                | Accepted           |
 | [0012](0012-flexible-fusion-python.md)                   | Flexible Fusion Python with guardrails (`kit_python`)              | Accepted           |
+| [0013](0013-merge-with-vibe-kit.md)                      | Merge with vibe-kit: which side won per area                       | Accepted           |
 
 Related: [architecture](../architecture.md), [mapping](../mapping.md).

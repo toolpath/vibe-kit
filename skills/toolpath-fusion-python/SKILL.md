@@ -10,8 +10,9 @@ Toolpath CAM Kit {{CAMKIT_VERSION}}. Run every kit command through the launcher 
 patterns and the hazard table. Read a recipe before running it and pass its absolute path.
 
 **Never tell the user something cannot be done in Fusion before you have searched its API and tried
-it.** The kit's typed tools come first for what they cover (planning, applying a Toolpath plan,
-verifying kit operations: the other two skills); everything else goes through `kit_python`.
+it.** The kit's typed tools come first for what they cover (planning, applying a Toolpath plan and
+checking its motion: `toolpath-cam-plan`, `toolpath-cam-apply`, `toolpath-cam-verify`); everything
+else goes through `kit_python`.
 
 ## 1. Pin the document
 

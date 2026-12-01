@@ -35,3 +35,7 @@ loop. The kit must keep matching math, retries and limits out of the model's han
 - Recipes that can spend take `--go`. Without it they reuse recorded results and stop at the first
   metered step with its cost, so the agent never has to judge what spends.
 - The skills duplicate the error table in short form. When a code changes, update the skill.
+
+## Update 2026-12-01 ([0013](0013-merge-with-vibe-kit.md))
+
+- Four skills now ship: `toolpath-cam-verify` and `toolpath-fusion-python` joined the two above.

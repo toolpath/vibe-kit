@@ -64,3 +64,8 @@ key>.<sorted feature tags>#<operation number>`; the plan's action id is a mutabl
   existing setup is refused `selection_failed` and needs the setup rebuilt.
 - Heights are written as WCS z from the export (tp-rs assumes the faced stock, so Fusion's
   adaptive may warn that the top height is below the stock); leads stay at Fusion defaults.
+
+## Update 2026-12-01 ([0013](0013-merge-with-vibe-kit.md))
+
+- 3+2 holds are grouped (`holds=`): plan setups go into one Fusion setup, each tilted one's
+  operations with a tool orientation of its own WCS. Turning stays `unsupported_strategy`.

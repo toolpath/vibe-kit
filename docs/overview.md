@@ -13,9 +13,10 @@ Fusion. It has four parts:
 - maps (`job.maps`) that answer which Fusion faces, operations and tools belong to which Engine
   regions, features, actions and tools, each with a confidence.
 
-Three agent skills teach the agent to use it; the third (`toolpath-fusion-python`) reaches the
-rest of Fusion through its Python API with preflight checks, receipts and a call ledger
-([0012](decisions/0012-flexible-fusion-python.md)). The kit never starts a model. A person can run
+Four agent skills teach the agent to use it: `toolpath-cam-plan`, `toolpath-cam-apply`,
+`toolpath-cam-verify` (checks the motion against the part) and `toolpath-fusion-python`, which
+reaches the rest of Fusion through its Python API with preflight checks, receipts and a call
+ledger ([0012](decisions/0012-flexible-fusion-python.md)). The kit never starts a model. A person can run
 the same scripts by hand.
 
 ## Who it is for
@@ -30,7 +31,7 @@ fixturing. Every generated operation needs review in Fusion.
 ## The customer flow
 
 1. Download the ZIP for the platform and run its setup launcher. Setup prints every folder it will
-   write, then installs the kit, the Fusion add-in and three agent skills for the current user.
+   write, then installs the kit, the Fusion add-in and four agent skills for the current user.
 2. Quit and reopen Fusion. The add-in starts with Fusion.
 3. Open a saved part.
 4. Ask the agent from any folder, for example "What part do I have open?". The agent runs
@@ -69,7 +70,13 @@ Evidence levels:
 | Calculate a plan's toolpaths and read its CAM export                                                                            | Works                                                          | Live (one plan) and fixture                                 |
 | Build passes natively: facing, adaptive, floor, wall, drill                                                                     | Works: 7 of 7 passes of one plan built and generated `valid`   | Live (one plate) and fixture                                |
 | Other milling pass kinds (pocket clearing, helix, chamfer, slot, thread, surface and others)                                    | Translated, built only with `--allow-untested KIND`            | Fixture only                                                |
-| Turning, 3+2 holds, trace and unknown tactics                                                                                   | Not supported. Listed as `unsupported_strategy`, never built.  |                                                             |
+| 3+2 holds: plan setups in one Fusion setup, each tilted one's operations in a tool orientation of its own WCS                   | Works on the host path                                         | Live (scratch plate) and fixture                            |
+| Each later setup continues the stock the one before left; kit notes for passes with no operation                                | Works                                                          | Live (scratch plate) and fixture                            |
+| One round of known fixes for what Fusion flags after generation (short leads, lead-out, scallop overlap)                        | Built, never met live                                          | Fixture only                                                |
+| Turning                                                                                                                         | Translated and typed, not wired. Never built.                  | Fixture only                                                |
+| Trace and unknown tactics                                                                                                       | Not supported. Listed as `unsupported_strategy`, never built.  |                                                             |
+| Check the plan's and Fusion's motion against the part (gouges, uncut, holder and rapid contact)                                 | Works                                                          | Fixture; not yet run live end to end                        |
+| Find regions by position, colour faces by the feature type the plan machines                                                    | Works                                                          | Live (colouring, scratch document) and fixture              |
 | Anything else through Fusion's Python API (`kit_python`): machines, NC programs and posts, templates, folders, stock, libraries | Works, with preflight, receipts and ledger; 8 cookbook recipes | Live (one scratch plate) and fixture                        |
 | Machine-limit check on spindle speed before apply                                                                               | Works                                                          | Live and fixture                                            |
 | Maps: region to face, feature, action, operation and tool links, both ways, with confidence                                     | Works (interim: region to face is geometric)                   | Live (one plate) and fixture                                |
@@ -93,9 +100,12 @@ the plan's CAM export, which states every pass's tactic, curves, heights, stocks
 
 ## Known limitations
 
-- **Holds and 3+2.** Passes that tilt the tool are not grouped or built. The CAM export is null for a
-  tilted path.
-- **Turning.** Not built. Lathe setups are listed as `unsupported_strategy`.
+- **Holds and 3+2.** The CAM export is null for a tilted path, so Toolpath plans each direction as
+  its own setup. A hold puts those setups in one Fusion setup with a tool orientation each; where
+  Fusion refuses one, that operation is not made and a kit note says so. Run live on the host path
+  only, not yet through apply on a real multi-setup plan.
+- **Turning.** The translation is ported and typed but not wired: the reader names lathe setups
+  only, and they are listed as `unsupported_strategy`.
 - **Untested pass kinds.** Only facing, adaptive, floor, wall and drill were built and generated
   live, all on one plate. Pocket clearing, corner round, helix, hole wall, annular floor, chamfer,
   undercut, surface (Fusion scallop or geodesic), spiral, slot, tap and thread milling translate but
@@ -108,7 +118,7 @@ the plan's CAM export, which states every pass's tactic, curves, heights, stocks
 - **Heights.** Heights are written as WCS z from the export. tp-rs assumes the faced stock, so
   Fusion's adaptive warns "Top height is below the stock in the cutting area" when the setup's
   stock is taller (observed on the plate). The path still generates. Leads stay at Fusion's
-  defaults, and tp-rs's `LeaveOut` shaft-and-holder mode has no match in Fusion's adaptive.
+  defaults unless Fusion flags them (then the known fix is written once), and tp-rs's `LeaveOut` shaft-and-holder mode has no match in Fusion's adaptive.
 - **Action ids.** Calculating toolpaths gives the plan's actions new ids. The kit keys its
   operations by pass, so reruns stay idempotent, but older markers re-match at `medium`. A stable
   id is an open Engine request.
@@ -135,12 +145,12 @@ the plan's CAM export, which states every pass's tactic, curves, heights, stocks
 | numpy, scipy             | 2.5.5, 1.18.1 (locked; checked by setup)          |
 | Fusion-Essentials        | commit `586b34dc32a5ba0a1f49926a2616a10a09bc3f0a` |
 | Kit, add-in and protocol | 0.1.0, add-in 0.1.0, protocol 1.0                 |
-| Workspace state schema   | 6                                                 |
+| Workspace state schema   | 7                                                 |
 
 ## Documentation
 
-- [Architecture](architecture.md): layers, process boundaries, data flow, state, identities,
-  security, error codes.
+- [Architecture](architecture.md): layers, process boundaries, patterns, data flow, state,
+  identities, security, error codes.
 - [Mapping](mapping.md): how Toolpath and Fusion objects are joined, the maps and the gaps.
 - [Decisions](decisions/README.md): why it is built this way.
 - [Agent guide](agent-guide.md): how an agent should use the kit.

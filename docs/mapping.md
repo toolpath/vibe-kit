@@ -83,13 +83,15 @@ reason.
 CAM export (after a toolpath calculation), not the public action: every pass states its tactic,
 curves, heights, stocks and feeds. `camkit.cam_export.translate` makes each pass one or more Fusion
 operation specs and the executor builds them (`kit_exec_prepare`, `kit_exec_operation`). Export
-passes join to plan actions by setup, order, tool key and feature tags (`join_plan`).
+passes join to plan actions by setup, order, tool key and feature tags (`join_plan`). Drawn
+polylines are refitted to lines and arcs within the pass's arc fit (mapping rules 3).
 
-| Pass kind (tp-rs tactic)                                                                                                                           | Fusion strategy                                                                           | Evidence                                   |
-| -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `facing`, `adaptive`, `floor`, `wall`, `drill`                                                                                                     | `face`, `adaptive`, `flat`, `contour2d`, `drill`                                          | live (plate A): built and generated valid  |
-| `pocket_clearing`, `corner_round`, `helix`, `hole_wall`, `annular_floor`, `chamfer`, `undercut`, `surface`, `spiral`, `slot`, `tap`, `thread_mill` | `pocket_clearing`, `contour2d`, `scallop`/`geodesic`, `spiral`, `slot`, `drill`, `thread` | untested: built only with `allow_untested` |
-| trace, unknown tactics, turning, 3+2 holds                                                                                                         | none                                                                                      | `unsupported_strategy`, listed             |
+| Pass kind (tp-rs tactic)                                                                                                                           | Fusion strategy                                                                              | Evidence                                   |
+| -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `facing`, `adaptive`, `floor`, `wall`, `drill`                                                                                                     | `face`, `adaptive`, `flat`, `contour2d`, `drill`                                             | live (plate A): built and generated valid  |
+| `pocket_clearing`, `corner_round`, `helix`, `hole_wall`, `annular_floor`, `chamfer`, `undercut`, `surface`, `spiral`, `slot`, `tap`, `thread_mill` | `pocket_clearing`, `contour2d`, `scallop`/`geodesic`, `spiral`, `slot`, `drill`, `thread`    | untested: built only with `allow_untested` |
+| trace, unknown tactics, turning                                                                                                                    | none                                                                                         | `unsupported_strategy`, listed             |
+| a pass of a held plan setup (`holds=`)                                                                                                             | the same strategy, in the hold's Fusion setup with `overrideToolView` on the setup's own WCS | live (scratch plate, host path)            |
 
 Every value comes from the export (origin `export`) or a preview override (`override`); the tool
 preset comes from `[library.presets]` per purpose. A spindle above the shop's `max_rpm` blocks the

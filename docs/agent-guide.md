@@ -1,11 +1,13 @@
 # Agent guide
 
-How an agent should use the kit. The three skills carry the step-by-step instructions and are
+How an agent should use the kit. The four skills carry the step-by-step instructions and are
 the source of truth for the agent:
 [`toolpath-cam-plan`](../skills/toolpath-cam-plan/SKILL.md),
-[`toolpath-cam-apply`](../skills/toolpath-cam-apply/SKILL.md) and
+[`toolpath-cam-apply`](../skills/toolpath-cam-apply/SKILL.md),
+[`toolpath-cam-verify`](../skills/toolpath-cam-verify/SKILL.md) (motion against the part) and
 [`toolpath-fusion-python`](../skills/toolpath-fusion-python/SKILL.md) (anything else in Fusion,
-through its Python API). This page explains the model behind them. Setup substitutes the launcher path into the skills' text.
+through its Python API). This page explains the model behind them. Setup substitutes the launcher
+path into the skills' text.
 
 ## The launcher
 
@@ -129,7 +131,8 @@ uploads, the analysis mesh, maps and reads of earlier results are not.
 
 ```text
 plan (--go)  ->  calculate_toolpaths (--go)  ->  preview (no writes)  ->  user approves
-             ->  apply and generate  ->  verify_job  ->  user saves
+             ->  apply, generate, fix what Fusion flags (one round)  ->  verify_job
+             ->  check_motion  ->  user saves
 ```
 
 - `apply_setup.py --dry-run` prints one preview per plan setup (`--setup N` for one). One row per
@@ -144,8 +147,12 @@ plan (--go)  ->  calculate_toolpaths (--go)  ->  preview (no writes)  ->  user a
   [0006](decisions/0006-receipts-idempotency-ownership.md) and
   [0011](decisions/0011-broad-native-apply.md): `applied`, `already_applied`, `blocked`, `failed`,
   `indeterminate`, `conflict`. Nothing in Fusion is deleted.
+- `apply_setup.py --hold` puts several plan setups into one Fusion setup (3+2), each tilted one's
+  operations in a tool orientation of its own WCS. Every later setup continues the stock of the
+  one before. Passes with no operation get a kit note in the setup.
 - `verify_job.py` is read-only. It lists owned operations, edits since apply, path states,
-  unfinished edits and copied markers.
+  unfinished edits, copied markers and kit notes. It checks records, not motion:
+  `check_motion.py` (verify skill) checks the plan's and Fusion's motion against the part.
 - Apply does not save the Fusion document. Tell the user to save it.
 
 ## Reading the result

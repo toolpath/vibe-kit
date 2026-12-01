@@ -13,8 +13,8 @@ kit.
 | `fusion-addin/stubs/adsk/` | Checked stubs of the Fusion API members the add-in uses |
 | `packaging/` | `assemble_addin.py`, `build_dist.py`, the pinned upstream (`upstream.toml`) and uv (`uv-release.toml`), the setup launchers |
 | `job-template/` | `shop.example.toml` and notes, installed with the kit and never loaded |
-| `tests/`, `fusion_tests/` | Unit tests (pytest); tests that run inside Fusion |
-| `docs/design-patterns.md` | The patterns this repository uses |
+| `tests/` | Unit tests (pytest); `tests/live/` runs against Fusion only when asked |
+| `docs/` | Overview, architecture (with the patterns the code follows), mapping, agent guide, decisions |
 
 The add-in's Fusion API types come from `fusion-addin/stubs`. Fusion's embedded Python is 3.14, so
 keep add-in syntax to what both 3.13 and 3.14 accept.
@@ -36,8 +36,22 @@ uv run --locked pytest -q
 The add-in artifact tests import the add-in `assemble_addin.py` built and skip when the upstream
 archive is not cached in `build/cache`.
 
-`fusion_tests/` run inside Fusion; their runner went with `devtools/` and comes back on the kit's
-add-in.
+## Live tests
+
+`tests/live/` drives a running Fusion through the kit's add-in: holds and tool orientation,
+continued stock, refused parameters and selections, kit notes, chord drawing, adopting the user's
+setup, library tools, capture, and refusing a stale body. They skip unless `CAMKIT_LIVE=1`, and
+then need the development add-in (they build the fixture plate with its modelling tools). Each test
+uses a new document and closes it unsaved; nothing calls the Engine.
+
+```sh
+uv run --locked python packaging/assemble_addin.py --dev --install   # then restart Fusion
+CAMKIT_LIVE=1 uv run --locked pytest -q -p no:cacheprovider tests/live
+```
+
+Afterwards put the release add-in back (run setup again from the release download: `repair` keeps
+files it did not install) and restart Fusion. These tests replace vibe-kit's `fusion_tests/`, which
+ran inside Fusion through its own runner.
 
 ## Rebuild the add-in and the download
 
@@ -128,11 +142,27 @@ A plan goes into Fusion through the kit's apply (`skills/toolpath-cam-apply/SKIL
 
 ## Where the importer came from
 
-The translation in `src/camkit/cam_export/translate/` is a typed port of, and `fusion_tests/` are a
-copy of
+The translation in `src/camkit/cam_export/translate/` is a typed port of
 [toolpath/f360-experiments](https://github.com/toolpath/f360-experiments) at `main`, commit
 `666be90e3523b7da92be563e76a20e56f05c09e7` (2026-11-17), plus that repository's unmerged branch
-`import-pass-failures`.
+`import-pass-failures`. Vibe-kit's own importer changes (holds, the polyline refit, no scallop
+boundary overlap, the post-generation fix table, turning) were folded in from this repository at
+`3452bba` ([0013](decisions/0013-merge-with-vibe-kit.md)).
 
 The importer may be changed here. A change that belongs upstream should go back as a pull request
 to f360-experiments.
+
+## Comparing translations on the same parts
+
+Where vibe-kit's importer and the kit's executor treat an operation family differently, the one
+that generates cleaner on the same parts wins. Not run yet: it needs wevans' parts and their
+exports (the support bar with contour lead failures, a scallop part, the pyramid hold test).
+
+1. Check out `3452bba` in a scratch worktree; its `loader.py` runs vibe-kit's importer inside Fusion
+   through Fusion's built-in MCP server (Preferences > General > API).
+2. For each part, use one cached `cam-export.zip` (no Engine call). Open two copies of the part.
+3. Import into one copy with the old importer, and apply into the other with
+   `apply_setup.py` (`--hold` for the pyramid, as its plan states it).
+4. Per operation compare: generated `valid`, `empty` or warning text, machining time, feed and
+   rapid distance (`kit_exec_toolpath_stats`), and gouges and uncut faces from `check_motion.py`.
+5. Record the result per family (leads, scallop, holds) in the decision record.
