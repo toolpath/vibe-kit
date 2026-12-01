@@ -141,41 +141,72 @@ OVERLAY_UNCUT = (150, 150, 150)
 ON_REGION_MM = 0.5
 
 
+COLOR_BY = ("feature", "type", "direction")
+
+
+def reading(part_dir: str, run_dir: str) -> tuple:
+    """A run as colours need it: the part report, and the feature that machines each region
+    (`region_mesh.machined_by`). Read from the run's plan.json, so a run planned without toolpaths
+    colours the same as one with them."""
+    from engine import region_mesh
+
+    with open(os.path.join(part_dir, "part.json"), encoding="utf-8") as f:
+        report = json.load(f)
+    with open(os.path.join(run_dir, "plan.json"), encoding="utf-8") as f:
+        return report, region_mesh.machined_by(report, json.load(f))
+
+
+def legend_for(machined: dict, by: str) -> tuple:
+    """How a run's features are coloured `by` "feature" (each its own colour), "type" (one per
+    feature type) or "direction" (one per setup, which is one direction): the key of a feature's
+    colour, and the legend by key, each entry with its `name`, `color` and `rgb`."""
+    from engine import region_mesh
+
+    if by not in COLOR_BY:
+        raise ValueError(f"by is one of {COLOR_BY}")
+    names = region_mesh.feature_names(machined)
+    features = {f["tag"]: f for _, f in sorted(machined.items())}
+    legend = {}
+    if by == "feature":
+        for (key, f), rgb in zip(features.items(), region_mesh.distinct_colors(len(features))):
+            legend[key] = {"name": names[key], "type": f["type"], "color": "#%02x%02x%02x" % rgb, "rgb": rgb,
+                           "tag": key, "direction": f["direction"], "setup": f["setup"], "regions": f["regions"]}
+        return (lambda f: f["tag"]), legend
+    if by == "type":
+        groups = {f["type"]: {"type": f["type"]} for f in features.values()}
+    else:
+        groups = {f["setup"]: {"setup": f["setup"], "direction": f["setupDirection"]} for f in features.values()}
+    for i, key in enumerate(sorted(groups)):
+        color, rgb = FEATURE_COLORS[i % len(FEATURE_COLORS)]
+        name = key if by == "type" else f"setup {key + 1} {region_mesh.direction_name(groups[key]['direction'])}"
+        legend[key] = {"name": name, **groups[key], "color": color, "rgb": rgb,
+                       "features": sum(1 for f in features.values() if f["type" if by == "type" else "setup"] == key)}
+    return (lambda f: f["type" if by == "type" else "setup"]), legend
+
+
 def color_features(part_dir: str, run_dir: str, result_path: str, by: str = "feature") -> dict:
     """Each face of the open part coloured by how the run machines it, through the region the face
     lies on (`engine/region_mesh.py`; needs the part's mesh.stl). `by` "feature" gives every
     machined feature its own colour, so two pockets can be told apart; "type" gives every feature
-    of one type the same. Faces the run leaves uncut, and faces off the mesh, keep their own
-    appearance. The legend is in the result: per colour its name, type, faces and, by feature, the
-    tag, direction, setup and regions a plan spec names it by. `clear_colors` undoes it."""
+    of one type the same; "direction" colours by the setup, and so the direction, each is cut
+    from. The run needs only its plan: toolpaths need not have been calculated. Faces the run
+    leaves uncut, and faces off the mesh, keep their own appearance. The legend is in the result,
+    and by feature it carries the tag, direction, setup and regions a plan spec names each by.
+    `clear_colors` undoes it."""
     import adsk.core
 
     from engine import region_mesh
     from tp_import import fusion
 
-    if by not in ("feature", "type"):
-        raise ValueError("by is 'feature' or 'type'")
     part = open_part()
     if part is None:
         raise RuntimeError("the active document does not hold exactly one part")
-    with open(os.path.join(part_dir, "part.json"), encoding="utf-8") as f:
-        report = json.load(f)
-    with open(os.path.join(run_dir, "machining-time.json"), encoding="utf-8") as f:
-        machined = region_mesh.machined_by(report, json.load(f))
+    report, machined = reading(part_dir, run_dir)
+    key_of, legend = legend_for(machined, by)
     locator = region_mesh.Locator(report, region_mesh.read_stl(os.path.join(part_dir, "mesh.stl")))
     design = fusion.part_design(part)
-    names = region_mesh.feature_names(machined)
-    legend = {}
-    if by == "type":
-        for i, kind in enumerate(sorted({f["type"] for f in machined.values()})):
-            name, rgb = FEATURE_COLORS[i % len(FEATURE_COLORS)]
-            legend[kind] = {"name": kind, "type": kind, "color": name, "rgb": rgb, "faces": 0}
-    else:
-        features = {f["tag"]: f for _, f in sorted(machined.items())}
-        for (key, f), rgb in zip(features.items(), region_mesh.distinct_colors(len(features))):
-            legend[key] = {"name": names[key], "type": f["type"], "color": "#%02x%02x%02x" % rgb, "rgb": rgb, "faces": 0,
-                           "tag": key, "direction": f["direction"], "setup": f["setup"], "regions": f["regions"]}
     clear_colors()
+    faces = {key: 0 for key in legend}
     uncut = off_mesh = 0
     made = {}
     for body in fusion.part_bodies(part):
@@ -187,20 +218,21 @@ def color_features(part_dir: str, run_dir: str, result_path: str, by: str = "fea
             elif region not in machined:
                 uncut += 1
             else:
-                key = machined[region]["type" if by == "type" else "tag"]
+                key = key_of(machined[region])
                 if key not in made:
                     made[key] = feature_appearance(design, legend[key]["name"], legend[key]["rgb"])
                 face.appearance = made[key]
-                legend[key]["faces"] += 1
+                faces[key] += 1
     counts = {}
-    for entry in legend.values():
-        counts[entry["type"]] = counts.get(entry["type"], 0) + 1
+    for f in {f["tag"]: f for f in machined.values()}.values():
+        counts[f["type"]] = counts.get(f["type"], 0) + 1
     return write(result_path, {
         "document": adsk.core.Application.get().activeDocument.name,
         "by": by,
         "colors": len(made),
         "features_by_type": counts,
-        "legend": [{k: v for k, v in entry.items() if k != "rgb"} for entry in legend.values() if entry["faces"]],
+        "legend": [{**{k: v for k, v in entry.items() if k != "rgb"}, "faces": faces[key]}
+                   for key, entry in legend.items() if faces[key]],
         "uncut_faces": uncut,
         "faces_off_the_mesh": off_mesh,
     })
@@ -213,7 +245,7 @@ def overlay_for(export_zip: str) -> dict:
     run_dir = os.path.dirname(os.path.abspath(export_zip))
     part_dir = os.path.dirname(run_dir)
     needed = [os.path.join(part_dir, "part.json"), os.path.join(part_dir, "mesh.stl"),
-              os.path.join(run_dir, "machining-time.json")]
+              os.path.join(run_dir, "plan.json")]
     missing = [os.path.basename(p) for p in needed if not os.path.exists(p)]
     if missing:
         return {"made": False, "why": "missing " + ", ".join(missing)}
@@ -236,15 +268,17 @@ def show_overlay(visible: bool = True) -> bool:
     return bool(found)
 
 
-def region_overlay(part_dir: str, result_path: str, run_dir: str | None = None, visible: bool = True) -> dict:
+def region_overlay(part_dir: str, result_path: str, run_dir: str | None = None, visible: bool = True,
+                   by: str = "feature") -> dict:
     """Toolpath's regions as things a person can see and pick: one mesh body per region, in a
     helper component beside the part, built from the analysis mesh (needs the part's mesh.stl) and
     standing a hair off the surface so that a click lands on it. Each is named "region N", with
-    the name of the feature that machines it where `run_dir` is given, and coloured by that
-    feature (grey where the run leaves it uncut; a colour per region with no run). A face Toolpath
-    split shows here as its several regions, which colours on the part's own faces cannot. The
-    part is not touched. `show_overlay` shows and hides it, `clear_overlay` removes it, and making
-    it again replaces it."""
+    the name of the feature that machines it where `run_dir` is given, and coloured `by` that
+    feature, its type or its setup's direction as `color_features` colours faces (grey where the
+    run leaves it uncut; a colour per region with no run). The run needs only its plan. A face
+    Toolpath split shows here as its several regions, which colours on the part's own faces
+    cannot. The part is not touched. `show_overlay` shows and hides it, `clear_overlay` removes
+    it, and making it again replaces it."""
     import adsk.core
     import adsk.fusion
 
@@ -254,18 +288,18 @@ def region_overlay(part_dir: str, result_path: str, run_dir: str | None = None, 
     part = open_part()
     if part is None:
         raise RuntimeError("the active document does not hold exactly one part")
-    with open(os.path.join(part_dir, "part.json"), encoding="utf-8") as f:
-        report = json.load(f)
-    machined = {}
     if run_dir:
-        with open(os.path.join(run_dir, "machining-time.json"), encoding="utf-8") as f:
-            machined = region_mesh.machined_by(report, json.load(f))
+        report, machined = reading(part_dir, run_dir)
+        key_of, legend = legend_for(machined, by)
+    else:
+        with open(os.path.join(part_dir, "part.json"), encoding="utf-8") as f:
+            report = json.load(f)
+        machined, key_of, legend = {}, None, {}
     names = region_mesh.feature_names(machined)
     triangles = region_mesh.region_triangles(report, region_mesh.read_stl(os.path.join(part_dir, "mesh.stl")))
     design = fusion.part_design(part)
     clear_overlay()
-    keys = sorted({f["tag"] for f in machined.values()}) if run_dir else sorted(triangles)
-    colors = dict(zip(keys, region_mesh.distinct_colors(len(keys))))
+    plain = dict(zip(sorted(triangles), region_mesh.distinct_colors(len(triangles))))
     occurrence = design.rootComponent.occurrences.addNewComponent(adsk.core.Matrix3D.create())
     component = occurrence.component
     component.name = REGION_OVERLAY
@@ -283,14 +317,18 @@ def region_overlay(part_dir: str, result_path: str, run_dir: str | None = None, 
             count = len(coordinates) // 3
             body = component.meshBodies.addByTriangleMeshData(
                 [c / 10 for c in coordinates], list(range(count)), normals, list(range(count)))
-            feature_of = machined.get(idx)
-            key = feature_of["tag"] if feature_of else (None if run_dir else idx)
-            label = names.get(key, "uncut") if run_dir else ""
-            body.name = f"region {idx}" + (f" {label}" if label else "")
-            if key not in made:
-                made[key] = feature_appearance(design, f"overlay {label or idx}", colors.get(key, OVERLAY_UNCUT))
-            body.appearance = made[key]
-            rows.append({"region": idx, "body": body.name, **({"tag": key} if feature_of else {})})
+            cut_by = machined.get(idx)
+            body.name = f"region {idx}" + (f" {names[cut_by['tag']] if cut_by else 'uncut'}" if run_dir else "")
+            if not run_dir:
+                look = (f"region {idx}", plain[idx])
+            elif cut_by:
+                look = (legend[key_of(cut_by)]["name"], legend[key_of(cut_by)]["rgb"])
+            else:
+                look = ("uncut", OVERLAY_UNCUT)
+            if look[0] not in made:
+                made[look[0]] = feature_appearance(design, "overlay " + look[0], look[1])
+            body.appearance = made[look[0]]
+            rows.append({"region": idx, "body": body.name, **({"tag": cut_by["tag"]} if cut_by else {})})
     finally:
         if feature:
             feature.finishEdit()
@@ -299,8 +337,11 @@ def region_overlay(part_dir: str, result_path: str, run_dir: str | None = None, 
         "document": adsk.core.Application.get().activeDocument.name,
         "component": REGION_OVERLAY,
         "visible": visible,
+        "by": by if run_dir else "region",
         "regions": len(rows),
         "uncut_regions": sum(1 for r in rows if run_dir and "tag" not in r),
+        "legend": [{k: v for k, v in entry.items() if k not in ("rgb", "regions")} for entry in legend.values()]
+        if by != "feature" else [],
         "bodies": rows,
     })
 

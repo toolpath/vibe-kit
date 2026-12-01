@@ -35,6 +35,8 @@ python3 engine/toolpath.py analyze part.step            # once per part
 python3 engine/toolpath.py plan part                    # run-1, with engine/defaults.json
 python3 engine/toolpath.py summary part                 # read the plan
 python3 engine/toolpath.py plan part --overrides change.json   # run-2: one thing changed
+python3 engine/toolpath.py plan part --plan-only               # the plan alone: no toolpaths, no times
+python3 engine/toolpath.py toolpaths part                      # ...then its toolpaths, into the same run
 python3 engine/toolpath.py diff part run-1 run-2        # what moved
 ```
 
@@ -43,6 +45,12 @@ history. Planning again never re-uploads or re-analyzes. Every plan is billed.
 
 Change one input per run. On the first day of using this, three inputs were changed at once, the
 plan got worse, and it took two more runs to find which one did it.
+
+`plan` plans and calculates toolpaths in one job. `--plan-only` stops at the plan: setups,
+directions, features, tools and issues, in seconds, with no machining time and nothing to load
+into Fusion yet. Use it when the person wants to see or shape how the part will be machined
+before committing (the `toolpath-feature-planning` skill), then `toolpaths` to calculate that
+plan as it stands. `summary` says which kind a run is (`toolpaths`).
 
 ## Reading a plan
 

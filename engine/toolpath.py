@@ -2,7 +2,8 @@
 
     python3 engine/toolpath.py analyze <step-file> [--name NAME]
     python3 engine/toolpath.py directions <part> [--add X Y Z ...]
-    python3 engine/toolpath.py plan <part> [--overrides FILE.json]
+    python3 engine/toolpath.py plan <part> [--overrides FILE.json] [--plan-only]
+    python3 engine/toolpath.py toolpaths <part> [RUN]
     python3 engine/toolpath.py mesh <part>
     python3 engine/toolpath.py library <tool-library.json>
     python3 engine/toolpath.py summary <part> [RUN]
@@ -79,23 +80,19 @@ def tag(t: str) -> str:
     return t.lower().lstrip("0") or "0"
 
 
-def direction(d: Optional[Json]) -> Optional[str]:
-    """A direction as "+Z" when it lies on an axis, else "(x, y, z)"."""
-    if not d:
-        return None
-    v = [d.get(a, 0) for a in "xyz"]
-    for i, a in enumerate("XYZ"):
-        if abs(abs(v[i]) - 1) < 1e-9 and all(abs(v[j]) < 1e-9 for j in range(3) if j != i):
-            return ("+" if v[i] > 0 else "-") + a
-    return "(" + ", ".join(f"{c:.3f}" for c in v) + ")"
+direction = region_mesh.direction_name
 
 
-def summarize(part: Json, plan: Json, machining: Json) -> Json:
-    """One run in numbers, from part.json, plan.json and machining-time.json.
+def summarize(part: Json, plan: Json, machining: Optional[Json]) -> Json:
+    """One run in numbers, from part.json, plan.json and machining-time.json. A run planned without
+    toolpaths has no machining-time.json (`machining` None): its setups, actions, tools and issues
+    are the plan's, and there are no times.
 
     Tool changes count each action, after the first, that uses a different tool from the one
     before it or starts a new setup. Untouched regions are the part's regions that no action's
     features cover."""
+    calculated = machining is not None
+    machining = machining or {"setups": plan.get("setups") or []}
     features = {tag(f["featureTag"]): f for f in part.get("features") or []}
     regions = {r["idx"]: r for r in part.get("regions") or []}
     directions = {s["idx"]: s.get("direction") for s in plan.get("setups") or []}
@@ -132,7 +129,8 @@ def summarize(part: Json, plan: Json, machining: Json) -> Json:
     lower, upper = resolved.get("lower"), resolved.get("upper")
 
     return {
-        "machiningSeconds": round(machining.get("totalMachiningTimeSeconds") or 0, 1),
+        "toolpaths": "calculated" if calculated else "not calculated: no times yet (run `toolpaths <part>`)",
+        "machiningSeconds": round(machining.get("totalMachiningTimeSeconds") or 0, 1) if calculated else None,
         "setupCount": machining.get("setupCount", len(directions)),
         "actionCount": machining.get("actionCount", len(actions)),
         "refusedCount": machining.get("refusedCount", 0),
@@ -141,7 +139,8 @@ def summarize(part: Json, plan: Json, machining: Json) -> Json:
                 "index": s["idx"],
                 "direction": direction(directions.get(s["idx"])),
                 "actions": len(s.get("actions") or []),
-                "seconds": round(sum(a.get("machiningTime") or 0 for a in s.get("actions") or []), 1),
+                **({"seconds": round(sum(a.get("machiningTime") or 0 for a in s.get("actions") or []), 1)}
+                   if calculated else {}),
             }
             for s in machining.get("setups") or []
         ],
@@ -181,7 +180,7 @@ def summarize(part: Json, plan: Json, machining: Json) -> Json:
         "longestActions": [
             {"setup": s, "idx": a.get("idx"), "intent": a.get("intent"), "tool": a.get("toolName"), "seconds": round(a.get("machiningTime") or 0, 1)}
             for s, a in sorted(actions, key=lambda sa: -(sa[1].get("machiningTime") or 0))[:5]
-        ],
+        ] if calculated else [],
     }
 
 
@@ -203,7 +202,7 @@ def diff(request_a: Json, request_b: Json, a: Json, b: Json) -> Json:
         "unmachined": changed(a["unmachined"], b["unmachined"]),
         "untouchedArea": changed(a["untouchedRegions"]["totalArea"], b["untouchedRegions"]["totalArea"]),
     }
-    if out["machiningSeconds"]:
+    if out["machiningSeconds"] and None not in (a["machiningSeconds"], b["machiningSeconds"]):
         out["machiningSeconds"]["delta"] = round(b["machiningSeconds"] - a["machiningSeconds"], 1)
     return {k: v for k, v in out.items() if v}
 
@@ -249,13 +248,13 @@ def region_geometries(part_dir: str, part: Json) -> Optional[dict]:
 
 def load_summary(part_dir: str, run: str) -> Json:
     path = run_dir(part_dir, run)
-    missing = [n for n in ("plan.json", "machining-time.json") if not os.path.exists(os.path.join(path, n))]
-    if missing:
-        raise SystemExit(f"{path} has no {', '.join(missing)} (did the job fail?)")
+    if not os.path.exists(os.path.join(path, "plan.json")):
+        raise SystemExit(f"{path} has no plan.json (did the job fail?)")
+    times = os.path.join(path, "machining-time.json")
     return summarize(
         read_json(os.path.join(part_dir, "part.json")),
         read_json(os.path.join(path, "plan.json")),
-        read_json(os.path.join(path, "machining-time.json")),
+        read_json(times) if os.path.exists(times) else None,
     )
 
 
@@ -345,7 +344,9 @@ def add_directions(client: api.Client, out: str, name: str, vectors: List[List[f
     emit(directions(read_analysis(client, part_dir, part_id(part_dir), [unit(v) for v in vectors])))
 
 
-def plan(client: api.Client, out: str, name: str, overrides_file: Optional[str]) -> None:
+def plan(client: api.Client, out: str, name: str, overrides_file: Optional[str], plan_only: bool = False) -> None:
+    """Plan the part into the next run-N: with its toolpaths, or with `plan_only` the plan alone
+    (setups, features, tools and issues, in seconds), whose toolpaths `toolpaths` calculates later."""
     part_dir = os.path.join(out, name)
     pid = part_id(part_dir)
     body = {**read_json(DEFAULTS), **(read_json(overrides_file) if overrides_file else {})}
@@ -353,13 +354,38 @@ def plan(client: api.Client, out: str, name: str, overrides_file: Optional[str])
     os.makedirs(path)
     key = str(uuid.uuid4())
     write_json(os.path.join(path, "request.json"), body)
-    queued = client.calculate_toolpaths(pid, body, idempotency_key=key)
+    queued = (client.create_plan if plan_only else client.calculate_toolpaths)(pid, body, idempotency_key=key)
     write_json(os.path.join(path, "queued.json"), {**queued, "idempotencyKey": key})
     job = wait(client, queued["jobId"], os.path.join(path, "error.json"))
     write_json(os.path.join(path, "job-status.json"), job)
 
     plan_id = queued["planId"]
     write_json(os.path.join(path, "plan.json"), client.plan(plan_id))
+    if not plan_only:
+        save_toolpaths(client, path, plan_id)
+    print(f"{name}: plan {plan_id} (job {queued['jobId']}) done" + (", toolpaths not calculated" if plan_only else ""),
+          file=sys.stderr)
+    print(path)
+
+
+def toolpaths(client: api.Client, out: str, name: str, run: Optional[str]) -> None:
+    """Calculate the toolpaths of a run that was planned alone, into the same run folder."""
+    path = run_dir(os.path.join(out, name), run)
+    plan_id = read_json(os.path.join(path, "plan.json"))["planId"]
+    key = str(uuid.uuid4())
+    queued = client.calculate_plan_toolpaths(plan_id, idempotency_key=key)
+    write_json(os.path.join(path, "toolpaths-queued.json"), {**queued, "idempotencyKey": key})
+    job = wait(client, queued["jobId"], os.path.join(path, "error.json"))
+    write_json(os.path.join(path, "job-status.json"), job)
+    # The plan is rewritten under the toolpath job: its issues can change with what was cut.
+    write_json(os.path.join(path, "plan.json"), client.plan(plan_id))
+    save_toolpaths(client, path, plan_id)
+    print(f"{name}: toolpaths of plan {plan_id} (job {queued['jobId']}) done", file=sys.stderr)
+    print(path)
+
+
+def save_toolpaths(client: api.Client, path: str, plan_id: str) -> None:
+    """What a toolpath calculation adds to a run: its times, its CAM export and its stock."""
     write_json(os.path.join(path, "machining-time.json"), client.machining_time(plan_id))
     toolpaths = client.toolpaths(plan_id)
     write_json(os.path.join(path, "toolpaths.json"), toolpaths)
@@ -373,8 +399,6 @@ def plan(client: api.Client, out: str, name: str, overrides_file: Optional[str])
     if toolpaths.get("initialStockUrl"):
         ext = os.path.splitext(toolpaths["initialStockUrl"].split("?", 1)[0])[1]
         api.download(toolpaths["initialStockUrl"], os.path.join(path, f"initial-stock{ext}"))
-    print(f"{name}: plan {plan_id} (job {queued['jobId']}) done", file=sys.stderr)
-    print(path)
 
 
 def mesh(client: api.Client, out: str, name: str) -> None:
@@ -409,9 +433,13 @@ def parser() -> argparse.ArgumentParser:
     c = sub.add_parser("analyze", parents=[common], help="create, upload and analyze a part")
     c.add_argument("step_file")
     c.add_argument("--name")
-    c = sub.add_parser("plan", parents=[common], help="calculate toolpaths into the next run-N")
+    c = sub.add_parser("plan", parents=[common], help="plan, and calculate toolpaths, into the next run-N")
     c.add_argument("part")
     c.add_argument("--overrides", help="JSON merged over engine/defaults.json (top-level keys)")
+    c.add_argument("--plan-only", action="store_true", help="plan without calculating toolpaths")
+    c = sub.add_parser("toolpaths", parents=[common], help="calculate the toolpaths of a run planned alone")
+    c.add_argument("part")
+    c.add_argument("run", nargs="?")
     c = sub.add_parser("directions", parents=[common], help="list the part's directions, or add some")
     c.add_argument("part")
     c.add_argument("--add", type=float, nargs=3, action="append", metavar=("X", "Y", "Z"),
@@ -472,7 +500,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             if args.command == "analyze":
                 analyze(client, out, args.step_file, args.name)
             elif args.command == "plan":
-                plan(client, out, args.part, args.overrides)
+                plan(client, out, args.part, args.overrides, args.plan_only)
+            elif args.command == "toolpaths":
+                toolpaths(client, out, args.part, args.run)
             elif args.command == "directions":
                 add_directions(client, out, args.part, args.add)
             elif args.command == "mesh":

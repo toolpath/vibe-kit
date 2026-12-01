@@ -155,10 +155,23 @@ def tag(t: str) -> str:
     return t.lower().lstrip("0") or "0"
 
 
+def direction_name(d: Optional[Mapping[str, float]]) -> Optional[str]:
+    """A direction as "+Z" when it lies on an axis, else "(x, y, z)"."""
+    if not d:
+        return None
+    v = [d.get(a, 0) for a in "xyz"]
+    for i, a in enumerate("XYZ"):
+        if abs(abs(v[i]) - 1) < 1e-9 and all(abs(v[j]) < 1e-9 for j in range(3) if j != i):
+            return ("+" if v[i] > 0 else "-") + a
+    return "(" + ", ".join(f"{c:.3f}" for c in v) + ")"
+
+
 def machined_by(part: Json, machining: Json) -> Dict[int, Json]:
-    """The feature each region is machined as in a run (its machining-time.json): that of the last
-    action to cut it, the finish where there is one, as `{tag, type, direction, setup, regions}`.
-    Regions no action cuts are left out."""
+    """The feature each region is machined as in a run: that of the last action to cut it, the
+    finish where there is one, as `{tag, type, direction, setup, setupDirection, regions}`.
+    Regions no action cuts are left out. `machining` is the run's plan.json, which is there
+    whether or not its toolpaths were calculated (machining-time.json has the same setups and
+    actions, without the setups' directions)."""
     features = {tag(f["featureTag"]): f for f in part.get("features") or []}
     found: Dict[int, Json] = {}
     for setup in machining.get("setups") or []:
@@ -167,7 +180,8 @@ def machined_by(part: Json, machining: Json) -> Dict[int, Json]:
                 f = features.get(tag(t))
                 if f and f.get("featureType"):
                     feature = {"tag": tag(t), "type": f["featureType"], "direction": f.get("machiningDirection"),
-                               "setup": setup.get("idx"), "regions": f.get("regionIdxs") or []}
+                               "setup": setup.get("idx"), "setupDirection": setup.get("direction"),
+                               "regions": f.get("regionIdxs") or []}
                     for idx in feature["regions"]:
                         found[idx] = feature
     return found
