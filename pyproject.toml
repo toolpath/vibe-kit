@@ -37,8 +37,6 @@ toolpath = { url = "https://github.com/toolpath/ui-packages/releases/download/py
 [tool.ruff]
 line-length = 88
 target-version = "py313"
-# Run inside Fusion, outside the checks.
-extend-exclude = ["fusion_tests/"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I", "B", "UP", "SIM", "RUF"]
