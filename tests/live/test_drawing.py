@@ -20,7 +20,9 @@ SHORT_RAD = 0.0058 / RADIUS
 CURVES = """
 [helper] = [o for o in design.rootComponent.allOccurrences
             if o.component.name == 'Toolpath helper geometry']
-[sketch] = [s for s in helper.component.sketches if s.name == args['name']]
+# A drawing's sketches are named '<operation> drawing <digest> <chain>'.
+[sketch] = [s for s in helper.component.sketches
+            if s.name.startswith(args['prefix']) and s.name.endswith(' 1')]
 result = {
     'curves': [sketch.sketchCurves.item(i).objectType.split('::')[-1]
                for i in range(sketch.sketchCurves.count)],
@@ -44,7 +46,7 @@ def _drawn(plate: Plate, name: str, pieces: tuple[Piece, ...], closed: bool) -> 
     setup = plate.prepare(f"Live {name}", TOP, (spec,))
     [row] = [d for d in setup.drawings if d.key == name]
     assert row.status == "drawn", row
-    return plate.read(CURVES, name=f"{name} 1")
+    return plate.read(CURVES, prefix=f"{name} drawing ")
 
 
 def test_an_arc_fusion_refuses_goes_in_as_its_chord_and_the_chain_runs_on(
