@@ -266,15 +266,20 @@ def test_kit_capture_writes_only_new_files_inside_the_kit_workspaces(
 _FAKE_LIFECYCLE = """\
 VERSION = {version!r}
 started = []
+_running = None
 
 
 def start():
+    global _running
     started.append(VERSION)
+    _running = VERSION
     return True
 
 
 def stop():
+    global _running
     started.clear()
+    _running = None
 """
 
 
@@ -321,9 +326,12 @@ def test_stop_and_run_after_an_upgrade_loads_the_new_host(
         entry.run({})
         assert sys.modules[f"{private}.camkit_host.lifecycle"].started == ["new"]
 
-        # A run without a stop in between (stop failed) still loads fresh code.
+        # A run without a stop in between (stop failed) stops the running host
+        # first, so no second one starts beside it, then loads fresh code.
+        running = sys.modules[f"{private}.camkit_host.lifecycle"]
         (host / "lifecycle.py").write_text(_FAKE_LIFECYCLE.format(version="newer"))
         entry.run({})
+        assert running.started == [] and running._running is None
         assert sys.modules[f"{private}.camkit_host.lifecycle"].started == ["newer"]
     finally:
         for key in [k for k in sys.modules if k.split(".")[0] == private]:

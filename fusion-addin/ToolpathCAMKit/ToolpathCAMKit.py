@@ -106,8 +106,21 @@ def _lifecycle(*, fresh: bool) -> ModuleType:
     return importlib.import_module(f"{_package(fresh=fresh)}.camkit_host.lifecycle")
 
 
+def _stop_running() -> None:
+    """Stop a host the loaded lifecycle still runs before ``run`` loads afresh:
+    otherwise a ``run`` with no ``stop`` before it (or after a failed one)
+    starts a second server beside it, and every command must choose."""
+    old = sys.modules.get(f"{__package__ or _PRIVATE_PACKAGE}.camkit_host.lifecycle")
+    if old is not None and getattr(old, "_running", None) is not None:
+        try:
+            old.stop()
+        except Exception:
+            _record("stop before run failed", traceback.format_exc())
+
+
 def run(context: object) -> None:
     try:
+        _stop_running()
         started = _lifecycle(fresh=True).start()
         _record("start ok" if started else "start refused (see Text Commands)")
     except Exception:
