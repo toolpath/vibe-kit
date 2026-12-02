@@ -1,6 +1,6 @@
 ---
 name: toolpath-fusion-python
-description: Do Fusion CAM work that has no Toolpath CAM Kit command, through Fusion's own Python API (adsk) with the kit's guardrails. Use only when the user asks for Fusion CAM work the typed kit tools do not cover - machines, posts and NC programs, simulation, tool libraries and holders, templates, folders, stock, setups, parameters of existing CAM operations - or when a kit tool says it cannot do something. Not for planning with the Toolpath Engine (toolpath-cam-plan) or applying a Toolpath plan (toolpath-cam-apply).
+description: Do Fusion CAM work that has no Toolpath CAM Kit command, through Fusion's own Python API (adsk) with the kit's guardrails. Use only when the user asks for Fusion CAM work the typed kit tools do not cover - machines, posts and NC programs, simulation, reading tool libraries and holders (choosing the plan's library belongs to toolpath-cam-plan), templates, folders, stock, setups, parameters of existing CAM operations - or when a kit tool says it cannot do something. Not for planning with the Toolpath Engine (toolpath-cam-plan) or applying a Toolpath plan (toolpath-cam-apply).
 ---
 
 # Toolpath Fusion Python
@@ -97,7 +97,7 @@ document unless the user asked.
 | --- | --- |
 | `machines.py` | List library machines (by URL); `--assign URL --setup NAME` sets a setup's machine |
 | `post_nc_program.py` | NC program from a setup's operations, posted with a library post into the job's `artifacts/nc/` |
-| `tool_library.py` | Document (and Fusion sample) tools: GUID, type, holder, presets, stable identity |
+| `tool_library.py` | Document (and Fusion sample) tools: GUID, type, holder, presets, stable identity (`document` is null on a design with no Manufacture data) |
 | `setup_folder.py` | Add a folder to a setup; reports that patterns cannot be created by the API |
 | `stock_from_body.py` | Stock = model box + offsets, read back in mm |
 | `simulation_api.py` | Which simulation/collision APIs exist on this build (none for milling simulation) |

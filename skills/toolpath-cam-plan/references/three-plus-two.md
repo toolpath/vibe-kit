@@ -23,8 +23,8 @@ machine reach from there? Held on its -Y side on a trunnion, the part is reachab
 four sides (+X, -X, +Z, -Z); -Y is not. A tilt must be one of the report's candidate directions
 (`report.candidate_directions`), but any direction can be made one: `directions.py --add X Y Z`
 adds it to the part (see "A direction the part does not list" in `request-recipes.md`), and the
-plan is then made from that report. Add the tilts the hold needs, such as a face's normal, or the
-hold's own direction for a zero-tilt cut.
+plan is then made from that report (plans made before an add are not used again: plan again). Add
+the tilts the hold needs, such as a face's normal, or the hold's own direction for a zero-tilt cut.
 
 ## Step 2: write the request
 
@@ -107,6 +107,10 @@ orientation per tilt, name the plan setups it holds (`toolpath-cam-apply`, "Appl
   faces: the side opposite the one the part is held on. It need not be a plan direction; leave it
   out to use the first member's.
 - Plan setups no hold names stay their own Fusion setups.
+- A plan made by script (shape A or B) is calculated, applied and checked by its id, printed by
+  `print(plan.plan_id)` or `job.plans().summary()`: `calculate_toolpaths.py --plan <id>`,
+  `apply_setup.py --plan <id> --hold ...`, `check_motion.py --plan <id>`. `top-only`, `top-first`
+  and `free` do not name a script's own direction list; use its id.
 - Each operation from a tilt gets a tool orientation along its own plan setup's WCS, with its
   heights as WCS z in that frame. Where Fusion refuses the orientation, the operation is not made
   (`orientation_refused`): built in the setup's orientation it would cut from the wrong side.

@@ -1,6 +1,6 @@
 ---
 name: toolpath-cam-verify
-description: Check the motion of a Toolpath CAM Kit plan, and of the Fusion operations the kit applied from it, against the part (gouges, uncut or left-at-stock surface, shank, holder and rapid contact, and how far Fusion's posted motion strays from the plan's). Use only when the user asks whether a kit plan or its Fusion operations gouge, leave material, collide with the part or differ from each other. Not for planning (toolpath-cam-plan) or applying (toolpath-cam-apply).
+description: Check, verify or test the motion of a Toolpath CAM Kit plan, and of the Fusion operations the kit applied from it, against the part (gouges, uncut or left-at-stock surface, shank, holder and rapid contact, and how far Fusion's posted motion strays from the plan's). Use when the user asks to check or verify a kit plan or the Fusion operations loaded from it, or whether they gouge, leave material, collide with the part or differ from each other (for example "plan it, load it, then check it"). Not for planning (toolpath-cam-plan) or applying (toolpath-cam-apply).
 ---
 
 # Toolpath CAM verify
@@ -18,11 +18,16 @@ against the part's analysis mesh.
 1. `{{CAMKIT}} context --json`, then `{{CAMKIT}} workspace --document '<handle>' --json`. The plan
    and its toolpaths must be recorded (see `toolpath-cam-plan` §6 and §8). The check never spends:
    it stops with `toolpaths_required` until `calculate_toolpaths.py --go` has run.
-2. `{{CAMKIT}} run --document '<handle>' <skill>/recipes/check_motion.py [--plan top-only]`, with the
-   same `--plan` the plan was made with. In a script: `job.check_motion(report, plan)`.
+2. `{{CAMKIT}} run --document '<handle>' <skill>/recipes/check_motion.py --plan <id>`, with the id
+   of the plan the toolpaths were calculated and applied from (`<skill>` is this skill's folder).
+   Without `--plan` the one recorded plan is used; with several it stops with `choose_plan` and
+   lists them: ask which. `top-only`, `top-first` and `free` also work. In a script:
+   `job.check_motion(report, plan)`.
 3. It checks Toolpath's own motion (the CAM export) and, for every operation this workspace applied
    from the plan, the motion Fusion posts (generic FANUC post, files in the workspace artifacts; the
-   document is not changed). `--toolpath-only` skips Fusion. A part takes seconds to a minute.
+   document is not changed). `--toolpath-only` skips Fusion. A part takes seconds to a minute; give
+   the command a long timeout anyway. Run it after `apply_setup.py --write` so the Fusion side has
+   operations to check; if none were applied, the report lists them as not checked: say so.
 
 ## 2. What it checks
 

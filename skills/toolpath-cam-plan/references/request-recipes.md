@@ -15,7 +15,7 @@ direction can be added to the part first (see "A direction the part does not lis
 | The first setup's direction; the planner adds the rest | `job.plan(..., start_directions=[d])` |
 | Exactly these setups and no others | `job.plan(..., only_directions=[d1, d2])` |
 | A setup in a direction the report does not list | `directions.py --add X Y Z`, then plan from that report |
-| Real tools from a Fusion library | `[library]` |
+| Real tools from a Fusion library | `[library]` (find it with `tool_libraries.py`) |
 
 Fields and units: `shop-inputs.md`.
 
@@ -80,28 +80,31 @@ With `--go` it analyzes the part again from those directions (metered, 1 analysi
 lists and says which became candidates. In a script it is
 `job.engine.analyze(source.step, directions=[d])`. Then:
 
-- Plan from the report that has the direction. `job.engine.analyze(source.step)` without
-  `directions` returns the analysis recorded for that request, from before the add; the same
-  `directions` again return the new one without paying.
+- The new analysis is now the part's current one: `job.engine.analyze(source.step)` without
+  `directions` returns it (the newest recorded analysis that has every direction added to the part),
+  and so does every recipe. `directions.py` without `--add` lists it. A direction already added, or
+  within 0.1° of a candidate, is refused before spending ("already added to the part").
+- Plans made before the add are not used again: plan again (`plan_report_changed`).
 - Copy the direction from the candidates as served (`report.direction_along(v)`). One added as the
-  opposite of an existing direction is stored as the exact opposite, and one whose analysis fails,
-  or that lies within 0.1° of a direction the part has, adds nothing (the recipe refuses the
-  second before spending).
+  opposite of an existing direction is stored as the exact opposite, and one whose analysis fails
+  adds nothing.
 - Read the features again before planning: the new direction brings features of its own, and the
-  report's `preparationId` may change. Read them from the new report (`report.features`,
-  `job.engine.datasheets(report, ids)`); `list_features.py` and `plan_top_first.py` read the
-  analysis without added directions.
+  report's `preparationId` may change. `list_features.py`, `plan_top_first.py` and the other
+  recipes read the new analysis.
 - A face normal is the usual thing to add: "cut this face square on" is that face's normal, which
-  Fusion gives for a picked face (world: `--world`) and `query_maps.py --at X Y Z` gives for the
-  region at a point (its `normal`, part space; flat regions only, flatness near 1).
+  Fusion gives for a picked face (world: `--world`). `query_maps.py --at X Y Z` gives the normal of
+  the region at a point (part space; flat regions only, flatness near 1), but needs a recorded plan:
+  before one exists, use the picked face's normal with `--world`.
 - The part keeps an added direction for good (every later analysis and plan looks from it too),
   and takes at most 12. Add what the request needs, not every direction under "can add".
 
 ## Real tools from a Fusion library
 
-`[library]` is the document's library (`source = "document"`, the default), a Fusion library by
-`url`, or a library file by `path` (Fusion keeps local libraries as JSON, or export one with
-`ToolLibrary.toJson()`). Pass the library whole and let the Engine choose tools and feeds; report
+`[library]` is the document's library (`source = "document"`, the default when the document has
+tools; a part opened from STEP has none), a Fusion library by `url` (`tool_libraries.py` lists them),
+or a library file by `path` (Fusion keeps local libraries as JSON, or export one with
+`ToolLibrary.toJson()`). Apply copies the plan's tools into the open document by GUID; it changes no
+tool already there. Pass the library whole and let the Engine choose tools and feeds; report
 which tools the plan used. Map presets only when the user asks for the library's own cutting data:
 
 ```toml
