@@ -973,10 +973,12 @@ def kit_exec_operation(
     try:
         result = _create(cam, setup, op_spec, tool, preset_name, owner, resolved, axes)
     except Exception as e:
-        # _create removed any operation it made before re-raising.
+        # _create removed any operation it made before re-raising; one it could
+        # not remove comes back as a leftover refusal instead.
         return refusal("operation_failed", f"Creating '{op_spec.name}' raised: {e}")
     if isinstance(result, Refused):
-        forget()
+        if not result.leftover:  # a leftover operation still selects the drawings
+            forget()
         return result.result
     made, payload = result
     if int(before_id) >= 0:
@@ -1128,6 +1130,38 @@ def orientation_readback(op: adsk.cam.Operation) -> dict[str, object]:
     return out
 
 
+def _discard(made: adsk.cam.Operation) -> bool:
+    """Delete a half-built operation; True only when Fusion says it did."""
+    try:
+        return bool(made.deleteMe())
+    except Exception:
+        return False
+
+
+def _leftover(
+    made: adsk.cam.Operation,
+    name: str,
+    what: str,
+    cause: str,
+    details: dict[str, object],
+) -> Refused:
+    """The refusal when a half-built operation outlived its delete: it stays,
+    and so do the drawings it selects."""
+    try:
+        oid: int | None = made.operationId
+    except Exception:
+        oid = None
+    return Refused(
+        refuse(
+            "write_failed",
+            f"Fusion refused {what} on '{name}' and did not delete the half-built "
+            f"operation (id {oid}); delete it by hand. Its drawings were kept.",
+            {"operation_id": oid, "cause": cause, **details},
+        ),
+        leftover=True,
+    )
+
+
 def _create(
     cam: adsk.cam.CAM,
     setup: adsk.cam.Setup,
@@ -1191,18 +1225,39 @@ def _create(
         if axes is not None and spec.tool_orientation is not None:
             refused_view = _orient(made, axes, spec.tool_orientation)
             if refused_view:
-                made.deleteMe()
+                if not _discard(made):
+                    return _leftover(
+                        made,
+                        spec.name,
+                        "the tool orientation",
+                        "orientation_refused",
+                        {"errors": refused_view},
+                    )
                 return _orientation_refused(refused_view, "its lines")
         if spec.selection is not None and resolved is not None:
             problem = _select(made, spec.selection, resolved)
             if problem is not None:
-                made.deleteMe()
+                if not _discard(made):
+                    return _leftover(
+                        made,
+                        spec.name,
+                        "the selection",
+                        "selection_failed",
+                        {"problem": problem},
+                    )
                 return Refused(refuse("selection_failed", problem))
         after_errors, _ = _write_all(
             made.parameters, by_stage["after_selection"], strict=True
         )
         if after_errors:
-            made.deleteMe()
+            if not _discard(made):
+                return _leftover(
+                    made,
+                    spec.name,
+                    f"{len(after_errors)} after-selection write(s)",
+                    "parameter_refused",
+                    {"errors": after_errors},
+                )
             return Refused(
                 refuse(
                     "parameter_refused",
@@ -1212,8 +1267,15 @@ def _create(
                 )
             )
         _stamp(made.attributes, owner)
-    except Exception:
-        made.deleteMe()
+    except Exception as e:
+        if not _discard(made):
+            return _leftover(
+                made,
+                spec.name,
+                f"finishing the operation ({e})",
+                "operation_failed",
+                {"error": str(e) or type(e).__name__},
+            )
         raise
     written = [w.name for w in spec.writes]
     names = list(dict.fromkeys([*written, SHAFT_AND_HOLDER_MODE]))

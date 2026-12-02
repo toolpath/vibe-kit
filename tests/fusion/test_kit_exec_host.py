@@ -506,6 +506,8 @@ class FOperation:
         self.warning = ""
 
     def deleteMe(self) -> bool:
+        if self.world.undeletable_ops:
+            return False
         self.world.operations.remove(self)
         self.world.log.append("deleted")
         return True
@@ -558,6 +560,7 @@ class World:
     part_design: bool = False
     no_tool_orientation: bool = False
     refuse_moves: bool = False
+    undeletable_ops: bool = False
     log: list[str] = field(default_factory=list)
     setups: list[FSetup] = field(default_factory=list)
     operations: list[FOperation] = field(default_factory=list)
@@ -1157,6 +1160,45 @@ def test_a_rejected_selection_removes_the_operation(host: Callable[..., Host]) -
     assert len(_helper(h).component.sketch_list) == 1, "prepare's drawing stays"
 
 
+def _left_over(h: Host, out: dict[str, object], cause: str) -> None:
+    [op] = h.world.operations
+    assert _code(out) == "write_failed"
+    assert "'2 AdaptiveRough'" in _message(out)
+    assert f"(id {op.operationId})" in _message(out)
+    details = cast(dict[str, object], out["payload"])
+    assert details["operation_id"] == op.operationId and details["cause"] == cause
+
+
+def test_an_undeleted_operation_keeps_the_sketch_it_selects(
+    host: Callable[..., Host],
+) -> None:
+    h = host(reject_chains=True, undeletable_ops=True)
+    _payload(_prepare(h))
+    out = _operation(h, _spec(), h.world.setups[0].operationId)
+    _left_over(h, out, "selection_failed")
+    assert len(_helper(h).component.sketch_list) == 1, "the sketch it selects stays"
+
+
+def test_an_operation_whose_delete_raises_keeps_its_drawing_and_the_error(
+    host: Callable[..., Host], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    h = host()
+    _payload(_prepare(h))
+
+    def stamp(*_: object) -> None:
+        raise RuntimeError("stamp failed")
+
+    def delete(_: FOperation) -> bool:
+        raise RuntimeError("3 : delete failed")
+
+    monkeypatch.setattr(h.exec, "_stamp", stamp)
+    monkeypatch.setattr(FOperation, "deleteMe", delete)
+    out = _operation(h, _spec(), h.world.setups[0].operationId)
+    _left_over(h, out, "operation_failed")
+    assert "stamp failed" in _message(out)
+    assert len(_helper(h).component.sketch_list) == 1, "the sketch it selects stays"
+
+
 @pytest.mark.parametrize(
     ("kw", "spec_change", "code"),
     [
@@ -1412,6 +1454,20 @@ def test_a_refused_tool_orientation_refuses_the_operation(
     names = [sk.name for sk in _helper(h).component.sketch_list]
     assert not any("tool orientation" in n for n in names)
     assert "2 AdaptiveRough 1" not in names
+
+
+def test_an_undeleted_operation_keeps_its_tool_orientation_lines(
+    host: Callable[..., Host], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    h = host(undeletable_ops=True)
+    refused = [{"name": "view_orientation_axisZ", "value": "", "error": "not selected"}]
+    monkeypatch.setattr(h.exec, "_orient", lambda *_: refused)
+    spec = {**_spec(), "tool_orientation": TILTED}
+    _payload(_prepare(h))
+    out = _operation(h, spec, h.world.setups[0].operationId)
+    _left_over(h, out, "orientation_refused")
+    names = [sk.name for sk in _helper(h).component.sketch_list]
+    assert any("tool orientation" in n for n in names)
 
 
 def test_a_new_frame_draws_new_lines_instead_of_reusing_the_old(

@@ -30,9 +30,12 @@ def refused(refusal: Refusal) -> ToolResult:
 
 @dataclass(frozen=True, slots=True)
 class Refused:
-    """A refusal to return as is (keeps ``isinstance`` off Autodesk classes)."""
+    """A refusal to return as is (keeps ``isinstance`` off Autodesk classes).
+    ``leftover``: an operation the call made could not be deleted, so the
+    drawings it selects stay."""
 
     result: ToolResult
+    leftover: bool = False
 
 
 def active_design() -> adsk.fusion.Design | Refused:
