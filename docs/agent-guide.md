@@ -234,6 +234,8 @@ An unattended run (for example Claude Code `-p`) cannot answer a prompt or a que
 - Pass `TOOLPATH_API_KEY` in the environment (`auth set` fails with `terminal_required` without a
   terminal) and install the skills with `camkit install-skills --yes`.
 - Claude Code needs an allow rule for the launcher (`context`, `workspace`, `run`, `doctor`), for
-  example `--allowedTools "Bash('<launcher>' *)"`, and write access to `<kit root>/workspaces`
-  (where `shop.toml` goes), for example `--add-dir '<kit root>/workspaces' --permission-mode
-  acceptEdits`. Quoting a launcher path with spaces in the rule is untested.
+  example `--allowedTools "Bash('<launcher>' *)"`, read access to the skills folder (recipes and
+  references: `--add-dir ~/.claude/skills`), and write access to `<kit root>/workspaces` (where
+  `shop.toml` goes), for example `--add-dir '<kit root>/workspaces' --permission-mode acceptEdits`.
+  The quoted launcher path with spaces works in the rule; a launcher command piped into another
+  tool is still denied.

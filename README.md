@@ -156,18 +156,21 @@ to carry the answers and the go, and the run needs access set up first:
 
 - The key: set `TOOLPATH_API_KEY` in the environment (`auth set` needs a terminal).
 - The skills: `camkit install-skills --yes`, once.
-- Permissions, in Claude Code: allow the `camkit` launcher and let the agent write `shop.toml` in the
-  job folders, which sit outside its own working folder:
+- Permissions, in Claude Code: allow the `camkit` launcher, let the agent read the skills' recipes
+  and references, and let it write `shop.toml` in the job folders. Both folders sit outside its own
+  working folder:
 
   ```sh
   claude -p "<prompt>" \
     --allowedTools "Bash('$HOME/Library/Application Support/Toolpath/CAMKit/bin/camkit' *)" \
     --add-dir "$HOME/Library/Application Support/Toolpath/CAMKit/workspaces" \
+    --add-dir "$HOME/.claude/skills" \
     --permission-mode acceptEdits
   ```
 
-  Quoting a launcher path that has spaces in the rule is untested. If a command is still denied, the
-  agent stops and names it.
+  This rule, with the quoted launcher path, worked in a headless run. Commands piped into other
+  tools (`| head`) are still denied; the agent reruns them plainly. If a command is still denied,
+  the agent stops and names it.
 - The prompt: material, stock margins and grip, workholding, the setup direction, the tool library,
   which plan, and what it may spend and write. A stated limit is the go for the steps inside it. For
   example:
