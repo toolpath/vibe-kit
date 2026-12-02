@@ -720,6 +720,9 @@ def test_directions_recipe_lists_adds_and_spends_only_with_go(
     assert "within 0.1 deg of candidate (0, 0, 1)" in capsys.readouterr().err
     assert recipe.main(["--add", "0", "0", "0", "--go"]) == 2
     assert "zero_vector" in capsys.readouterr().err
+    # Two adds the Engine would merge into one: refused before anything is spent.
+    assert recipe.main(["--add", "0", "-1", "0", "--add", "0.0005", "-1", "0"]) == 2
+    assert "in the same request: give one of them" in capsys.readouterr().err
     assert engine.count("update_part") == 1
 
     assert recipe.main(["--add", "0", "-3", "0"]) == 0

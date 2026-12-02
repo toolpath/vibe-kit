@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import sqlite3
 import time
 import uuid
@@ -144,6 +145,23 @@ def test_direction_order_and_repeats_make_one_request(
     assert fake.of("update_part")[0].json() == {
         "directions": [{"x": -1.0, "y": 0.0, "z": 0.0}, {"x": 0.0, "y": -1.0, "z": 0.0}]
     }
+
+
+def test_adds_closer_than_the_engines_merge_angle_are_one_direction(
+    fake: FakeEngine, open_engine: Opener, source: Path
+) -> None:
+    engine = open_engine()
+    plain = engine.analyze(source)
+    a = Vec3(0, -1, 0)
+    turn = math.radians(0.05)
+    b = Vec3(math.sin(turn), -math.cos(turn), 0)
+    added = engine.analyze(source, directions=[a, b])
+    assert fake.count("update_part") == 2
+    assert fake.of("update_part")[1].json() == {
+        "directions": [{"x": 0.0, "y": -1.0, "z": 0.0}]
+    }
+    assert engine.analyze(source).report_id == added.report_id != plain.report_id
+    assert fake.count("update_part") == 2
 
 
 def test_refresh_without_directions_makes_a_plain_analysis_the_current_one(

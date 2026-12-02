@@ -11,8 +11,9 @@ add). With --add (any length, part space; --world for Fusion world directions
 such as a picked face's normal) it adds them to the part and analyzes it
 again, then says which became candidates; that analysis becomes the part's
 current one, which every recipe then reads. The part keeps an added direction
-for good, and takes at most 12. A direction already added, or within 0.1 deg
-of a candidate, is refused here: it would add nothing.
+for good, and takes at most 12. A direction already added, within 0.1 deg
+of a candidate, or within 0.1 deg of another --add, is refused here: it would
+add nothing.
 
 Reuses the recorded analysis. Without --go a step that would spend stops with
 what it costs; --go (after the user agreed) spends 1 analysis, METERED.
@@ -74,14 +75,20 @@ def show(report: Report, source: Capture, limit: int) -> None:
 def refused(report: Report, adds: list[Vec3]) -> list[str]:
     """Why each direction in ``adds`` would add nothing, before spending."""
     why: list[str] = []
-    for a in adds:
+    for i, a in enumerate(adds):
         near = [c for c in report.candidate_directions if c.angle_deg_to(a) <= SAME_DEG]
+        twin = [e for e in adds[:i] if e.angle_deg_to(a) <= SAME_DEG]
         if any(d.angle_deg_to(a) <= SAME_DEG for d in report.added_directions):
             why.append(f"{fmt(a)} is already added to the part: plan from it")
         elif near:
             why.append(
                 f"{fmt(a)} is within {SAME_DEG} deg of candidate {fmt(near[0])}: "
                 "use that one as served (report.direction_along)"
+            )
+        elif twin:
+            why.append(
+                f"{fmt(a)} is within {SAME_DEG} deg of {fmt(twin[0])} in the same "
+                "request: give one of them"
             )
     return why
 

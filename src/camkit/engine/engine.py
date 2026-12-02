@@ -83,7 +83,7 @@ from .inputs import PlanInputs
 from .mesh import AnalysisMesh, MeshFormat
 from .receipts import MemoryReceiptStore, Receipt, ReceiptConflict, ReceiptStore
 from .records import (
-    SERVED_DIRECTION_TOL,
+    ADDED_DIRECTION_MERGE_DEG,
     Datasheet,
     Datasheets,
     KeyIdentity,
@@ -316,7 +316,7 @@ def _part_key(digest: str, suffix: str) -> dict[str, object]:
 
 
 def _canonical_directions(directions: Sequence[Vec3]) -> tuple[Vec3, ...]:
-    """``directions`` without repeats (within ``SERVED_DIRECTION_TOL``), sorted.
+    """``directions`` without repeats (within ``ADDED_DIRECTION_MERGE_DEG``), sorted.
 
     The part keeps added directions as a set, so the order and repetition of a
     request change nothing the Engine does; one canonical list makes one
@@ -324,7 +324,7 @@ def _canonical_directions(directions: Sequence[Vec3]) -> tuple[Vec3, ...]:
     """
     kept: list[Vec3] = []
     for d in sorted(directions, key=lambda v: (v.x, v.y, v.z)):
-        if not any((d - k).length() < SERVED_DIRECTION_TOL for k in kept):
+        if not any(d.angle_deg_to(k) <= ADDED_DIRECTION_MERGE_DEG for k in kept):
             kept.append(d)
     return tuple(kept)
 
@@ -352,10 +352,9 @@ def _body_directions(rec: Receipt) -> tuple[Vec3, ...]:
 
 def _covers(served: Sequence[Vec3], asked: Sequence[Vec3]) -> bool:
     """Every ``asked`` direction is among the ``served`` added ones."""
-    have = [v.normalized() for v in served if v.length() > 0]
+    have = [v for v in served if v.length() > 0]
     return all(
-        any((a.normalized() - h).length() < SERVED_DIRECTION_TOL for h in have)
-        for a in asked
+        any(a.angle_deg_to(h) <= ADDED_DIRECTION_MERGE_DEG for h in have) for a in asked
     )
 
 

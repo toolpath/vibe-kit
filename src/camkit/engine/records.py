@@ -221,6 +221,10 @@ class Features(Records[FeatureId, Feature]):
 SERVED_DIRECTION_TOL = 1e-6
 """Two served directions closer than this (chord length) are the same one."""
 
+ADDED_DIRECTION_MERGE_DEG = 0.1
+"""The Engine merges added directions closer than this (degrees), so the kit
+must treat them as one."""
+
 
 @dataclass(frozen=True, slots=True)
 class Directions:
