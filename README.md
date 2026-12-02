@@ -156,21 +156,33 @@ to carry the answers and the go, and the run needs access set up first:
 
 - The key: set `TOOLPATH_API_KEY` in the environment (`auth set` needs a terminal).
 - The skills: `camkit install-skills --yes`, once.
-- Permissions, in Claude Code: allow the `camkit` launcher, let the agent read the skills' recipes
-  and references, and let it write `shop.toml` in the job folders. Both folders sit outside its own
-  working folder:
+- Permissions, in Claude Code: allow the five `camkit` commands the skills use, let the agent read
+  the kit's skills (recipes and references), and let it write `shop.toml` in the job folders. Both
+  folders sit outside its own working folder:
 
   ```sh
+  KIT="$HOME/Library/Application Support/Toolpath/CAMKit"
   claude -p "<prompt>" \
-    --allowedTools "Bash('$HOME/Library/Application Support/Toolpath/CAMKit/bin/camkit' *)" \
-    --add-dir "$HOME/Library/Application Support/Toolpath/CAMKit/workspaces" \
-    --add-dir "$HOME/.claude/skills" \
+    --allowedTools \
+      "Bash('$KIT/bin/camkit' context *)" \
+      "Bash('$KIT/bin/camkit' workspace *)" \
+      "Bash('$KIT/bin/camkit' run *)" \
+      "Bash('$KIT/bin/camkit' doctor *)" \
+      "Bash('$KIT/bin/camkit' api *)" \
+      "Read(~/.claude/skills/toolpath-*/**)" \
+    --add-dir "$KIT/workspaces" \
     --permission-mode acceptEdits
   ```
 
-  This rule, with the quoted launcher path, worked in a headless run. It does not cover a launcher
-  command with a `VAR=...;` prefix or a pipe (`| head`): run the launcher command plainly (the
-  agent reruns it so). If a command is still denied, the agent stops and names it.
+  These narrower rules have not been run headless yet; the earlier single rule for the whole
+  launcher was. It is also unchecked whether a rule ending in ` *` matches a command run with no
+  arguments (a bare `context` or `doctor`). They do not allow `uninstall`, `install-skills` or
+  `auth`. `run` runs any Python it is given, from a file or typed inline, so allowing it lets the
+  agent run any code as you: use an unattended run only on your own parts and prompts.
+
+  The rules do not cover a launcher command with a `VAR=...;` prefix or a pipe (`| head`): run the
+  launcher command plainly (the agent reruns it so). If a command is still denied, the agent stops
+  and names it.
 - The prompt: material, stock margins and grip, workholding, the setup direction, the tool library,
   which plan, and what it may spend and write. A stated limit is the go for the steps inside it. For
   example:

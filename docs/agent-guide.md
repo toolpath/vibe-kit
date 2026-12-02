@@ -233,9 +233,13 @@ An unattended run (for example Claude Code `-p`) cannot answer a prompt or a que
   first, reports what it saw, and reports what it spent and wrote.
 - Pass `TOOLPATH_API_KEY` in the environment (`auth set` fails with `terminal_required` without a
   terminal) and install the skills with `camkit install-skills --yes`.
-- Claude Code needs an allow rule for the launcher (`context`, `workspace`, `run`, `doctor`), for
-  example `--allowedTools "Bash('<launcher>' *)"`, read access to the skills folder (recipes and
-  references: `--add-dir ~/.claude/skills`), and write access to `<kit root>/workspaces` (where
-  `shop.toml` goes), for example `--add-dir '<kit root>/workspaces' --permission-mode acceptEdits`.
+- Claude Code needs one allow rule per launcher command the skills use, for example
+  `--allowedTools "Bash('<launcher>' context *)" "Bash('<launcher>' workspace *)"
+  "Bash('<launcher>' run *)" "Bash('<launcher>' doctor *)" "Bash('<launcher>' api *)"`, read
+  access to the kit's skills (recipes and references) by the rule `Read(~/.claude/skills/toolpath-*/**)`, not `--add-dir`, and
+  write access to `<kit root>/workspaces` (where `shop.toml` goes), for example
+  `--add-dir '<kit root>/workspaces' --permission-mode acceptEdits`. `run` executes any Python it is
+  given, from a file or typed inline, as the user: allowing it allows arbitrary local code. These per-command rules are not yet tested
+  headless.
   The quoted launcher path with spaces works in the rule; a launcher command piped into another
   tool or with a `VAR=...;` prefix is still denied.
