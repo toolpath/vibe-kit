@@ -1856,7 +1856,8 @@ def _write_notes(
             mutation_id=f"notes:{run.owner}",
             document=ctx.document,
         )
-    except FusionError as e:
+    except (FusionError, InvalidInput) as e:
+        # A refused note never stops the apply: the operations stand.
         return [f"notes not written ({e.code}): {e.message}"]
     counts: dict[str, int] = {}
     for r in rows:

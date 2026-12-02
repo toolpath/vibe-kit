@@ -526,6 +526,24 @@ def test_a_refused_operation_gets_a_note_until_it_applies(
     assert not host.notes
 
 
+def test_a_refused_note_is_reported_and_the_apply_goes_on(
+    state: WorkspaceState,
+) -> None:
+    host = ExecHost()
+    pv = preview(host, state)
+    wall = pv.pass_(WALL).operations[0]
+    host.refusals[wall.name] = "parameter_refused"
+
+    def refuse(_args: object) -> None:
+        raise InvalidInput("invalid_input", "notes[0].logical_id is too long")
+
+    host.on("kit_exec_notes", refuse)
+    res = apply_proposals(host, state, pv)
+    assert not host.notes
+    assert any("notes not written (invalid_input)" in n for n in res.setup.notes)
+    assert any(o.status == "applied" for o in res.outcomes)
+
+
 # ------------------------------------------------------------ the refit
 
 
