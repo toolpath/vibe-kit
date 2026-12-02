@@ -33,22 +33,27 @@ fixturing. Every generated operation needs review in Fusion.
 1. Download the ZIP for the platform and run its setup launcher. Setup prints every folder it will
    write, then installs the kit, the Fusion add-in and four agent skills for the current user.
 2. Quit and reopen Fusion. The add-in starts with Fusion.
-3. Open a saved part.
+3. Open a part and save it. A STEP file opens as an unsaved design; planning needs a saved one.
 4. Ask the agent from any folder, for example "What part do I have open?". The agent runs
    `camkit context --json`. This is local, free and writes nothing.
 5. For planning, the agent resolves the design's workspace and asks for missing shop inputs
-   (material, stock, workholding, setup frame, tool library). They go in `shop.toml`.
+   (material, stock, workholding, setup frame, tool library). It reads the part's size with
+   `part_box.py` and lists Fusion's libraries with `tool_libraries.py`; a part opened from STEP has
+   no tools, so a library is always needed. The answers go in `shop.toml`.
 6. The agent runs `plan_top_first.py`. Without `--go` it reuses recorded results and stops at the
-   first metered step, saying what it costs. With the user's go it reruns with `--go`: one analysis,
-   a top-only plan and, when that has shortfalls or untouched regions, a plan that may add setups, plus the comparison.
+   first metered step, saying what it costs (a count of Engine jobs, not a price). With the user's
+   go it reruns with `--go`: one analysis, a top-only plan and, when that has shortfalls or
+   untouched regions, a plan that may add setups, plus the comparison. The user picks a plan; its
+   id goes to every later recipe as `--plan`.
 7. Apply needs the plan's CAM export, which exists only after a toolpath calculation (metered).
-   The agent runs `calculate_toolpaths.py`, then `--go` once the user agrees.
-8. The agent shows a preview: one row per pass with its status (`ready`, `untested`, `blocked`,
-   `unsupported`), every parameter and its origin, the tool, the selection and the maps evidence.
-   Nothing is written yet.
-9. On approval the kit creates an owned setup and the operations in Fusion, generates their
-   toolpaths and reads each one back.
-10. The user reviews in Fusion and saves. Rerunning the recipe creates nothing twice.
+   The agent runs `calculate_toolpaths.py --plan <id>`, then `--go` once the user agrees.
+8. The agent shows a preview (`apply_setup.py --plan <id>`): one row per pass with its status
+   (`ready`, `untested`, `blocked`, `unsupported`), every parameter and its origin, the tool, the
+   selection, the maps evidence and the tools it will add to the document. Nothing is written yet.
+9. On approval (`--write`) the kit adds the plan's tools to the document, creates an owned setup and
+   the operations in Fusion, generates their toolpaths and reads each one back.
+10. The agent checks the motion against the part (`check_motion.py --plan <id>`).
+11. The user reviews in Fusion and saves. Rerunning the recipe creates nothing twice.
 
 ## What works today and what does not
 
@@ -91,7 +96,7 @@ Evidence levels:
 | macOS without a Gatekeeper workaround                                                                                           | Not yet. The `.command` is unsigned.                           | Live (spctl rejects it)                                     |
 | Windows x64                                                                                                                     | Built, never run on Windows                                    | Fixture only                                                |
 | Customer pilot on a real part                                                                                                   | Not done                                                       |                                                             |
-| Assemblies, multi-solid designs, a machine-specific post, machine control, collision or fixture checks                                          | Out of scope                                                   |                                                             |
+| Assemblies, multi-solid designs, a machine-specific post, machine control, collision or fixture checks                          | Out of scope                                                   |                                                             |
 | Other CAM hosts                                                                                                                 | Not started                                                    |                                                             |
 
 The public plan describes each action by intent, tool and feeds only. Apply therefore builds from
@@ -126,8 +131,10 @@ the plan's CAM export, which states every pass's tactic, curves, heights, stocks
 - **Region to face.** The Engine does not say which face a region came from. The maps match
   regions to faces by geometry (probe points, at most `high`), and an action's regions are its
   features' regions (`medium`). Both are interim until the Engine adds the fields.
-- **Tools.** Every tool must come from the document's tool library. A tool the Engine synthesized
-  is `missing_tool`.
+- **Tools.** Every tool must come from a library: the document's, or a Fusion library whose tools
+  apply copies into the document by GUID. A tool the Engine synthesized is `missing_tool`. Adding
+  tools and Manufacture data to a design opened from STEP, and the part-size read of
+  `part_box.py`, have not yet run end to end in Fusion.
 - **Sheets.** Sheet bodies are imported only when a setup is prepared. A sheet-based pass applied
   later into an existing setup is refused `selection_failed`; rebuild the setup.
 - **Cost.** Apply needs one metered toolpath calculation per plan. Whether recalculating an

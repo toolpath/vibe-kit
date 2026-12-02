@@ -24,10 +24,10 @@ It works from any folder and needs no files in the user's project.
 | `camkit doctor [--json]`                                                 | Checks runtime, install, add-in handshake and key                            | Local, no metered work      |
 | `camkit workspace --document HANDLE [--json]`                            | Creates or resumes the design's workspace and returns its path               | Local, writes the workspace |
 | `camkit run [--document HANDLE] [--save-as NAME.py] SCRIPT\|- [ARGS...]` | Runs a Python script with the kit's interpreter                              | Whatever the script does    |
-| `camkit auth set \| clear \| status`                                     | Stores, removes or names the source of the Engine key. The user runs `set`.  | Local                       |
+| `camkit auth set \| clear \| status`                                     | Stores, removes or names the source of the Engine key. The user runs `set` (it needs a terminal). | Local                       |
 | `camkit api search TEXT... \| show NAME [--json]`                        | Searches this Fusion build's API (definition files) and the `kit` helpers    | Local, no Fusion needed     |
 | `camkit fusion start [--wait S] [--json]`                                | Starts Fusion if needed and waits for the add-in                             | Local                       |
-| `camkit install-skills [--claude-skills-dir D] [--codex-skills-dir D]`   | Installs or updates the kit's skills; lists targets and asks unless `--yes`  | Local, writes skill folders |
+| `camkit install-skills [--claude-skills-dir D] [--codex-skills-dir D] [--yes]` | Installs or updates the kit's skills; lists targets and asks unless `--yes` (required without a terminal) | Local, writes skill folders |
 | `camkit repair`, `camkit uninstall`, `camkit version`                    | Maintenance                                                                  | Local                       |
 
 With `--json` a command prints one UTF-8 object to stdout: `{"ok": true, "data": ...}` or
@@ -81,17 +81,19 @@ PY
   the kit and the standard library.
 - Scripts that need no document (`analyze_step.py part.step`) run without `--document` and work with
   Fusion closed.
-- Plan skill recipes: `inspect_open_part.py`, `analyze_step.py`, `plan_top_first.py`,
-  `list_features.py`, `directions.py`, `calculate_toolpaths.py`, `query_maps.py`,
-  `colour_features.py`. Verify skill recipe: `check_motion.py`. Apply skill recipes:
+- Plan skill recipes: `inspect_open_part.py`, `part_box.py`, `tool_libraries.py`, `analyze_step.py`,
+  `plan_top_first.py`, `list_features.py`, `directions.py`, `calculate_toolpaths.py`,
+  `query_maps.py`, `colour_features.py`. Verify skill recipe: `check_motion.py`. Apply skill recipes:
   `apply_setup.py`, `verify_job.py`, `recover_moved_occurrence.py`, `recover_changed_library.py`,
   `recover_uncertain_write.py`. Read a recipe before running it.
 
 ## Shop inputs
 
 `<workspace>/shop.toml` holds material, stock, workholding, the setup frame, the tool library
-source, tool presets and machine limits. The kit never creates it. Never invent these values. Ask,
-then write the user's values and show the file. If the user points at an existing Fusion setup,
+source, tool presets and machine limits. The kit never creates it, so a fresh workspace has none.
+Never invent these values. Ask, then write the user's values and show the file. `part_box.py`
+prints the part's size and placement (facts for the stock and frame questions); `tool_libraries.py`
+lists Fusion's tool libraries and reads one. If the user points at an existing Fusion setup,
 `job.measure_setup(source, operation_id)` reads its WCS and stock. Each input is taken from the
 first of: script argument, `shop.toml`, measured setup. Fields and units:
 [`shop-inputs.md`](../skills/toolpath-cam-plan/references/shop-inputs.md) and the annotated
@@ -101,7 +103,7 @@ first of: script argument, `shop.toml`, measured setup. Fields and units:
 | ----------------------- | -------------------------------------------------------------------------------- |
 | Document question       | nothing                                                                          |
 | Analysis                | the captured source                                                              |
-| Plan                    | material, stock, workholding. The crib defaults to the document's tool library.  |
+| Plan                    | material, stock, workholding and a tool library. `[library]` can be left out only when the document has tools; a part opened from STEP has none (`choose_library`). |
 | Top-only or seeded plan | the above and the frame (its `z_axis` picks the setup direction)                 |
 | Apply                   | a recorded plan with calculated toolpaths. Every process value is in the export. |
 
@@ -111,12 +113,16 @@ first of: script argument, `shop.toml`, measured setup. Fields and units:
 ## Spending
 
 Every new `engine.analyze`, `job.plan` and `job.calculate_toolpaths` is a metered job. Datasheets,
-uploads, the analysis mesh, maps and reads of earlier results are not.
+uploads, the analysis mesh, maps and reads of earlier results are not. The cost is a count of
+Engine jobs; the kit knows no price, so none is quoted.
 
 - The recipes that can spend (`plan_top_first.py`, `list_features.py`, `directions.py`,
-  `analyze_step.py`, `calculate_toolpaths.py`) spend only with `--go`. Without it they reuse recorded results, print
-  the status and stop at the first metered step with what it costs. Run without `--go` first, tell
-  the user the cost, and add `--go` only after they agree.
+  `analyze_step.py`, `calculate_toolpaths.py`) spend only with `--go`, and `--go` means nothing
+  else. Without it they reuse recorded results, print the status and stop at the first metered
+  step with what it costs. Run without `--go` first, tell the user the cost, and add `--go` only
+  after they agree. Writes to Fusion use `--write` (`apply_setup.py`, `colour_features.py`).
+- A request that states a limit ("you may spend 1 analysis, 2 plans and 1 toolpath calculation") is
+  the go for steps inside it. Run without `--go` first anyway, report the cost, then spend.
 - Identical inputs in a workspace reuse the recorded result. Changing one shop input replans without
   analyzing again. `refresh=True` pays again.
 - In a script, `job.analysis_status(source)`, `job.plan_status(...)` and
@@ -126,19 +132,37 @@ uploads, the analysis mesh, maps and reads of earlier results are not.
 - Do not loop or retry metered calls. Rerunning the same script reattaches to the recorded job.
 - Give long runs a long timeout. A plan can take minutes.
 - A standalone `Engine.open()` keeps receipts in memory, so each run pays.
+- `job.engine.analyze(source.step)` returns the part's current analysis: the newest recorded one
+  that has every direction added to the part (`directions.py --add`), else the plain one. After an
+  add, plans made earlier are not used again (`plan_report_changed`): plan again.
+
+## Which plan
+
+`plan_top_first.py` records a top-only plan and, when it leaves anything, a top-first one, and prints
+`next steps use: --plan <id>`. Ask the user which they approve and pass that id as `--plan` to
+`calculate_toolpaths.py`, `apply_setup.py`, `check_motion.py`, `query_maps.py`, `colour_features.py`
+and the recover recipes. Without `--plan` the one recorded plan of the current analysis is used;
+with several the recipe stops with `choose_plan` and lists them. `top-only`, `top-first` and `free`
+state that request again from the current shop inputs. In a script:
+`job.select_plan(report, choice, source=source)`.
 
 ## Preview, apply, verify
 
 ```text
-plan (--go)  ->  calculate_toolpaths (--go)  ->  preview (no writes)  ->  user approves
-             ->  apply, generate, fix what Fusion flags (one round)  ->  verify_job
-             ->  check_motion  ->  user saves
+context, workspace  ->  shop inputs (part_box, tool_libraries)  ->  plan (--go)  ->  user picks a plan
+  ->  calculate_toolpaths --plan (--go)  ->  preview (no writes)  ->  user approves
+  ->  apply --write, generate, fix what Fusion flags (one round)  ->  verify_job
+  ->  check_motion --plan  ->  user saves
 ```
 
-- `apply_setup.py --dry-run` prints one preview per plan setup (`--setup N` for one). One row per
-  pass: status `ready`, `untested`, `blocked` or `unsupported`, with a code and a next step; its
-  operations, tool, selection, every parameter with its origin (`export` or `override`, with
-  `--values`) and the maps evidence.
+The same order is in the plan skill, since this page is not installed with the kit.
+
+- `apply_setup.py --plan <id>` prints one preview per plan setup (`--setup N` for one) and writes
+  nothing; `--write` builds it. One row per pass: status `ready`, `untested`, `blocked` or
+  `unsupported`, with a code and a next step; its operations, tool, selection, every parameter with
+  its origin (`export` or `override`, with `--values`) and the maps evidence. The preview lists the
+  tools to add: tools the plan takes from a Fusion library are copied into the document by GUID
+  first (a design with no Manufacture data gets it, as with a STEP import).
 - Show the user every pass, including blocked, untested and unsupported ones. Get their go. Apply a
   subset with `--passes`. Build an untested kind only when they accept it (`--allow-untested KIND`).
 - Never invent values. An override (`--edit PASS:name=value`) uses only what the user gave and is
@@ -154,6 +178,8 @@ plan (--go)  ->  calculate_toolpaths (--go)  ->  preview (no writes)  ->  user a
   unfinished edits, copied markers and kit notes. It checks records, not motion:
   `check_motion.py` (verify skill) checks the plan's and Fusion's motion against the part.
 - Apply does not save the Fusion document. Tell the user to save it.
+- A long apply can outlast a shell timeout. Rerun the same command: it resolves from the markers and
+  creates nothing twice.
 
 ## Reading the result
 
@@ -179,6 +205,10 @@ Short rules:
   (`terminal_required`).
 - 402, 403: report to the user. Do not retry.
 - `would_spend`, `toolpaths_required`: say what it costs and ask before rerunning with `--go`.
+- `choose_plan`, `no_recorded_plan`, `unknown_plan`: ask which plan; pass `--plan <id>`.
+  `plan_report_changed`: a direction was added after that plan: plan again.
+- `choose_library`, `empty_tool_library`, `library_unreadable`, `library_not_found`: nothing was
+  spent. Ask which tool library; list them with `tool_libraries.py`; set `[library]`.
 - `job_wait_interrupted`, `timeout`, `transport`: rerun the same script. It does not pay again.
 - `indeterminate` on a write: run `recover_uncertain_write.py`. Never retry blindly. Adopt or release
   only after the user confirms.
@@ -193,5 +223,17 @@ Short rules:
 
 The first call needs the client's approval to run the launcher. Codex's default sandbox blocks
 localhost, so allow network access for the session (for example
-`-s workspace-write -c sandbox_workspace_write.network_access=true`). A non-interactive Claude Code
-run needs an allow rule for the launcher, for example `--allowedTools "Bash('<launcher>' context:*)"`.
+`-s workspace-write -c sandbox_workspace_write.network_access=true`).
+
+An unattended run (for example Claude Code `-p`) cannot answer a prompt or a question:
+
+- Put the approvals in the prompt: shop values, the library, which plan, "you may spend up to 1
+  analysis, 2 plans and 1 toolpath calculation", "apply every ready pass; allow untested kinds X".
+  A stated limit is the go for the steps inside it; the agent still runs without `--go` or `--write`
+  first, reports what it saw, and reports what it spent and wrote.
+- Pass `TOOLPATH_API_KEY` in the environment (`auth set` fails with `terminal_required` without a
+  terminal) and install the skills with `camkit install-skills --yes`.
+- Claude Code needs an allow rule for the launcher (`context`, `workspace`, `run`, `doctor`), for
+  example `--allowedTools "Bash('<launcher>' *)"`, and write access to `<kit root>/workspaces`
+  (where `shop.toml` goes), for example `--add-dir '<kit root>/workspaces' --permission-mode
+  acceptEdits`. Quoting a launcher path with spaces in the rule is untested.

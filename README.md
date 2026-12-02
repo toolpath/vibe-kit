@@ -20,7 +20,7 @@ This is an early version, used so far with Claude Code and Codex on a Mac. Read
 | | |
 | --- | --- |
 | An AI agent that supports skills | [Claude Code](https://claude.com/claude-code) or Codex, on the same computer as Fusion. [Other agents](#other-agents) are covered below. |
-| Autodesk Fusion | Desktop Fusion with the Manufacture workspace (milling). No Fusion preference or MCP server needs turning on. |
+| Autodesk Fusion | Desktop Fusion with the Manufacture workspace (milling). No Fusion preference or MCP server needs turning on. Start it once before setup, so it creates its add-ins folder. |
 | A Toolpath API key | Only for planning. From your organization's Toolpath Portal; only an organization admin can create keys. API docs: <https://developers.toolpath.com> |
 | A Mac with Apple Silicon | Windows x64 is built but has not been tested yet. |
 
@@ -44,9 +44,12 @@ You don't need Python, uv or Git: setup brings its own.
 
    Use the version in `pyproject.toml` for `0.1.0`. A ZIP you were sent is checked and extracted
    the same way (the last two commands).
-2. Open **Set up Toolpath CAM Kit.command** in the extracted folder (Windows: **Set up Toolpath CAM
-   Kit.cmd**). The file is not signed yet, so macOS blocks a double-click: right-click it and
-   choose **Open**, or choose **Open Anyway** in **System Settings > Privacy & Security**.
+2. Open **Set up Toolpath CAM Kit.command** in the extracted folder, `Toolpath CAM Kit 0.1.0`
+   (Windows: **Set up Toolpath CAM Kit.cmd**). The file is not signed yet, so macOS blocks a
+   double-click: right-click it and choose **Open**, or choose **Open Anyway** in **System Settings >
+   Privacy & Security**. To run it from a terminal instead:
+   `"Toolpath CAM Kit 0.1.0/Set up Toolpath CAM Kit.command"`. Without a terminal it skips its
+   pauses and the key prompt.
 3. Setup lists every folder it will write, then installs the `camkit` command, the Fusion add-in
    and four skills for Claude Code (`~/.claude/skills`) and Codex (`~/.agents/skills`):
 
@@ -62,8 +65,9 @@ You don't need Python, uv or Git: setup brings its own.
 The command is not on your PATH, so give its full path:
 `"$HOME/Library/Application Support/Toolpath/CAMKit/bin/camkit"`. Below it is written `camkit`;
 in your own terminal, type the full path.
-To update the skills later, run `camkit install-skills`. You don't need to call a skill by name;
-the agent picks the right one from what you ask.
+To update the skills later, run `camkit install-skills` (it asks first; `--yes` skips the question,
+and is needed without a terminal). You don't need to call a skill by name; the agent picks the
+right one from what you ask.
 
 ### Other agents
 
@@ -79,8 +83,10 @@ Setup offers to store it. To do it later, in your own terminal, with the full pa
 "$HOME/Library/Application Support/Toolpath/CAMKit/bin/camkit" auth set
 ```
 
-It goes into the macOS Keychain (Windows Credential Manager). A `TOOLPATH_API_KEY` environment
-variable overrides it. Don't paste the key into the chat; the kit never prints it.
+It goes into the macOS Keychain (Windows Credential Manager). `auth set` needs a terminal. A
+`TOOLPATH_API_KEY` environment variable overrides it and is the way to give the key to a run with no
+terminal (see [Run it unattended](#run-it-unattended)). Don't paste the key into the chat; the kit
+never prints it.
 
 ## Step 3: Check the connection to Fusion
 
@@ -89,7 +95,8 @@ camkit doctor
 ```
 
 It checks the install, the add-in and your key, and spends nothing. If Fusion is not running,
-`camkit fusion start` starts it and waits for the add-in. Then open a saved part and ask:
+`camkit fusion start` starts it and waits for the add-in. Then open a part and save it (a STEP file
+opens as an unsaved design: **File > Save**, into a project; planning needs a saved design) and ask:
 
 > What part do I have open in Fusion?
 
@@ -99,16 +106,21 @@ to Fusion; allow network access for the session, for example
 
 ## Step 4: Process a part
 
-Ask in your own words. The agent asks for anything it should not guess: material, stock,
-workholding and which tool library to use.
+Ask in your own words. The agent asks for anything it should not guess: material, stock (it reads
+the part's size and shows it, you give margins and grip), workholding, the setup orientation and
+which tool library to use. A part opened from a STEP file has no tools of its own, so a library is
+always needed; the agent lists Fusion's libraries for you to choose from. The answers go into
+`shop.toml` in the part's job folder, and the agent shows you the file.
 
 **Plan it**
 
 > Plan this part with Toolpath using my Kennametal library in Fusion, and summarize it.
 
-Analyses, plans and toolpath calculations are billed. The agent tells you what a step costs and
-waits for your go. Asking again for the same thing reuses the recorded result instead of paying
-twice.
+Analyses, plans and toolpath calculations are billed. The agent tells you what a step costs, as a
+count of jobs ("1 analysis, 1 plan, plus 1 more"), not a price or credits, and waits for your go.
+Asking again for the same thing reuses the recorded result instead of paying twice. It may make
+two plans (top only, and top first with extra setups); it shows both and asks which one you
+approve. Toolpaths are calculated for that plan (another billed job); the Fusion step needs them.
 
 **Change it**
 
@@ -125,8 +137,9 @@ Each change makes a new plan, and the agent tells you what moved.
 > Put that plan into Fusion.
 
 The agent first shows every pass and how it will be built, then, on your go, adds setups and
-operations to the open document and generates them. Running it again creates nothing twice, and
-your own edits are kept. Where Fusion flags a known problem (a lead that collides, for example),
+operations to the open document and generates them. The tools the plan uses are copied from the
+library into the document (tools already there are not changed). Running it again creates nothing
+twice, and your own edits are kept. Long parts can take minutes. Where Fusion flags a known problem (a lead that collides, for example),
 the agent applies the known fix once and tells you.
 
 **Check it**
@@ -135,6 +148,38 @@ the agent applies the known fix once and tells you.
 
 The agent compares the tool motion, Toolpath's and what Fusion generated, against the part and
 tells you where a tool cut into it or never reached a surface, by face and feature.
+
+## Run it unattended
+
+With nobody at the keyboard (for example `claude -p "..."`) the agent cannot ask, so the prompt has
+to carry the answers and the go, and the run needs access set up first:
+
+- The key: set `TOOLPATH_API_KEY` in the environment (`auth set` needs a terminal).
+- The skills: `camkit install-skills --yes`, once.
+- Permissions, in Claude Code: allow the `camkit` launcher and let the agent write `shop.toml` in the
+  job folders, which sit outside its own working folder:
+
+  ```sh
+  claude -p "<prompt>" \
+    --allowedTools "Bash('$HOME/Library/Application Support/Toolpath/CAMKit/bin/camkit' *)" \
+    --add-dir "$HOME/Library/Application Support/Toolpath/CAMKit/workspaces" \
+    --permission-mode acceptEdits
+  ```
+
+  Quoting a launcher path that has spaces in the rule is untested. If a command is still denied, the
+  agent stops and names it.
+- The prompt: material, stock margins and grip, workholding, the setup direction, the tool library,
+  which plan, and what it may spend and write. A stated limit is the go for the steps inside it. For
+  example:
+
+> Plan this part with Toolpath and load it into Fusion, then check it. Aluminum, a vise, stock 2 mm
+> over the part on each side and 8 mm below it, top setup facing +Z with its origin on the stock
+> top, tools from the library "Kennametal". You may spend up to 1 analysis, 2 plans and 1 toolpath
+> calculation. Use the plan with fewer setups. You may write the ready passes into the open
+> document, no untested kinds. Don't save.
+
+Without a stated limit the run stops at the first billed step and reports what it would cost; without
+"write", it stops after the preview.
 
 ## What to expect
 
@@ -161,6 +206,8 @@ Know before you rely on it:
 - **The automatic fixes for Fusion's warnings (short leads, scallop overlap) have only run against
   test doubles.** The agent reports every change with its old and new value.
 - **A plan can report no issues and still leave material.** Ask for the check.
+- **A part opened from a STEP file has not been run live end to end.** Apply makes its Manufacture
+  data and adds the plan's tools there; that path is tested only against test doubles.
 - **Evidence is thin.** Everything above ran on one synthetic plate on one Mac. No customer part
   has been run, and the motion check has not yet run end to end on a live document.
 - Not built yet: turning, a post for your own machine (the kit posts with Fusion's generic Fanuc
@@ -175,7 +222,10 @@ Know before you rely on it:
 | `camkit doctor` says the add-in is not healthy | It shows the add-in's log. Run `camkit repair`, then quit and reopen Fusion. |
 | The agent's Fusion steps hang (`fusion_blocked`) | Look at Fusion, dismiss any dialog, and tell the agent to continue. |
 | Fusion closed unexpectedly (`fusion_crashed`) | Run `camkit fusion start`, reopen the document and tell the agent. Unsaved changes are lost; the plans are not, and can be put in again without paying again. |
-| `save_required` | Save the design in Fusion first. Planning needs a saved design. |
+| Setup says `fusion_addins_not_found` | Start Fusion once, then run setup again. |
+| `save_required` | Save the design in Fusion first (a STEP file opens unsaved). Planning needs a saved design. |
+| `choose_library` | The part has no tools of its own. Tell the agent which tool library to use. |
+| `choose_plan` | More than one plan is recorded. Tell the agent which one you approve. |
 | `stale_document` | You switched documents. The agent asks which one you mean. |
 | `loopback_denied` in Codex | Allow network access for the session (Step 3). |
 

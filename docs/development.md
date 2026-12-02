@@ -36,6 +36,10 @@ uv run --locked pytest -q
 The add-in artifact tests import the add-in `assemble_addin.py` built and skip when the upstream
 archive is not cached in `build/cache`.
 
+pytest dumps every thread's stack when a test runs over 300 seconds (`faulthandler_timeout`), and
+the CI job stops after 30 minutes. `Fusion.connect(..., read_timeout_s=...)` bounds the wait for a reply
+to a call that names no timeout.
+
 ## Live tests
 
 `tests/live/` drives a running Fusion through the kit's add-in: holds and tool orientation,
@@ -156,16 +160,6 @@ to f360-experiments.
 
 ## Comparing translations on the same parts
 
-Not yet run. Where vibe-kit's earlier importer and the kit's executor treat an operation family
-differently (leads, scallop overlap, holds), the one that generates cleaner on the same parts wins
-([0013](decisions/0013-merge-with-vibe-kit.md)). It needs the support-bar, scallop and pyramid
-parts with their cached `cam-export.zip` files (no Engine call).
-
-1. Open two copies of a part in Fusion. In one, run the earlier importer's `loader.py` (from a
-   `3452bba` checkout in a scratch worktree) through the kit: `camkit run --document '<handle>'`,
-   which sends it to `kit_python` in write mode. In the other, apply the same plan with
-   `apply_setup.py` (`--hold` for the pyramid, as its plan states it). Whether the old loader runs
-   unchanged under `kit_python` is part of what is not yet known.
-2. Per operation compare the generated state (`valid`, `empty`, warning text), machining time, feed
-   and rapid distance (`kit_exec_toolpath_stats`), and gouges and uncut faces from `check_motion.py`.
-3. Record the result per family in the decision record.
+Where vibe-kit's earlier importer and the kit's executor treat an operation family differently
+(leads, scallop overlap, holds), the one that generates cleaner on the same parts wins
+([0013](decisions/0013-merge-with-vibe-kit.md)). No comparison has been run yet.
