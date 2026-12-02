@@ -10,20 +10,26 @@ import json
 import os
 import sys
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
+
+
+def default_kit_root(platform: str, home: Path, environ: Mapping[str, str]) -> Path:
+    """The per-user kit root for ``platform``, ignoring ``CAMKIT_HOME``."""
+    if platform == "win32":
+        base = environ.get("LOCALAPPDATA") or str(home / "AppData" / "Local")
+        return Path(base) / "Toolpath" / "CAMKit"
+    if platform == "darwin":
+        return home / "Library" / "Application Support" / "Toolpath" / "CAMKit"
+    data = environ.get("XDG_DATA_HOME") or str(home / ".local" / "share")
+    return Path(data) / "toolpath-camkit"
 
 
 def kit_root(platform: str = sys.platform) -> Path:
     override = os.environ.get("CAMKIT_HOME")
     if override:
         return Path(override)
-    if platform == "win32":
-        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-        return Path(base) / "Toolpath" / "CAMKit"
-    if platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "Toolpath" / "CAMKit"
-    data = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
-    return Path(data) / "toolpath-camkit"
+    return default_kit_root(platform, Path.home(), os.environ)
 
 
 def runtime_dir() -> Path:
