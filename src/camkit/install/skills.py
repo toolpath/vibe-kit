@@ -30,6 +30,12 @@ PLACEHOLDER_BASH = "{{CAMKIT_BASH}}"
 PLACEHOLDER_PATH = "{{CAMKIT_PATH}}"
 """The launcher's bare absolute path."""
 PLACEHOLDER_VERSION = "{{CAMKIT_VERSION}}"
+PLACEHOLDER_SKILL_DIR = "{{CAMKIT_SKILL_DIR}}"
+"""This skill's folder, in a SKILL.md: ``<skill>`` for an installed copy (the
+agent knows where it read the skill), the plugin's own variable in the plugin."""
+PLUGIN_SKILL_DIR = "${CLAUDE_SKILL_DIR}"
+PLUGIN_LAUNCHER_PATH = "$HOME/Library/Application Support/Toolpath/CAMKit/bin/camkit"
+"""Where the plugin's first ``camkit`` call installs the launcher on macOS."""
 
 
 class Outcome(enum.Enum):
@@ -49,6 +55,7 @@ class Substitutions:
     launcher_bash: str
     launcher_path: str
     version: str
+    skill_dir: str = "<skill>"
 
     def apply(self, data: bytes) -> bytes:
         try:
@@ -62,8 +69,21 @@ class Substitutions:
             .replace(PLACEHOLDER_LAUNCHER, self.launcher)
             .replace(PLACEHOLDER_PATH, self.launcher_path)
             .replace(PLACEHOLDER_VERSION, self.version)
+            .replace(PLACEHOLDER_SKILL_DIR, self.skill_dir)
             .encode("utf-8")
         )
+
+
+def plugin_substitutions(version: str) -> Substitutions:
+    """The skills as the Claude Code plugin ships them: ``camkit`` is on the
+    agent's PATH through the plugin's ``bin/``."""
+    return Substitutions(
+        launcher="camkit",
+        launcher_bash="camkit",
+        launcher_path=PLUGIN_LAUNCHER_PATH,
+        version=version,
+        skill_dir=PLUGIN_SKILL_DIR,
+    )
 
 
 def skill_names(source: Path) -> tuple[str, ...]:

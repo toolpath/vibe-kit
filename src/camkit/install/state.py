@@ -70,6 +70,14 @@ class Installed:
     addin: OwnedTree
     addin_discovered: bool
     skills: tuple[OwnedSkill, ...] = field(default=())
+    addin_in_place: bool = False
+    """The add-in is the user's own folder (``--addin-in-place``), not a copy:
+    repair and uninstall never change it. Older records lack it: a copy."""
+    addin_pending: bool = False
+    """Fusion's add-ins folder did not exist at setup: ``addin`` names the
+    release's copy, and ``repair`` installs it once Fusion has run."""
+    claude_skills_from_plugin: bool = False
+    """Claude Code's skills come from the Claude Code plugin, not from setup."""
 
     def encode(self) -> dict[str, object]:
         return {
@@ -79,8 +87,14 @@ class Installed:
             "pending_confirmation": self.pending_confirmation,
             "installed_at": self.installed_at,
             "launcher": self.launcher.encode(),
-            "addin": {**self.addin.encode(), "discovered": self.addin_discovered},
+            "addin": {
+                **self.addin.encode(),
+                "discovered": self.addin_discovered,
+                "in_place": self.addin_in_place,
+                "pending": self.addin_pending,
+            },
             "skills": [s.encode() for s in self.skills],
+            "claude_skills_from_plugin": self.claude_skills_from_plugin,
         }
 
     @staticmethod
@@ -99,6 +113,11 @@ class Installed:
             addin=OwnedTree.decode(addin, f"{p}.addin"),
             addin_discovered=j.field(addin, "discovered", f"{p}.addin", j.boolean),
             skills=j.items(d.get("skills", []), f"{p}.skills", OwnedSkill.decode),
+            addin_in_place=bool(j.opt(addin, "in_place", f"{p}.addin", j.boolean)),
+            addin_pending=bool(j.opt(addin, "pending", f"{p}.addin", j.boolean)),
+            claude_skills_from_plugin=bool(
+                j.opt(d, "claude_skills_from_plugin", p, j.boolean)
+            ),
         )
 
 

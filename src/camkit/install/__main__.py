@@ -90,6 +90,22 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--bundle", type=Path, required=True, help="extracted download")
     s.add_argument("--version", required=True)
     s.add_argument("--addins-dir", type=Path, help="Fusion's add-ins folder")
+    where = s.add_mutually_exclusive_group()
+    where.add_argument(
+        "--addin-in-place",
+        type=Path,
+        help="use this add-in folder where it is instead of copying the bundle's",
+    )
+    where.add_argument(
+        "--addin-source",
+        type=Path,
+        help="copy the add-in from this folder instead of the bundle's",
+    )
+    s.add_argument(
+        "--no-claude-skills",
+        action="store_true",
+        help="write no Claude Code skills (the Claude Code plugin provides them)",
+    )
     s.add_argument("--claude-skills-dir", type=Path, help="Claude Code skills folder")
     s.add_argument("--codex-skills-dir", type=Path, help="Codex skills folder")
     s.add_argument("--no-input", action="store_true", help="never prompt")
@@ -128,6 +144,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                     version=args.version,
                     addins_dir=_absolute(args.addins_dir) if args.addins_dir else None,
                     skill_dirs=skill_dirs,
+                    addin_in_place=_absolute(args.addin_in_place)
+                    if args.addin_in_place
+                    else None,
+                    addin_source=_absolute(args.addin_source)
+                    if args.addin_source
+                    else None,
+                    claude_skills_from_plugin=args.no_claude_skills,
                 ),
             )
             return 0

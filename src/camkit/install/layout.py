@@ -9,6 +9,7 @@ Kit root (``camkit.paths.kit_root()``)::
     releases/<v>/venv      the release's Python environment
     releases/<v>/addin     copy of the release's Fusion add-in, for repair
     python/ python-bin/ uv-cache/   uv-managed CPython and uv's cache
+    uv/<uv version>/       uv downloaded by the add-in folder's first start
     workspaces/            customer jobs; never touched by setup or uninstall
 """
 
@@ -99,8 +100,10 @@ class Layout:
 
     @property
     def runtime_dirs(self) -> tuple[Path, ...]:
-        """uv-managed CPython, its bin links, uv's cache and add-in records."""
+        """uv-managed CPython, its bin links, uv's cache, add-in records and
+        the uv the add-in folder's first start downloads."""
         return (
+            self.root / "uv",
             self.root / "python",
             self.root / "python-bin",
             self.root / "uv-cache",

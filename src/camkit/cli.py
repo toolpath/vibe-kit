@@ -6,6 +6,7 @@
     camkit api search TEXT... [--limit N] [--json]
     camkit api show NAME [--json]
     camkit install-skills [--claude-skills-dir D] [--codex-skills-dir D] [--yes] [--json]
+    camkit install-skills --from-plugin [--yes] [--json]
     camkit workspace --document HANDLE [--json]
     camkit run [--document HANDLE] [--save-as NAME.py] (SCRIPT | -) [ARGS...]
     camkit auth set | clear | status
@@ -360,6 +361,13 @@ def _check_install() -> Check:
         if installed
         else "not installed (running from a source checkout)"
     )
+    addin = state.get("addin")
+    if isinstance(addin, dict) and addin.get("pending") is True:
+        detail += (
+            "; Fusion's add-in is not installed yet: start Fusion once, then run "
+            "'camkit repair'"
+        )
+        return Check("install", "warn", detail, {"state": state})
     return Check("install", "ok" if installed else "warn", detail, {"state": state})
 
 
@@ -716,8 +724,30 @@ def cmd_api(args: argparse.Namespace) -> Outcome:
 
 def cmd_install_skills(args: argparse.Namespace) -> Outcome:
     """Install or update the active release's skills for Claude Code and
-    Codex; lists every target and asks first unless ``--yes``."""
+    Codex; lists every target and asks first unless ``--yes``. With
+    ``--from-plugin``, remove the kit's Claude Code skills instead (the
+    plugin's ``camkit`` runs this once)."""
     from camkit import install
+
+    if args.from_plugin:
+        if args.claude_skills_dir or args.codex_skills_dir:
+            raise InvalidInput(
+                "invalid_arguments", "--from-plugin takes no skills folders."
+            )
+        if not args.yes and (args.json or not sys.stdin.isatty()):
+            raise InvalidInput(
+                "confirmation_required",
+                "install-skills --from-plugin removes the kit's Claude Code skills "
+                "and needs confirmation. Run it in a terminal to be asked, or pass "
+                "--yes.",
+            )
+        question = "Remove the kit's Claude Code skills (the plugin has them)? [y/N] "
+        if not args.yes and input(question).strip().lower() not in ("y", "yes"):
+            return Outcome(
+                {"messages": ["Nothing was changed."]}, "Nothing was changed."
+            )
+        lines = install.claude_skills_from_plugin(_install_env())
+        return Outcome({"messages": lines}, "\n".join(lines))
 
     dirs: dict[str, Path] = {}
     for client, value in (
@@ -920,6 +950,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--claude-skills-dir", help="Claude Code skills folder (absolute)")
     p.add_argument("--codex-skills-dir", help="Codex skills folder (absolute)")
+    p.add_argument(
+        "--from-plugin",
+        action="store_true",
+        help="remove the kit's Claude Code skills: the Claude Code plugin has them",
+    )
     p.add_argument("--yes", "-y", action="store_true", help="don't ask to confirm")
     p.add_argument("--json", action="store_true")
 

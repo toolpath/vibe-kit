@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import errno
+import io
 import json
 import os
 import subprocess
@@ -337,13 +338,15 @@ def test_doctor_shows_the_api_origin_from_the_environment(
     assert _checks(_data(body))["engine"]["code"] == "invalid_base_url"
 
 
-def _pending_install(home: Path, version: str, previous: str) -> Path:
+def _pending_install(
+    home: Path, version: str, previous: str, *, in_place: bool = False
+) -> Path:
     """An upgraded install waiting for its Fusion handshake."""
     from camkit.install.state import Installed, OwnedTree, write_installed
 
     for release in (version, previous):
         (home / "releases" / release / "venv").mkdir(parents=True)
-    addin = home / "AddIns" / "ToolpathCAMKit"
+    addin = home / ("Downloads" if in_place else "AddIns") / "ToolpathCAMKit"
     write_installed(
         home / "installed.json",
         Installed(
@@ -354,6 +357,7 @@ def _pending_install(home: Path, version: str, previous: str) -> Path:
             launcher=OwnedTree(home / "bin", {}),
             addin=OwnedTree(addin, {}),
             addin_discovered=True,
+            addin_in_place=in_place,
         ),
     )
     (home / "active.json").write_text(f'{{"version": "{version}"}}\n')
@@ -374,6 +378,18 @@ def test_doctor_confirms_the_install_when_its_addin_answers(
     assert sorted(p.name for p in (home / "releases").iterdir()) == ["0.1.0"]
     assert checks["fusion"]["status"] == "ok"
     assert checks["fusion"]["addin_log_tail"] == ["2026-11-30 start ok"]
+
+
+def test_doctor_confirms_an_install_whose_addin_is_used_in_place(
+    home: Path, fusion: FakeFusion, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = _pending_install(home, "0.1.0", "0.0.9", in_place=True)
+    fusion.host.addin_path = str(folder)
+    status, body = _json(capsys, "doctor", "--json")
+    install = _checks(_data(body))["install"]
+    assert status == 0 and install["confirmed"] is True
+    assert install["state"]["addin"]["in_place"] is True
+    assert sorted(p.name for p in (home / "releases").iterdir()) == ["0.1.0"]
 
 
 def test_doctor_keeps_the_previous_release_while_fusion_runs_it(
@@ -576,6 +592,17 @@ def test_auth_set_refuses_without_a_terminal(
     err = capsys.readouterr().err
     assert "terminal_required" in err and "TOOLPATH_API_KEY" in err
     assert asked == []
+
+
+def test_auth_set_takes_no_key_from_a_pipe(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Only the add-in's dialog pipes a key, to ``python -m camkit.auth``.
+    from camkit import auth
+
+    stored: list[str] = []
+    monkeypatch.setattr(auth, "set_key", stored.append)
+    monkeypatch.setattr("sys.stdin", io.StringIO("tp_from_a_pipe\n"))
+    assert cli.main(["auth", "set", "--stdin"]) == 2
+    assert stored == []
 
 
 def test_auth_status_names_the_key_source_and_never_the_key(

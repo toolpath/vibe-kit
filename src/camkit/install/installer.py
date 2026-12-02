@@ -20,6 +20,7 @@ from pathlib import Path
 
 from camkit import _json as j
 from camkit.errors import CamKitError, InvalidInput
+from camkit.fusion._constants import DEV_MARKER
 from camkit.install import launchers
 from camkit.install import skills as sk
 from camkit.install._files import (
@@ -103,6 +104,16 @@ class SetupOptions:
     addins_dir: Path | None = None
     skill_dirs: Mapping[str, Path] = field(default_factory=dict)
     """Per-client override of the personal skills folder."""
+    addin_in_place: Path | None = None
+    """Use this add-in folder where it is (the user pointed Fusion at it)
+    instead of copying the bundle's add-in into Fusion's AddIns folder."""
+    addin_source: Path | None = None
+    """Copy the add-in from this folder (the Claude Code plugin's) instead of
+    the bundle's. Without a Fusion add-ins folder yet, the copy waits for
+    ``repair``; an in-place add-in already installed is left alone."""
+    claude_skills_from_plugin: bool = False
+    """Write no Claude Code skills (the plugin has them) and remove the ones
+    earlier setups wrote that are unmodified."""
 
 
 def run_self_check(python: Path, version: str, python_version: str) -> None:
@@ -188,7 +199,8 @@ def _resolve_addins(
             )
         scanned = fusion_addins_candidates(env.layout.platform, env.home, env.environ)
         return AddinsDir(opts.addins_dir, opts.addins_dir in scanned), "--addins-dir"
-    if old is not None and old.addin.path.parent.is_dir():
+    copied = old is not None and not (old.addin_in_place or old.addin_pending)
+    if old is not None and copied and old.addin.path.parent.is_dir():
         return AddinsDir(old.addin.path.parent, old.addin_discovered), "current install"
     found = find_addins_dir(env.layout.platform, env.home, env.environ)
     if found is not None:
@@ -206,6 +218,34 @@ def _resolve_addins(
         "Fusion's add-ins folder wasn't found. Start Fusion once and run setup "
         "again, or pass --addins-dir <folder>.",
     )
+
+
+def _refuse_second_addin(old: Installed | None, in_place: Path | None) -> None:
+    """A copied add-in and an in-place one would both start in Fusion: the
+    folder install and the ZIP install are alternatives, never merged."""
+    if old is None or old.addin_pending or old.addin_in_place == (in_place is not None):
+        return
+    path = old.addin.path
+    if not addin_is_ours(path):
+        return
+    if old.addin_in_place:
+        how = (
+            "Remove it in Fusion (Utilities > Scripts and Add-Ins), run "
+            "'camkit uninstall', then run setup again."
+        )
+    else:
+        how = "Run 'camkit uninstall' first, then start the add-in folder again."
+    raise InstallError(
+        "addin_already_installed",
+        f"The kit's add-in is already installed in {path}, and Fusion would "
+        f"load both. {how}",
+    )
+
+
+PENDING_ADDIN_LINE = (
+    "Fusion's add-in will be installed by 'camkit repair' after Fusion has been "
+    "started once."
+)
 
 
 def _addin_steps(folder: Path) -> list[str]:
@@ -322,9 +362,24 @@ def setup(env: Env, opts: SetupOptions) -> Installed:
     """Install the staged release ``opts.version`` and switch to it."""
     layout, out = env.layout, env.out
     version = check_version(opts.version)
+    in_place, source = opts.addin_in_place, opts.addin_source
+    if in_place is not None and opts.addins_dir is not None:
+        raise InvalidInput(
+            "addins_dir_in_place",
+            "--addins-dir and --addin-in-place exclude each other: an add-in used "
+            "in place is not copied to an add-ins folder.",
+        )
+    if in_place is not None and source is not None:
+        raise InvalidInput(
+            "invalid_arguments",
+            "--addin-source and --addin-in-place exclude each other.",
+        )
     _require_explicit_targets(env, opts)
     recover(env)
     old = read_installed(layout.installed_file)
+    if old is not None and old.claude_skills_from_plugin:
+        # Sticky: only a plain install-skills writes Claude Code's skills again.
+        opts = replace(opts, claude_skills_from_plugin=True)
     old_version = old.version if old else read_active(layout.active_file)
 
     # Preflight: nothing outside the new release changes until all of this passes.
@@ -336,40 +391,80 @@ def setup(env: Env, opts: SetupOptions) -> Installed:
             f"{layout.release(version)} has no runtime; run the setup launcher, "
             "which installs it first.",
         )
-    bundle_addin = opts.bundle / "addin" / ADDIN_NAME
+    bundle_addin = in_place or source or opts.bundle / "addin" / ADDIN_NAME
     check_addin(bundle_addin, version)
+    if in_place is not None and (in_place / DEV_MARKER).exists():
+        raise InstallError(
+            "dev_addin",
+            f"{in_place} is a development add-in; set up from a release add-in folder.",
+        )
+    # The user's own add-in folder, used where it is. The plugin's setup keeps
+    # one already installed rather than copying a second add-in.
+    user_folder = in_place
+    if source is not None and old is not None and old.addin_in_place:
+        user_folder = old.addin.path if addin_is_ours(old.addin.path) else None
+    if user_folder == in_place:
+        _refuse_second_addin(old, in_place)
     python_version = (project / ".python-version").read_text("utf-8").strip()
     out(f"Checking the new runtime in {layout.release(version)}")
     env.self_check(python, version, python_version)
-    addins, addins_from = _resolve_addins(env, opts, old)
-    addin_target = addins.path / ADDIN_NAME
-    if addin_target.exists() and not addin_is_ours(addin_target):
+    addins: AddinsDir | None
+    if user_folder is not None:
+        addins, addins_from = (
+            AddinsDir(user_folder.parent, True),
+            "used in place, not changed",
+        )
+    else:
+        try:
+            addins, addins_from = _resolve_addins(env, opts, old)
+        except InstallError as e:
+            if source is None or e.code != "fusion_addins_not_found":
+                raise
+            addins, addins_from = None, "Fusion has not been started yet"
+    addin_target = user_folder or (addins.path / ADDIN_NAME if addins else None)
+    if (
+        user_folder is None
+        and addin_target is not None
+        and addin_target.exists()
+        and not addin_is_ours(addin_target)
+    ):
         raise InstallError(
             "addin_conflict",
             f"{addin_target} exists and is not the Toolpath CAM Kit add-in; "
             "move it away and run setup again.",
         )
-    chosen = {c: _skill_dir(env, opts, old, c) for c in SKILL_CLIENTS}
+    clients = [
+        c
+        for c in SKILL_CLIENTS
+        if not (c == "claude" and opts.claude_skills_from_plugin)
+    ]
+    chosen = {c: _skill_dir(env, opts, old, c) for c in clients}
     bases = {c: path for c, (path, _) in chosen.items()}
     names = sk.skill_names(layout.skills_source(version))
     old_skills = {s.tree.path: s for s in (old.skills if old else ())}
     skill_targets: list[tuple[str, str, Path]] = []
-    for client in SKILL_CLIENTS:
+    for client in clients:
         for name in names:
             target = bases[client] / name
             if target not in {t for _, _, t in skill_targets}:
                 skill_targets.append((client, name, target))
     new_paths = {t for _, _, t in skill_targets}
+    # Earlier copies no longer installed, among them Claude Code's once the
+    # plugin provides its skills: removed only if unmodified (sk.remove).
     stale = [s for p, s in old_skills.items() if p not in new_paths]
     out("Setup writes only these places:")
     out(f"  kit and launcher: {layout.root}")
-    out(f"  Fusion add-in: {addin_target} ({addins_from})")
+    out(f"  Fusion add-in: {addin_target or 'not yet'} ({addins_from})")
+    if opts.claude_skills_from_plugin:
+        out("  Claude Code skills: none (the Claude Code plugin provides them)")
     for client, (path, origin) in chosen.items():
         out(f"  {CLIENT_NAMES[client]} skills: {path} ({origin})")
     for s in stale:
         out(f"  removes the kit's earlier copy: {s.tree.path}")
 
-    # The release keeps its own add-in copy, so repair works without the download.
+    # The release keeps its own add-in copy, so repair works without the
+    # download; the client also reads its kit_helpers.py (apidefs.helper_file),
+    # so an in-place install keeps one too.
     install_tree(bundle_addin, layout.release_addin(version))
 
     if old_version is None:
@@ -383,7 +478,8 @@ def setup(env: Env, opts: SetupOptions) -> Installed:
         layout.active_file,
         layout.installed_file,
         layout.launcher,
-        addin_target,
+        # An in-place add-in is the user's folder: not a target, never touched.
+        *([addin_target] if user_folder is None and addin_target else []),
         *(t for _, _, t in skill_targets),
         *(s.tree.path for s in stale),
     ]
@@ -396,9 +492,15 @@ def setup(env: Env, opts: SetupOptions) -> Installed:
         write_journal(layout.journal_file, journal)
         env.checkpoint("backed_up")
 
-        addins.path.mkdir(parents=True, exist_ok=True)
-        install_tree(layout.release_addin(version), addin_target)
-        addin_record = OwnedTree(addin_target, tree_digests(addin_target))
+        if user_folder is None and addins is not None and addin_target is not None:
+            addins.path.mkdir(parents=True, exist_ok=True)
+            install_tree(layout.release_addin(version), addin_target)
+        if old is not None and user_folder is not None and in_place is None:
+            addin_record = old.addin  # kept as the user's setup recorded it
+        elif addin_target is not None:
+            addin_record = OwnedTree(addin_target, tree_digests(addin_target))
+        else:  # pending: repair copies the release's add-in once Fusion has run
+            addin_record = OwnedTree(layout.release_addin(version), {})
         env.checkpoint("addin")
 
         records: list[OwnedSkill] = []
@@ -415,14 +517,7 @@ def setup(env: Env, opts: SetupOptions) -> Installed:
                 records.append(OwnedSkill(client, name, record))
             notes += _skill_note(outcome, target, layout.skills_source(version) / name)
         for s in stale:
-            removed = sk.remove(s.tree)
-            if removed is sk.Outcome.KEPT_EDITED:
-                records.append(s)
-                notes.append(
-                    f"Kept your edited skill {s.tree.path} (no longer shipped)."
-                )
-            elif removed is sk.Outcome.KEPT_UNMANAGED:
-                notes.append(_LINK_NOTE.format(path=s.tree.path))
+            notes += _remove_skill(s, records)
         if not names:
             out("This release has no personal skills to install.")
         env.checkpoint("skills")
@@ -437,8 +532,11 @@ def setup(env: Env, opts: SetupOptions) -> Installed:
             installed_at=_now(),
             launcher=launcher_record,
             addin=addin_record,
-            addin_discovered=addins.discovered,
+            addin_discovered=addins.discovered if addins else False,
             skills=tuple(records),
+            addin_in_place=user_folder is not None,
+            addin_pending=addin_target is None,
+            claude_skills_from_plugin=opts.claude_skills_from_plugin,
         )
         write_installed(layout.installed_file, installed)
         atomic_write(layout.active_file, launchers.active_json(version))
@@ -467,8 +565,14 @@ def setup(env: Env, opts: SetupOptions) -> Installed:
             f"{old_version} is kept until 'camkit doctor' sees the new add-in "
             "answer."
         )
-    first_addin = old is None or old.addin.path != addin_target
-    if first_addin and not addins.discovered:
+    first_addin = user_folder is None and (
+        old is None or old.addin.path != addin_target
+    )
+    if addins is None or addin_target is None:
+        out(PENDING_ADDIN_LINE)
+    elif in_place is None and user_folder is not None:
+        out(f"Fusion's add-in still comes from {user_folder}; setup left it as it is.")
+    elif first_addin and not addins.discovered:
         for line in _addin_steps(addin_target):
             out(line)
     elif first_addin:
@@ -507,8 +611,15 @@ def _require_explicit_targets(env: Env, opts: SetupOptions) -> None:
     """
     if not custom_root(env):
         return
-    missing = [] if opts.addins_dir is not None else ["--addins-dir"]
-    missing += [f"--{c}-skills-dir" for c in SKILL_CLIENTS if c not in opts.skill_dirs]
+    # An in-place add-in is never copied, so no AddIns folder is needed.
+    needs_addins = opts.addins_dir is None and opts.addin_in_place is None
+    missing = ["--addins-dir"] if needs_addins else []
+    missing += [
+        f"--{c}-skills-dir"
+        for c in SKILL_CLIENTS
+        if c not in opts.skill_dirs
+        and not (c == "claude" and opts.claude_skills_from_plugin)
+    ]
     if missing:
         raise InvalidInput(
             "targets_required",
@@ -521,6 +632,18 @@ def _require_explicit_targets(env: Env, opts: SetupOptions) -> None:
 _LINK_NOTE = (
     "Left {path} unchanged: it is a symlink, and the kit never writes through one."
 )
+
+
+def _remove_skill(s: OwnedSkill, records: list[OwnedSkill]) -> list[str]:
+    """Remove a recorded skill no longer installed (``sk.remove``'s rules); an
+    edited copy stays recorded in ``records``. Returns the notes."""
+    removed = sk.remove(s.tree)
+    if removed is sk.Outcome.KEPT_EDITED:
+        records.append(s)
+        return [f"Kept your edited skill {s.tree.path} (no longer shipped)."]
+    if removed is sk.Outcome.KEPT_UNMANAGED:
+        return [_LINK_NOTE.format(path=s.tree.path)]
+    return []
 
 
 def _skill_note(outcome: sk.Outcome, target: Path, source: Path) -> list[str]:
@@ -583,7 +706,9 @@ def install_skills(
     Every target is listed to ``approve`` first; nothing is written unless it
     returns True. A copy the kit wrote and the user did not edit is updated; an
     edited copy or a same-named folder the kit never wrote is kept. Ownership
-    is recorded in ``installed.json`` as setup does. Returns what happened.
+    is recorded in ``installed.json`` as setup does. Clears
+    ``claude_skills_from_plugin``: the way back after removing the plugin.
+    Returns what happened.
     """
     installed, version, targets = skill_targets(env, skill_dirs)
     plan = [f"{CLIENT_NAMES[c]}: {t}" for c, _n, t in targets]
@@ -605,8 +730,28 @@ def install_skills(
         lines.append(f"{outcome.value}: {target}")
         lines += _skill_note(outcome, target, layout.skills_source(version) / name)
     records += owned.values()
-    write_installed(layout.installed_file, replace(installed, skills=tuple(records)))
+    write_installed(
+        layout.installed_file,
+        replace(installed, skills=tuple(records), claude_skills_from_plugin=False),
+    )
     return lines
+
+
+def claude_skills_from_plugin(env: Env) -> list[str]:
+    """Hand Claude Code's skills to the Claude Code plugin: remove the ones
+    the kit recorded (as setup's ``--no-claude-skills`` does) and record that
+    setup writes none until a plain ``install_skills``. Codex's stay."""
+    installed = _require_installed(env)
+    records = [s for s in installed.skills if s.client != "claude"]
+    notes: list[str] = []
+    for s in installed.skills:
+        if s.client == "claude":
+            notes += _remove_skill(s, records)
+    write_installed(
+        env.layout.installed_file,
+        replace(installed, skills=tuple(records), claude_skills_from_plugin=True),
+    )
+    return ["Claude Code's skills now come from the Claude Code plugin.", *notes]
 
 
 # -- confirm, repair, uninstall, status -------------------------------------------
@@ -675,7 +820,11 @@ def repair(env: Env) -> list[str]:
         _write_launcher(layout)
         out(f"{REPAIRED_PREFIX}{layout.launcher}")
 
-    unfixed += _repair_addin(layout, installed, out)
+    if installed.addin_pending:
+        installed, pending = _install_pending_addin(env, installed)
+        unfixed += pending
+    else:
+        unfixed += _repair_addin(layout, installed, out)
 
     for s in installed.skills:
         target = s.tree.path
@@ -699,14 +848,60 @@ def repair(env: Env) -> list[str]:
     return unfixed
 
 
+def _install_pending_addin(
+    env: Env, installed: Installed
+) -> tuple[Installed, list[str]]:
+    """Copy the release's add-in into Fusion's add-ins folder, which did not
+    exist at setup. Returns the updated record and what is still missing."""
+    layout = env.layout
+    # A scratch kit root never writes the user's real add-ins folder.
+    found = (
+        None
+        if custom_root(env)
+        else find_addins_dir(layout.platform, env.home, env.environ)
+    )
+    if found is None:
+        return installed, [
+            "Fusion's add-in is not installed yet: start Fusion once, then run "
+            "'camkit repair' again."
+        ]
+    source, target = layout.release_addin(installed.version), found.path / ADDIN_NAME
+    try:
+        check_addin(source, installed.version)
+    except InstallError as e:
+        return installed, [f"No add-in copy to install from: {e.message}"]
+    if target.exists() and not addin_is_ours(target):
+        return installed, [f"{target} is not the kit's add-in; left unchanged."]
+    install_tree(source, target)
+    installed = replace(
+        installed,
+        addin=OwnedTree(target, tree_digests(target)),
+        addin_discovered=found.discovered,
+        addin_pending=False,
+    )
+    write_installed(layout.installed_file, installed)
+    env.out(f"Installed Fusion's add-in in {target}")
+    for line in [FIRST_ADDIN_LINE] if found.discovered else _addin_steps(target):
+        env.out(line)
+    return installed, []
+
+
 def _repair_addin(
     layout: Layout, installed: Installed, out: Callable[[str], None]
 ) -> list[str]:
-    """Rewrite the add-in files the kit recorded; leave any other file alone."""
+    """Rewrite the add-in files the kit recorded; leave any other file alone.
+
+    An in-place add-in is the user's folder: it is checked, never rewritten.
+    """
     addin = installed.addin
     files = dict(addin.files)
     if matches(addin.path, files):
         return []
+    if installed.addin_in_place:
+        return [
+            f"The add-in folder {addin.path} changed since setup; the kit does not "
+            "rewrite it. Get a fresh copy of the folder and start it in Fusion."
+        ]
     source = layout.release_addin(installed.version)
     if not source.is_dir():
         return [f"No add-in copy in {source} to repair {addin.path} from."]
@@ -757,8 +952,17 @@ def uninstall(env: Env, *, remove_credentials: bool) -> list[str]:
         else:
             out(f"Removed {s.tree.path}")
 
-    if installed is not None:
-        addin: Path | None = installed.addin.path
+    if installed is not None and installed.addin_pending:
+        addin: Path | None = None  # never installed
+    elif installed is not None and installed.addin_in_place:
+        addin = None  # the user's own folder: never deleted
+        out(
+            f"Left the add-in folder {installed.addin.path} in place: it is yours. "
+            "Remove it in Fusion (Utilities > Scripts and Add-Ins) if you no "
+            "longer want it."
+        )
+    elif installed is not None:
+        addin = installed.addin.path
     elif custom_root(env):
         addin = None  # a scratch root never owned the user's real add-in
     else:
@@ -825,8 +1029,11 @@ def status(env: Env) -> dict[str, object]:
         "launcher_ok": matches(installed.launcher.path, dict(installed.launcher.files)),
         "addin": {
             "path": str(installed.addin.path),
+            "in_place": installed.addin_in_place,
+            "pending": installed.addin_pending,
             "ok": matches(installed.addin.path, dict(installed.addin.files)),
         },
+        "claude_skills_from_plugin": installed.claude_skills_from_plugin,
         "skills": [
             {
                 "client": s.client,

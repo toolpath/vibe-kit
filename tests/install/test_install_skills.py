@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -16,7 +17,7 @@ from camkit import install as install_module
 from camkit.install import SetupOptions, setup
 from camkit.install.state import read_installed
 
-from .conftest import Kit
+from .conftest import SKILLS, Kit
 
 
 @pytest.fixture
@@ -155,3 +156,50 @@ def test_runs_through_the_installed_launcher_into_the_default_folders(
     messages = json.loads(proc.stdout)["data"]["messages"]
     assert f"unchanged: {kit.claude_skills / 'toolpath-cam-plan'}" in messages
     assert f"unchanged: {kit.codex_skills / 'toolpath-cam-apply'}" in messages
+
+
+def test_from_plugin_hands_claude_skills_over_until_a_plain_install_skills(
+    installed: Kit, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", installed.environ["CLAUDE_CONFIG_DIR"])
+    edited = installed.claude_skills / SKILLS[0] / "SKILL.md"
+    edited.write_text("mine\n")
+    link = installed.tmp / "linked skill"
+    shutil.move(installed.claude_skills / SKILLS[1], link)
+    (installed.claude_skills / SKILLS[1]).symlink_to(link)
+    # No terminal: --yes is enough.
+    assert cli.main(["install-skills", "--from-plugin", "--yes"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "Claude Code's skills now come from the Claude Code plugin."
+    assert edited.read_text() == "mine\n" and (link / "SKILL.md").is_file()
+    assert not any((installed.claude_skills / n).exists() for n in SKILLS[2:])
+    assert all((installed.codex_skills / n / "SKILL.md").is_file() for n in SKILLS)
+    record = read_installed(installed.layout.installed_file)
+    assert record is not None and record.claude_skills_from_plugin
+    claude = {s.name for s in record.skills if s.client == "claude"}
+    assert claude == {SKILLS[0]}  # the edited copy stays recorded
+
+    # Sticky: a setup that would write Claude Code's skills (an upgrade) doesn't.
+    (installed.claude_skills / SKILLS[1]).unlink()
+    installed.setup("0.2.0")
+    assert not any((installed.claude_skills / n).exists() for n in SKILLS[1:])
+    record = read_installed(installed.layout.installed_file)
+    assert record is not None and record.claude_skills_from_plugin
+
+    # A plain install-skills writes them again and clears the flag.
+    assert cli.main(["install-skills", "--yes"]) == 0
+    assert all((installed.claude_skills / n / "SKILL.md").is_file() for n in SKILLS)
+    record = read_installed(installed.layout.installed_file)
+    assert record is not None and not record.claude_skills_from_plugin
+
+
+def test_from_plugin_asks_without_yes_and_takes_no_folders(
+    installed: Kit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    status, body = _json(capsys, "install-skills", "--from-plugin")
+    assert status == 2 and body["error"]["code"] == "confirmation_required"  # type: ignore[index]
+    status, body = _json(
+        capsys, "install-skills", "--from-plugin", "--codex-skills-dir", "/x", "--yes"
+    )
+    assert status == 2 and body["error"]["code"] == "invalid_arguments"  # type: ignore[index]
+    assert all((installed.claude_skills / n).is_dir() for n in SKILLS)

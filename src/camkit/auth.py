@@ -3,9 +3,10 @@
 The key lives in the system keyring (macOS Keychain, Windows Credential
 Manager) under the service and user name ``camkit.engine`` reads. A non-empty
 ``TOOLPATH_API_KEY`` environment variable overrides the stored key. Keys are
-read with a private prompt and never pass through arguments, files or logs.
+read with a private prompt, or one line of standard input (``set --stdin``, for
+the Fusion add-in's dialog), and never pass through arguments, files or logs.
 
-    python -m camkit.auth set | clear | status
+    python -m camkit.auth set [--stdin] | clear | status
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import getpass
 import os
 import sys
 from collections.abc import Callable, Sequence
+from typing import TextIO
 
 import keyring
 import keyring.errors
@@ -95,27 +97,47 @@ def prompt_and_set(
     out: Callable[[str], None] = print,
 ) -> None:
     """Ask for the key without echoing it, then store it."""
-    key = prompt("Toolpath API key (input is hidden): ")
-    set_key(key)
+    set_key(prompt("Toolpath API key (input is hidden): "))
+    _stored(out)
+
+
+def _stored(out: Callable[[str], None]) -> None:
     out("Stored the API key in the system keychain.")
     if env_override():
         out(f"Note: {ENV_VAR} is set here and takes precedence over the stored key.")
 
 
+def read_and_set(
+    stream: TextIO | None = None, *, out: Callable[[str], None] = print
+) -> None:
+    """Store the key read as one line of ``stream`` (standard input)."""
+    line = (sys.stdin if stream is None else stream).readline()
+    key = line.rstrip("\r\n")
+    if not key.strip():
+        raise InvalidInput("empty_api_key", "No API key was given on standard input.")
+    set_key(key)
+    _stored(out)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
-    command = args[0] if len(args) == 1 else ""
+    command = tuple(args)
     try:
-        if command == "set":
+        if command == ("set", "--stdin"):
+            read_and_set()
+        elif command == ("set",):
             prompt_and_set()
-        elif command == "clear":
+        elif command == ("clear",):
             print(
                 "Removed the stored API key." if clear_key() else "No stored API key."
             )
-        elif command == "status":
+        elif command == ("status",):
             print(status_line())
         else:
-            print("usage: python -m camkit.auth set | clear | status", file=sys.stderr)
+            print(
+                "usage: python -m camkit.auth set [--stdin] | clear | status",
+                file=sys.stderr,
+            )
             return 2
     except CamKitError as e:
         print(f"error [{e.code}]: {e.message}", file=sys.stderr)

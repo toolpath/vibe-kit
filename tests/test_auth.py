@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import io
+
 import keyring
 import keyring.errors
 import pytest
@@ -90,3 +92,41 @@ def test_cli_status_never_prints_the_key(
     out = capsys.readouterr().out
     assert "system keychain" in out and "tp_secret" not in out
     assert auth.main(["set", "tp_secret"]) == 2  # keys never come from argv
+
+
+def test_set_from_stdin_reads_one_line_without_a_terminal(
+    memory: MemoryKeyring,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr("sys.stdin", io.StringIO("tp_piped\nignored\n"))
+    assert auth.main(["set", "--stdin"]) == 0
+    assert memory.items == {("toolpath-camkit", "api-key"): "tp_piped"}
+    out, err = capsys.readouterr()
+    assert "Stored" in out and "tp_piped" not in out + err
+
+
+@pytest.mark.parametrize("given", ["", "\n", "   \r\n"])
+def test_set_from_stdin_refuses_an_empty_line(
+    memory: MemoryKeyring,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    given: str,
+) -> None:
+    monkeypatch.setattr("sys.stdin", io.StringIO(given))
+    assert auth.main(["set", "--stdin"]) == 2
+    assert "empty_api_key" in capsys.readouterr().err
+    assert memory.items == {}
+
+
+def test_set_from_stdin_never_echoes_a_refused_key(
+    memory: MemoryKeyring,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr("sys.stdin", io.StringIO("tp bad key\n"))
+    assert auth.main(["set", "--stdin"]) == 2
+    out, err = capsys.readouterr()
+    assert "invalid_api_key" in err and "bad" not in out + err
+    assert auth.main(["set", "--stdin", "tp_from_argv"]) == 2
+    assert memory.items == {}
