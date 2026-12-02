@@ -1,5 +1,6 @@
 """The add-in's own UI: the first-start prompt, setup progress and result, and
-the Toolpath CAM Kit toolbar panel (Status, Set API key, Run setup again).
+the Toolpath CAM Kit toolbar panel (Status, Set API key, Run setup again, and
+the Chat button ``chat.chat_ui`` places first with ``add_promoted``).
 
 A thin shell over ``kit_ui_core`` (the words and choices) and ``bootstrap``
 (setup). Every ``adsk`` UI call runs on Fusion's main thread: in ``start``, in
@@ -197,6 +198,28 @@ def _add_panel(
     session.panels.append(panel)
     for definition in session.definitions:
         panel.controls.addCommand(definition)
+
+
+def add_promoted(
+    definition: adsk.core.CommandDefinition,
+) -> list[adsk.core.ToolbarControl]:
+    """Put ``definition`` first in the kit's panel in each workspace, shown on
+    the toolbar (the others stay in the panel's drop-down). Returns the
+    controls added; a workspace that fails is recorded and skipped."""
+    session = _session
+    controls: list[adsk.core.ToolbarControl] = []
+
+    def add(panel: adsk.core.ToolbarPanel) -> None:
+        control = panel.controls.addCommand(
+            definition, constants.STATUS_COMMAND_ID, True
+        )
+        control.isPromoted = True
+        control.isPromotedByDefault = True
+        controls.append(control)
+
+    for panel in session.panels if session is not None else []:
+        _safely(f"{definition.id} in {panel.id} failed", functools.partial(add, panel))
+    return controls
 
 
 def _created(command_id: str, command: adsk.core.Command) -> None:

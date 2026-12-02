@@ -1,6 +1,7 @@
 """Toolpath CAM Kit add-in. Fusion calls ``run`` when it loads the add-in and
 ``stop`` when it unloads it; both delegate to ``camkit_host.lifecycle`` (the
-bridge) and then ``camkit_host.kit_ui`` (the setup prompt and toolbar).
+bridge), ``camkit_host.kit_ui`` (the setup prompt and toolbar) and
+``camkit_host.chat.chat_ui`` (the chat palette and its Chat button).
 
 Fusion shows add-in errors only in its Text Commands panel, so start and stop
 failures are also appended to ``<kit root>/runtime/addin.log`` for ``camkit
@@ -112,13 +113,15 @@ def _loaded(module: str) -> ModuleType | None:
 
 
 def _stop_ui() -> None:
-    """Remove the loaded setup UI (toolbar, handlers). Never raises."""
-    ui = _loaded("kit_ui")
-    if ui is not None:
-        try:
-            ui.stop()
-        except Exception:
-            _record("kit ui stop failed", traceback.format_exc(), create=False)
+    """Remove the loaded chat (palette, Chat button, a running turn), then the
+    setup UI (toolbar, handlers). Never raises."""
+    for module, what in (("chat.chat_ui", "chat"), ("kit_ui", "kit ui")):
+        ui = _loaded(module)
+        if ui is not None:
+            try:
+                ui.stop()
+            except Exception:
+                _record(f"{what} stop failed", traceback.format_exc(), create=False)
 
 
 def _other_copy() -> bool:
@@ -145,6 +148,17 @@ def _start_ui() -> None:
         _record("kit ui start failed", traceback.format_exc())
 
 
+def _start_chat() -> None:
+    """The chat palette and its Chat button, after the toolbar it joins. A
+    failure here is recorded and never stops the add-in."""
+    try:
+        package = _package(fresh=False)
+        chat = importlib.import_module(f"{package}.camkit_host.chat.chat_ui")
+        chat.start(Path(__file__).resolve().parent, _record)
+    except Exception:
+        _record("chat start failed", traceback.format_exc())
+
+
 def _stop_running() -> None:
     """Stop a host the loaded lifecycle still runs before ``run`` loads afresh:
     otherwise a ``run`` with no ``stop`` before it (or after a failed one)
@@ -159,10 +173,12 @@ def _stop_running() -> None:
 
 
 def run(context: object) -> None:
+    other_copy = False
     try:
         _stop_running()
         lifecycle = _lifecycle(fresh=True)
-        if _other_copy():  # kit_ui says so; Status still works
+        other_copy = _other_copy()
+        if other_copy:  # kit_ui says so; Status still works
             _record("start skipped: another copy is installed")
         else:
             started = lifecycle.start()
@@ -171,6 +187,8 @@ def run(context: object) -> None:
         context_note = f"__name__={__name__!r} __package__={__package__!r}\n"
         _record("start failed", context_note + traceback.format_exc())
     _start_ui()
+    if not other_copy:
+        _start_chat()
 
 
 def stop(context: object) -> None:

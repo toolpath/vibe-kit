@@ -90,6 +90,17 @@ def test_digest_mismatch_compares_content_to_the_pinned_tree(tmp_path: Path) -> 
     assert asm.verify_tarball(pinned, same) == files
 
 
+def test_the_notices_name_the_chat_fonts_and_their_shipped_licenses() -> None:
+    asm = _assembler()
+    text = asm.notices(asm.load_upstream(), b"UPSTREAM\n").decode("utf-8")
+    assert "Open Sans and Nunito" in text
+    assert "SIL Open Font License 1.1" in text
+    fonts = PROJECT / "fusion-addin/ToolpathCAMKit/camkit_host/chat/palette/fonts"
+    for name in ("OpenSans-OFL.txt", "Nunito-OFL.txt"):
+        assert name in text and (fonts / name).is_file()
+    assert text.endswith("UPSTREAM\n")
+
+
 def test_upstream_manifest_lists_the_registered_tools() -> None:
     asm = _assembler()
     up = asm.load_upstream()
@@ -214,6 +225,17 @@ def test_assembled_artifact_layout(tmp_path: Path, dev: bool) -> None:
     assert (built / "camkit_host/kit_python.py").is_file()
     assert (built / "camkit_host/kit_helpers.py").is_file()
     assert not (built / "camkit_host/kit_dev.py").exists()
+    # The chat's palette and icons ship byte for byte beside its Python.
+    source = PROJECT / "fusion-addin/ToolpathCAMKit"
+    chat = sorted(
+        p.relative_to(source).as_posix()
+        for p in (source / "camkit_host/chat").rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts
+    )
+    for suffix in (".py", ".html", ".js", ".css", ".png", ".woff2"):
+        assert any(rel.endswith(suffix) for rel in chat), suffix
+    for rel in chat:
+        assert listed[rel] == asm.sha256_file(source / rel), rel
     upstream = asm.load_upstream()
     for rel in upstream.dev_files:
         assert (built / rel).exists() is dev, rel

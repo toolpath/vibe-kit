@@ -41,6 +41,10 @@ class FakeEvent:
         self.handlers.append(handler)
         return True
 
+    def remove(self, handler: Handler) -> bool:
+        self.handlers.remove(handler)
+        return True
+
     def fire(self, args: object) -> None:
         for handler in list(self.handlers):
             handler.notify(args)
@@ -51,6 +55,7 @@ class FakeDefinition:
     id: str
     name: str
     owner: dict[str, FakeDefinition]
+    resources: str = ""
     commandCreated: FakeEvent = field(default_factory=FakeEvent)
 
     def deleteMe(self) -> bool:
@@ -64,9 +69,24 @@ class FakeDefinitions:
     def itemById(self, id: str) -> FakeDefinition | None:
         return self.items.get(id)
 
-    def addButtonDefinition(self, id: str, name: str, tooltip: str) -> FakeDefinition:
-        self.items[id] = FakeDefinition(id, name, self.items)
+    def addButtonDefinition(
+        self, id: str, name: str, tooltip: str, resourceFolder: str = ""
+    ) -> FakeDefinition:
+        self.items[id] = FakeDefinition(id, name, self.items, resourceFolder)
         return self.items[id]
+
+
+@dataclass
+class FakeControl:
+    id: str
+    name: str
+    owner: list[FakeControl]
+    isPromoted: bool = False
+    isPromotedByDefault: bool = False
+
+    def deleteMe(self) -> bool:
+        self.owner.remove(self)
+        return True
 
 
 @dataclass
@@ -74,14 +94,25 @@ class FakePanel:
     id: str
     name: str
     owner: dict[str, FakePanel]
-    commands: list[str] = field(default_factory=list)
+    items: list[FakeControl] = field(default_factory=list)
 
     @property
     def controls(self) -> FakePanel:
         return self
 
-    def addCommand(self, definition: FakeDefinition) -> None:
-        self.commands.append(definition.name)
+    @property
+    def commands(self) -> list[str]:
+        return [control.name for control in self.items]
+
+    def addCommand(
+        self, definition: FakeDefinition, positionID: str = "", isBefore: bool = True
+    ) -> FakeControl:
+        """At the end, or before or after the control ``positionID``."""
+        control = FakeControl(definition.id, definition.name, self.items)
+        ids = [c.id for c in self.items]
+        at = ids.index(positionID) + (not isBefore) if positionID in ids else len(ids)
+        self.items.insert(at, control)
+        return control
 
     def deleteMe(self) -> bool:
         return self.owner.pop(self.id, None) is not None
@@ -285,8 +316,11 @@ def _ok_run(world: World) -> Callable[..., object]:
     return run
 
 
-@pytest.fixture
-def world(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[World]:
+@contextlib.contextmanager
+def kit_world(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, ui: FakeUI | None = None
+) -> Iterator[World]:
+    """The add-in loaded over a fake Fusion UI, ``kit_ui`` not yet started."""
     with addin_package(monkeypatch, ADDIN_SOURCE) as package:
         adsk_core = sys.modules["adsk.core"]
         for name in ("CommandCreatedEventHandler", "CommandEventHandler"):
@@ -301,7 +335,7 @@ def world(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[World]:
             load("kit_ui_core"),
             load("bootstrap"),
             load("bootstrap_core"),
-            FakeUI(),
+            ui or FakeUI(),
             tmp_path / "ToolpathCAMKit",
             tmp_path / "kit",
         )
@@ -316,6 +350,12 @@ def world(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[World]:
             yield w
         finally:
             w.ui_module.stop()
+
+
+@pytest.fixture
+def world(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[World]:
+    with kit_world(monkeypatch, tmp_path) as w:
+        yield w
 
 
 # -- the pure core ----------------------------------------------------------------
@@ -656,6 +696,7 @@ def _run_entry(
     (host / "__init__.py").write_text("")
     (host / "lifecycle.py").write_text(_FAKE_LIFECYCLE)
     for name, text in host_files.items():
+        (host / f"{name}.py").parent.mkdir(exist_ok=True)
         (host / f"{name}.py").write_text(text)
     spec = importlib.util.spec_from_file_location(
         "ToolpathCAMKit", folder / "ToolpathCAMKit.py"
@@ -702,9 +743,15 @@ def test_a_second_copy_starts_no_bridge_but_keeps_the_toolbar(
 def test_command_and_panel_ids_are_ones_fusion_accepts() -> None:
     """Live 2026-12-02: Fusion refused a command id with a dot ("invalid id")."""
     text = (ADDIN_SOURCE / "camkit_host" / "constants.py").read_text(encoding="utf-8")
-    ids = re.findall(r'^(?:PANEL|\w+_COMMAND)_ID = "([^"]*)"$', text, flags=re.M)
-    assert len(ids) == 4, ids
+    pattern = r'^(?:PANEL|\w+_COMMAND|CHAT_PALETTE|CHAT_EVENT)_ID = "([^"]*)"$'
+    ids = re.findall(pattern, text, flags=re.M)
+    assert len(ids) == 7, ids
     assert all(re.fullmatch(r"[A-Za-z0-9_]+", i) for i in ids), ids
     # The panel's id in each workspace is built from PANEL_ID: no dot there either.
     shell = (ADDIN_SOURCE / "camkit_host" / "kit_ui.py").read_text(encoding="utf-8")
     assert 'f"{constants.PANEL_ID}_{workspace_id}"' in shell
+    # The chat creates its command, palette and event only from these constants.
+    chat = (ADDIN_SOURCE / "camkit_host" / "chat" / "chat_ui.py").read_text("utf-8")
+    for name in ("CHAT_COMMAND_ID", "CHAT_PALETTE_ID", "CHAT_EVENT_ID"):
+        assert f"constants.{name}" in chat, name
+    assert not re.search(r'"ToolpathChat_', chat)

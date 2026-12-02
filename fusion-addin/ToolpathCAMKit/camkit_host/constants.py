@@ -22,6 +22,11 @@ PANEL_ID = "ToolpathCAMKitPanel"
 STATUS_COMMAND_ID = "ToolpathCAMKit_Status"
 KEY_COMMAND_ID = "ToolpathCAMKit_SetApiKey"
 SETUP_COMMAND_ID = "ToolpathCAMKit_RunSetup"
+# The chat palette (chat.chat_ui). Distinct from the ToolpathChat add-in's ids,
+# so both can be loaded at once.
+CHAT_COMMAND_ID = "ToolpathCAMKit_Chat"
+CHAT_PALETTE_ID = "ToolpathCAMKit_ChatPalette"
+CHAT_EVENT_ID = "ToolpathCAMKit_ChatUpdate"
 INSTRUCTIONS = (
     "Toolpath CAM Kit host for the Toolpath Python client. Use the kit_* tools for "
     "typed reads (kit_context first) and pass expect_document on every write."
