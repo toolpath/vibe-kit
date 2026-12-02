@@ -19,7 +19,7 @@ Pure: no Fusion and no Engine calls here.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Final
 
@@ -94,10 +94,25 @@ def signature(
     """``<kind>.<ordinal>.<tool key>.<tag+tag>``, or ``<n>tags-<sha256 prefix>``
     for a tag list longer than ``MAX_TAGS_TEXT``: no ``/`` (it sits in the
     ``logical_id`` marker) and no action id."""
-    text = "+".join(sorted(tags)) or "none"
+    return f"{kind or 'unmapped'}.{ordinal}.{tool}.{_tags_text(sorted(tags))}"
+
+
+def _tags_text(tags: Sequence[str]) -> str:
+    text = "+".join(tags) or "none"
     if len(text) > MAX_TAGS_TEXT:
         text = f"{len(tags)}tags-{hashlib.sha256(text.encode()).hexdigest()[:16]}"
-    return f"{kind or 'unmapped'}.{ordinal}.{tool}.{text}"
+    return text
+
+
+def current_pass_key(pass_key: str) -> str:
+    """``pass_key`` with its tag list named as :func:`signature` names it now.
+    A record made before long lists were named by digest spells every tag out;
+    under either key it is the same pass."""
+    sig, mark, number = pass_key.partition("#")
+    head, dot, text = sig.rpartition(".")
+    if not dot or len(text) <= MAX_TAGS_TEXT:
+        return pass_key
+    return f"{head}.{_tags_text(text.split('+'))}{mark}{number}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -256,6 +271,7 @@ __all__ = [
     "TESTED_KINDS",
     "ExportPass",
     "ExportSetup",
+    "current_pass_key",
     "export_setups",
     "purpose",
     "renamed",

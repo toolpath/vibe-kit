@@ -42,11 +42,12 @@ from camkit.engine import _decode
 from camkit.errors import FusionError
 from camkit.fusion.records import OperationList, OwnedList
 from camkit.geometry import Frame, Vec3
+from camkit.workspace import passes as passes_module
 from camkit.workspace import preview as preview_module
 from camkit.workspace import reconcile
 from camkit.workspace.apply import ApplyResult, apply_proposals
 from camkit.workspace.checks import MachineLimitFinding
-from camkit.workspace.passes import signature, tag_regions
+from camkit.workspace.passes import current_pass_key, signature, tag_regions
 from camkit.workspace.preview import Preview
 from camkit.workspace.state import WorkspaceState
 from camkit.workspace.verify import generate_and_verify, verify
@@ -66,6 +67,10 @@ def test_a_signature_with_many_feature_tags_fits_its_ownership_marker() -> None:
     assert long == signature("wall", 1, "010ba99260ab5fbb", tags[::-1])
     assert long != signature("wall", 1, "010ba99260ab5fbb", (*tags[:-1], "f" * 16))
     assert signature("wall", 1, "t", ("a1", "44f9")) == "wall.1.t.44f9+a1"
+    spelled = f"wall.1.010ba99260ab5fbb.{'+'.join(sorted(tags))}#2"
+    assert current_pass_key(spelled) == f"{long}#2"
+    for same in (f"{long}#2", "wall.1.t.44f9+a1#1", "action:abc"):
+        assert current_pass_key(same) == same
 
 
 def _statuses(host: ExecHost, state: WorkspaceState, **kw: object) -> list[str]:
@@ -174,6 +179,33 @@ def test_one_refusal_leaves_the_others_and_a_rerun_fills_it(
     assert again[BLIND].status == "applied"
     assert sum(o.status == "already_applied" for o in again) == 6
     assert len(host.ops) == 7
+
+
+def test_a_pass_applied_under_its_digest_key_supersedes_its_failed_long_key(
+    state: WorkspaceState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Live finding (Lego No Islands): a pass refused under a key spelling out
+    every tag, then applied under the digest key, left the failed record
+    listed as an unfinished kit edit."""
+    host = ExecHost()
+    monkeypatch.setattr(passes_module, "MAX_TAGS_TEXT", 1000)
+    pv = make_preview(host, state)
+    through = pv.pass_(THROUGH).operations[0]
+    host.refusals[through.name] = "invalid_input"
+    assert apply_proposals(host, state, pv)[THROUGH].status == "failed"
+    monkeypatch.setattr(passes_module, "MAX_TAGS_TEXT", 20)
+    del host.refusals[through.name]
+    pv = make_preview(host, state)
+    [now] = [p for p in pv.passes if p.signature.startswith("drill.1.")]
+    assert "2tags-" in now.signature
+    res = apply_proposals(host, state, pv)
+    assert res[now.signature].status == "applied"
+    assert [r.state for r in state.mutations(workspace_id=WS)].count("failed") == 0
+    [old] = [
+        r for r in state.mutations(workspace_id=WS) if r.key.pass_key == f"{THROUGH}#1"
+    ]
+    assert old.state == "released"
+    assert any("superseded" in n for n in res[now.signature].notes)
 
 
 def test_a_refused_rough_blocks_its_finishing_passes(state: WorkspaceState) -> None:

@@ -38,7 +38,7 @@ import contextlib
 import os
 import uuid
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Literal, Protocol
 
@@ -74,6 +74,7 @@ from ._readback import (
     same_value,
     stored_operation,
 )
+from .passes import current_pass_key
 from .preview import Preview, PreviewContext, ProposedOperation, SetupProposal
 from .reconcile import Candidate
 from .state import MutationKey, MutationRow, WorkspaceState
@@ -733,7 +734,38 @@ def _apply_locked(
             result.code == "manual_edit" and result.native_id is not None
         )
         done[o.signature] = done.get(o.signature, True) and ok
+    _supersede(run, rows, outcomes)
     return finish(setup)
+
+
+def _supersede(
+    run: _Run, rows: Iterable[MutationRow], outcomes: dict[str, ApplyOutcome]
+) -> None:
+    """Release the failed records of passes now applied under their current
+    key (:func:`current_pass_key`): nothing of them is in Fusion, and the
+    applied record is the same pass."""
+    for r in rows:
+        if r.state not in ("failed", "blocked") or r.native_ids:
+            continue
+        now = current_pass_key(r.key.pass_key)
+        done = outcomes.get(now)
+        if now == r.key.pass_key or done is None:
+            continue
+        if done.status not in ("applied", "already_applied"):
+            continue
+        run.state.release_mutation(
+            r.key,
+            mutation_id=r.mutation_id,
+            reason=f"superseded by {now}, applied",
+        )
+        outcomes[now] = replace(
+            done,
+            notes=(
+                *done.notes,
+                f"the failed record of this pass under its older key {r.key.pass_key} "
+                "is superseded and was released",
+            ),
+        )
 
 
 def _snapshot(run: _Run, extra: Mapping[str, JSONValue]) -> dict[str, JSONValue]:
