@@ -73,6 +73,17 @@ def test_helix_in_g18() -> None:
     assert pts[-1].tolist() == [10, 5, 0]
 
 
+def test_a_full_circle_by_centre_alone() -> None:
+    p = gcode.parse("G90 G17\nG0 X10 Y0\nG1 Z-1 F100\nG3 I-10 J0\nG0 Z5\n")
+    pts = np.array(points(p))
+    arc = pts[(pts[:, 2] == -1)][1:]  # after the plunge's end
+    assert len(arc) > 4
+    np.testing.assert_allclose(np.hypot(arc[:, 0], arc[:, 1]), 10.0, atol=1e-6)
+    assert np.abs(arc - [-10, 0, -1]).sum(axis=1).min() < 0.5
+    assert arc[-1].tolist() == [10, 0, -1]
+    assert pts[-1].tolist() == [10, 0, 5]
+
+
 def test_drilling_cycles_return_by_g98_and_g99() -> None:
     text = (
         "G90\nG0 X0 Y0 Z20\nG98 G81 X1 Y1 Z-5 R2 F100\nX2 Y2\nG80\n"

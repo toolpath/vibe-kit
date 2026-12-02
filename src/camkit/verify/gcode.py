@@ -291,7 +291,9 @@ def parse(text: str) -> Program:
             if not axes:
                 known = [False, False, False]
             continue
-        if any(g == 682 for g in gi) or not axes:
+        # A G2/G3 with only I/J/K is a full circle back to where it starts.
+        circle = modal in (2, 3) and any(k in words for k in "IJK")
+        if any(g == 682 for g in gi) or not (axes or circle):
             continue
         target = pos.copy()
         for k in axes:
