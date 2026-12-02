@@ -8,7 +8,9 @@ them once more, and writes the values they had back where the message stays
 change is reported with its old and new value; a message with no known fix is
 reported, not fixed. A fix edits every operation of its pass that apply made
 (an edit is per pass; it never creates one), and is kept when it cleared any
-of them, the others reported ``not_fixed``. It is never written on an undercut, whose run-on takes the disc
+of them, the others reported ``not_fixed``. A pass still generating at the
+deadline is not judged: its fix is kept and reported ``undecided``. It is never
+written on an undercut, whose run-on takes the disc
 clear of the groove (``quirks.LEAD_COLLISION``). Nothing a fix writes has been
 simulated.
 
@@ -34,10 +36,17 @@ from .state import WorkspaceState
 from .verify import GenerationReport, GenerationResult, generate_and_verify
 
 type FixOutcome = Literal[
-    "cleared", "reverted", "not_fixed", "skipped", "failed", "also_changed"
+    "cleared",
+    "reverted",
+    "not_fixed",
+    "skipped",
+    "failed",
+    "also_changed",
+    "undecided",
 ]
 """``also_changed``: an unflagged operation of a fixed pass, which took the fix
-too (an edit is per pass)."""
+too (an edit is per pass). ``undecided``: still generating at the deadline, so
+the fix is kept and not judged."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,6 +207,11 @@ def _flagged(r: GenerationResult) -> bool:
     return r.state == "empty" or bool(_message(r))
 
 
+def _generating(after: GenerationResult | None) -> bool:
+    """Fusion has no verdict yet: still generating (at the deadline)."""
+    return after is not None and after.state in ("timeout", "generating")
+
+
 def _still_flagged(before: str, after: GenerationResult | None) -> bool:
     if after is None or after.state != "valid":
         return True
@@ -308,12 +322,25 @@ def fix_flagged(
                 for n, v in fix.writes
             )
 
+        # A pass with an operation still generating is never written back.
+        generating = [
+            landed[o.pass_key].name or o.name
+            for o in ops
+            if o.pass_key in landed and _generating(after.get(o.pass_key))
+        ]
+        undecided = {k for k in keys if k in landed and _generating(after.get(k))}
         stayed = {
             k
             for k in keys
-            if k in landed and _still_flagged(rows[k].message, after.get(k))
+            if k in landed
+            and k not in undecided
+            and _still_flagged(rows[k].message, after.get(k))
         }
-        cleared = [rows[k].name for k in keys if k in landed and k not in stayed]
+        cleared = [
+            rows[k].name
+            for k in keys
+            if k in landed and k not in stayed and k not in undecided
+        ]
         for key in keys:
             old = rows[key]
             if key not in landed:
@@ -324,7 +351,20 @@ def fix_flagged(
                     key, old.name, old.message, "failed", fix.name, (), why
                 )
                 continue
-            if key in stayed and cleared:
+            if key in undecided:
+                rows[key] = FixRow(
+                    key,
+                    old.name,
+                    old.message,
+                    "undecided",
+                    fix.name,
+                    changes_of(key),
+                    f"still generating after {timeout_s:g} s; the fix is kept and "
+                    "not judged: check again with verify, and if the message is "
+                    "still there, write the old values back (they are listed in "
+                    "the row's changes)",
+                )
+            elif key in stayed and cleared:
                 # Reverting the pass would undo the operations it cleared.
                 rows[key] = FixRow(
                     key,
@@ -335,6 +375,18 @@ def fix_flagged(
                     changes_of(key),
                     f"the message stayed; the fix is kept for {', '.join(cleared)} "
                     "of the same pass, which it cleared (an edit is per pass)",
+                )
+            elif key in stayed and generating:
+                # Writing back now would edit an operation Fusion is generating.
+                rows[key] = FixRow(
+                    key,
+                    old.name,
+                    old.message,
+                    "not_fixed",
+                    fix.name,
+                    changes_of(key),
+                    f"the message stayed; the fix is kept while "
+                    f"{', '.join(generating)} of the same pass is still generating",
                 )
             elif key in stayed:
                 values = before.get(key, {})

@@ -191,6 +191,9 @@ message stays on every operation of the pass, the values it had are written back
 are generated again and it is reported `reverted`. Where the fix cleared one operation of a pass and
 not another, the fix is kept and the other is `not_fixed`. An edit is per pass: its other operations
 take the fix too and are listed `also_changed`. A fix never creates an operation apply did not make.
+An operation still generating at the deadline is `undecided`: the fix is kept and not judged; check
+again with verify, and if the message is still there, write the old values back (the row's changes
+list them), since running the fix again reports it already applied.
 
 | Fusion says | Fix |
 | --- | --- |

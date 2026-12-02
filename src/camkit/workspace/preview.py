@@ -278,6 +278,9 @@ class PreviewContext:
     setup: SetupProposal
     pass_notes: tuple[PassNote, ...] = ()
     slots: tuple[OperationSlot, ...] = ()
+    kept_out: tuple[PassNote, ...] = ()
+    """Passes the preview blocked or left untested, their text ``code:
+    message``: apply notes their operations Fusion does not have."""
 
     @property
     def capture_target(self) -> str:
@@ -1066,6 +1069,21 @@ def assemble(context: PreviewContext, inputs: _Inputs) -> Preview:
                 ),
             )
             ok[p.signature] = True
+    # Known only now (dependency blocks included): carried to apply's notes.
+    context = replace(
+        context,
+        kept_out=tuple(
+            PassNote(r.setup_idx, r.signature, r.name, f"{r.code}: {r.message}")
+            for r in rows.values()
+            if r.status in ("blocked", "untested")
+        ),
+    )
+    rows = {
+        k: replace(
+            r, operations=tuple(replace(o, context=context) for o in r.operations)
+        )
+        for k, r in rows.items()
+    }
     return Preview(
         context,
         rows.values(),

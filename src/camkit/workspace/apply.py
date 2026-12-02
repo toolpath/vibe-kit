@@ -1005,8 +1005,8 @@ def _add_tools(
     has_cam: bool,
 ) -> list[ProposedOperation] | str:
     """Make the design's Manufacture data if it has none, add the plan library
-    tools the operations need (by GUID: nothing already there is changed or
-    removed), and bind those operations to them. Why not, as text."""
+    tools the operations need that it lacks (by GUID: nothing already there is
+    changed or removed), and bind those operations to them. Why not, as text."""
     if not has_cam:
         try:
             host.call(
@@ -1024,14 +1024,20 @@ def _add_tools(
         if o.tool.entry is None or not o.tool.guid:
             return f"tool {o.tool.tool_key} has no library entry to add"
         entries.setdefault(o.tool.guid, o.tool.entry)
-    try:
-        host.import_tools(library_json(list(entries.values())), document=document)
-    except FusionError as e:
-        return (
-            f"adding {len(entries)} tool(s) of the plan's library to the document "
-            f"failed ({e.code}): {e.message}"
-        )
+    # A tool an earlier apply added is bound, not imported again: Fusion
+    # rewrites some fields on import, so the host refuses it as a conflict.
     library = host.document_tools()
+    have = {e.get("guid") for e in LibrarySnapshot.of(library.json_bytes).entries}
+    adding = [e for g, e in entries.items() if g not in have]
+    if adding:
+        try:
+            host.import_tools(library_json(adding), document=document)
+        except FusionError as e:
+            return (
+                f"adding {len(adding)} tool(s) of the plan's library to the document "
+                f"failed ({e.code}): {e.message}"
+            )
+        library = host.document_tools()
     live = LibrarySnapshot.of(library.json_bytes).entries
     out: list[ProposedOperation] = []
     for o in todo:
@@ -1919,9 +1925,10 @@ def _write_notes(
     outcomes: Mapping[str, ApplyOutcome],
 ) -> list[str]:
     """Replace the kit's notes in the setup: one per pass with no operation
-    (unsupported, or failed in tp-rs) and one per operation Fusion refused
-    (its record failed with nothing left). Notes of passes that now apply
-    go. Lines for the setup's outcome."""
+    (unsupported, or failed in tp-rs), one per operation Fusion refused (its
+    record failed with nothing left) and one per operation Fusion does not have
+    whose pass the preview blocked or left untested. Notes of passes that now
+    apply go. Lines for the setup's outcome."""
     ctx = run.ctx
     notes: list[Note] = [
         Note(
@@ -1931,12 +1938,18 @@ def _write_notes(
         )
         for n in ctx.pass_notes
     ]
+    kept_out = {n.signature: n.text for n in ctx.kept_out}
     for slot in ctx.slots:
         row = run.state.mutation(ctx.key(slot.pass_key, slot.setup_idx))
         refused = None if row is None else _dict(_dict(row.verified).get("refused"))
-        if row is None or row.state != "failed" or row.native_ids or not refused:
+        if row is not None and row.state == "failed" and not row.native_ids and refused:
+            why = f"{refused.get('code')}: {refused.get('message')}"
+        elif (row is None or not row.native_ids) and (
+            held := kept_out.get(slot.pass_key.partition("#")[0])
+        ):
+            why = held
+        else:
             continue
-        why = f"{refused.get('code')}: {refused.get('message')}"
         notes.append(
             Note(
                 ctx.logical_id(f"{slot.pass_key}{NOTE_SUFFIX}", slot.setup_idx),

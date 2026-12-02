@@ -527,6 +527,47 @@ def test_a_refused_operation_gets_a_note_until_it_applies(
     assert not host.notes
 
 
+def _wall_notes(host: ExecHost) -> list[str]:
+    return [
+        n.text
+        for n in host.notes.values()
+        if n.attributes["logical_id"].endswith(f"/{WALL}#1#note")
+    ]
+
+
+def test_an_untested_pass_gets_a_note_until_it_is_allowed(
+    state: WorkspaceState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Review r6: a pass kept out before apply left nothing in the CAM tree.
+    monkeypatch.setattr(
+        preview_module, "TESTED_KINDS", passes_module.TESTED_KINDS - {"wall"}
+    )
+    host = ExecHost()
+    apply_proposals(host, state, preview(host, state))
+    [text] = _wall_notes(host)
+    assert text.startswith("5 FinishWall") and "was not made in Fusion" in text
+    assert "untested_strategy" in text
+    assert not [o for o in host.ops.values() if o.name.startswith("5 FinishWall")]
+    apply_proposals(host, state, preview(host, state), allow_untested=("wall",))
+    assert not _wall_notes(host)
+    host.op_named("5 FinishWall")
+
+
+def test_a_pass_blocked_by_a_missing_tool_keeps_its_note_on_a_partial_apply(
+    state: WorkspaceState,
+) -> None:
+    host = ExecHost()
+    pv = preview(host, state, presets={"wallFinish": ("No such preset",)})
+    assert pv.pass_(WALL).code == "missing_tool"
+    apply_proposals(host, state, pv)
+    [text] = _wall_notes(host)
+    assert "was not made in Fusion: missing_tool: " in text
+    # A subset again, as the fix round applies: the note stays.
+    floor = [o for o in pv.ready if o.kind == "floor"]
+    apply_proposals(host, state, floor)
+    assert len(_wall_notes(host)) == 1
+
+
 def _tree_names(host: ExecHost, setup_id: int) -> list[str]:
     notes = {n.operation_id: n.name for n in host.notes.values()}
     return [

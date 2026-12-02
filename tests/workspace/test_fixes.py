@@ -302,6 +302,58 @@ def test_a_reverted_pass_is_generated_again(state: WorkspaceState) -> None:
     assert [g.pass_key for g in out.regenerated] == [row.pass_key]
 
 
+def test_a_fix_still_generating_at_the_deadline_is_kept_and_not_judged(
+    state: WorkspaceState,
+) -> None:
+    # Review r6: a timeout read as "the message stayed", so the old values
+    # were written back while Fusion was still generating.
+    host = ExecHost()
+    host.flags["5 FinishWall"] = lambda op: (False, COLLISION)
+    report = _applied(host, state)
+    host.slow.add("5 FinishWall")
+    edits, launches = host.count("cam_edit_operation"), host.count("cam_generate")
+    ticks = iter(range(100))
+    out = fix_flagged(
+        host,
+        state,
+        report,
+        make_preview(host, state),
+        timeout_s=5,
+        poll_s=1,
+        clock=lambda: float(next(ticks)),
+        sleep=lambda s: None,
+    )
+    [row] = [r for r in out if r.pass_key.startswith(WALL)]
+    assert row.outcome == "undecided" and "still generating after 5 s" in row.detail
+    assert row.changes
+    op = host.op_named("5 FinishWall")
+    assert op.params["entry_radius"]["expression"] == "0.1 mm"
+    assert host.count("cam_edit_operation") == edits + 1  # the fix, no write-back
+    assert host.count("cam_generate") == launches + 1
+    assert out.regenerated is None
+    assert "undecided=1" in out.summary()
+
+
+def test_a_fix_in_a_design_given_its_tools_does_not_add_them_again(
+    state: WorkspaceState,
+) -> None:
+    # Review r6: the fix re-applied a preview whose tools were still pending,
+    # so it imported them again and the host refused it as a conflict.
+    host = ExecHost(library=b'{"data": []}')
+    host.cam = False
+    host.flags["5 FinishWall"] = _leads_clear
+    pv = make_preview(host, state)
+    assert all(o.tool.pending for o in pv.ready)
+    res = apply_proposals(host, state, pv)
+    for name, value in LEADS.items():
+        host.op_named("5 FinishWall").params[name] = _reading(value)
+    report = generate_and_verify(host, state, res, poll_s=0)
+    out = fix_flagged(host, state, report, pv, poll_s=0)
+    [row] = [r for r in out if r.pass_key.startswith(WALL)]
+    assert row.outcome == "cleared", row.line()
+    assert host.count("kit_tool_library_import") == 1
+
+
 def test_a_fix_never_creates_an_operation_that_was_not_made(
     state: WorkspaceState, monkeypatch: pytest.MonkeyPatch
 ) -> None:

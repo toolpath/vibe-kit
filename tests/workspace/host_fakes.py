@@ -383,6 +383,8 @@ class ExecHost:
         self.flags: dict[str, Callable[[FakeOp], tuple[bool, str | None]]] = {}
         """Operation name prefix -> (has a path, warning) once generated, from
         its parameters: Fusion's verdict on it."""
+        self.slow: set[str] = set()
+        """Operation name prefixes that stay generating on every poll."""
 
     # -- fault injection -----------------------------------------------------
 
@@ -669,19 +671,25 @@ class ExecHost:
     def import_tools(
         self, library_json: bytes | str, *, document: DocumentHandle | str
     ) -> ToolImport:
-        """Add the tools whose GUID the library lacks, like the host."""
+        """Add the tools whose GUID the library lacks, like the host: a GUID
+        present with other JSON is a conflict, and an added tool's ``GRADE``
+        is rewritten as Fusion does."""
         self.calls.append("kit_tool_library_import")
         self._guard(document)
         if not self.cam:
             raise FusionError("no_cam_product", "This document has no CAM product.")
         text = library_json if isinstance(library_json, str) else library_json.decode()
         have = json.loads(self.library)
-        guids = {t.get("guid") for t in have["data"]}
+        stored = {t.get("guid"): t for t in have["data"]}
         rows: list[dict[str, object]] = []
         for i, tool in enumerate(json.loads(text)["data"]):
-            status = "present" if tool["guid"] in guids else "added"
+            status = "present" if tool["guid"] in stored else "added"
+            if status == "present" and stored[tool["guid"]] != tool:
+                raise FusionError(
+                    "tool_conflict", f"Tool {tool['guid']} is present with other JSON"
+                )
             if status == "added":
-                have["data"].append(tool)
+                have["data"].append({**tool, "GRADE": "Mill Generic"})
             index = [t.get("guid") for t in have["data"]].index(tool["guid"])
             rows.append(
                 {
@@ -749,6 +757,9 @@ class ExecHost:
             if isinstance(asked, str):
                 if asked not in self.generations:
                     raise FusionError("host_error", f"No generation {asked}")
+                name = self.ops[self.generations[asked]].name
+                if any(name.startswith(p) for p in self.slow):
+                    return {"handle": asked, "completed": False}
                 self._finish(self.generations.pop(asked))
                 return {"handle": asked, "completed": True}
             return {"handle": None, "completed": True}
