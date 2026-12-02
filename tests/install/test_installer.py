@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from collections.abc import Callable
 from dataclasses import replace
@@ -580,6 +581,29 @@ def test_a_failed_setup_puts_a_linked_skill_folder_back_as_a_link(kit: Kit) -> N
     with pytest.raises(RuntimeError):
         kit.setup("0.2.0")
     assert target.is_symlink()
+
+
+def test_links_inside_a_skill_folder_are_backed_up_and_restored_as_links(
+    kit: Kit,
+) -> None:
+    kit.setup("0.1.0")
+    target = _skill(kit, "codex").parent
+    elsewhere = kit.tmp / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "notes.md").write_text("mine")
+    (target / "linked").symlink_to(elsewhere, target_is_directory=True)
+    (target / "dangling").symlink_to(kit.tmp / "gone")
+    kit.raise_at = "launcher"
+    with pytest.raises(RuntimeError):
+        kit.setup("0.2.0")
+    for name, to in (("linked", elsewhere), ("dangling", kit.tmp / "gone")):
+        assert (target / name).is_symlink()
+        assert Path(os.readlink(target / name)) == to
+    assert (elsewhere / "notes.md").read_text() == "mine"
+
+    kit.raise_at = None
+    kit.setup("0.2.0")  # a dangling link no longer fails the backup
+    assert "Kit 0.2.0" in _skill(kit, "claude").read_text()
 
 
 def test_a_link_is_recorded_not_copied_and_a_junction_counts_as_a_link(

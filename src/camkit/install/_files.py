@@ -93,13 +93,16 @@ def remove(path: Path) -> None:
         shutil.rmtree(path)
 
 
-def copy_tree(src: Path, dst: Path) -> None:
-    """Copy ``src`` to a new ``dst``, skipping caches."""
+def copy_tree(src: Path, dst: Path, *, symlinks: bool = False) -> None:
+    """Copy ``src`` to a new ``dst``, skipping caches.
+
+    With ``symlinks`` the links inside are copied as links, not followed.
+    """
     shutil.copytree(
         src,
         dst,
         ignore=shutil.ignore_patterns(*IGNORED_NAMES, "*.pyc"),
-        symlinks=False,
+        symlinks=symlinks,
     )
 
 

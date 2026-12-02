@@ -235,7 +235,7 @@ def _take_backups(layout: Layout, targets: list[Path]) -> tuple[Backup, ...]:
             continue
         copy = layout.backup_dir / str(i)
         if target.is_dir():
-            copy_tree(target, copy)
+            copy_tree(target, copy, symlinks=True)
         else:
             shutil.copy2(target, copy)
         backups.append(Backup(target, copy))
