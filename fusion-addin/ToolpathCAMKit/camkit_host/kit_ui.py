@@ -84,7 +84,7 @@ def start(folder: Path, record: Record) -> None:
     session = _Session(folder, record)
     _session = session
     app.registerCustomEvent(constants.SETUP_EVENT_ID).add(_keep(_SetupEvents()))
-    _add_toolbar(app.userInterface, session)
+    _safely("toolbar not added", lambda: _add_toolbar(app.userInterface, session))
     _safely("setup check failed", lambda: _offer(session, again=False))
 
 
@@ -189,7 +189,7 @@ def _add_panel(
     tab = workspace.toolbarTabs.itemById(tab_id) if workspace is not None else None
     if tab is None:
         return
-    panel_id = f"{constants.PANEL_ID}.{workspace_id}"
+    panel_id = f"{constants.PANEL_ID}_{workspace_id}"
     old = tab.toolbarPanels.itemById(panel_id)
     if old is not None:
         old.deleteMe()

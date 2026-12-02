@@ -7,6 +7,7 @@ from __future__ import annotations
 import contextlib
 import importlib
 import importlib.util
+import re
 import subprocess
 import sys
 import threading
@@ -696,3 +697,14 @@ def test_a_second_copy_starts_no_bridge_but_keeps_the_toolbar(
     with _run_entry(tmp_path, monkeypatch, files) as module:
         assert module("lifecycle").started == bridge
         assert module("kit_ui").started == ["toolbar"]
+
+
+def test_command_and_panel_ids_are_ones_fusion_accepts() -> None:
+    """Live 2026-12-02: Fusion refused a command id with a dot ("invalid id")."""
+    text = (ADDIN_SOURCE / "camkit_host" / "constants.py").read_text(encoding="utf-8")
+    ids = re.findall(r'^(?:PANEL|\w+_COMMAND)_ID = "([^"]*)"$', text, flags=re.M)
+    assert len(ids) == 4, ids
+    assert all(re.fullmatch(r"[A-Za-z0-9_]+", i) for i in ids), ids
+    # The panel's id in each workspace is built from PANEL_ID: no dot there either.
+    shell = (ADDIN_SOURCE / "camkit_host" / "kit_ui.py").read_text(encoding="utf-8")
+    assert 'f"{constants.PANEL_ID}_{workspace_id}"' in shell
