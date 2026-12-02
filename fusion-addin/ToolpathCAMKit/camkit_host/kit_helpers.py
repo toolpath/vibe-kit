@@ -482,13 +482,23 @@ class Kit:
         clock: Callable[[], float] = time.monotonic,
         pump_events: Callable[[], None] | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        document: adsk.core.Document | None = None,
+        active: Callable[[adsk.core.Document], bool] | None = None,
+        bind: Callable[[adsk.core.Document], None] | None = None,
     ) -> None:
+        """``cam`` and ``design`` look up the products of ``document``, the
+        document this kit is bound to; ``active`` says whether a document is
+        still Fusion's active one, and ``bind`` points the lookups at another
+        document (``open_document``)."""
         self._deadline = deadline
         self._cam = cam
         self._design = design
         self._clock = clock
         self._pump_events = pump_events
         self._sleep = sleep
+        self._document = document
+        self._active = active
+        self._bind = bind
 
     def __repr__(self) -> str:
         return "<kit helpers: camkit api search kit>"
@@ -499,21 +509,38 @@ class Kit:
         """Seconds left before this call's ``timeout_s`` stops it."""
         return self._deadline - self._clock()
 
-    def _check(self) -> None:
+    def _check_time(self) -> None:
         if self._clock() >= self._deadline:
             raise CallTimeout("the call's timeout_s passed")
+
+    def _check_document(self) -> None:
+        doc, active = self._document, self._active
+        if doc is None or active is None or active(doc):
+            return
+        name = getattr(doc, "name", "") or "the document"
+        raise KitError(
+            "document_switched",
+            "The active document changed while this call waited; nothing more ran. "
+            f"Activate {name} and run it again.",
+        )
+
+    def _check(self) -> None:
+        self._check_time()
+        self._check_document()
 
     def pump(self, timeout_s: float = 0.1) -> None:
         """Let Fusion process pending UI and background events for
         ``timeout_s`` seconds (use instead of ``time.sleep`` while waiting on
         Fusion) [11]. ``adsk.doEvents()`` can raise ``SystemError`` mid-wait;
         this catches it and keeps going. Stops with ``CallTimeout`` at the
-        call's own timeout."""
+        call's own timeout, and with ``KitError("document_switched")`` when
+        another document became active while it waited."""
         until = self._clock() + max(0.0, timeout_s)
         while True:
             self._check()
             with contextlib.suppress(SystemError):
                 (self._pump_events or adsk.doEvents)()
+            self._check_document()
             if self._clock() >= until:
                 return
             self._sleep(_PUMP_SLEEP_S)
@@ -662,6 +689,8 @@ class Kit:
         cam = self._cam()
         if cam is not None:
             return cam
+        # Activating the workspace acts on the active document, not the bound one.
+        self._check_document()
         ui = adsk.core.Application.get().userInterface
         workspace = ui.workspaces.itemById(_MANUFACTURE)
         if workspace is None or not workspace.activate():
@@ -680,7 +709,8 @@ class Kit:
         the hub loads; this retries for up to ``timeout_s``. The opened
         document is activated (workspace switches fail until it is). Use a
         ``mode='write'`` call; ``doc`` and ``design`` in this call still name
-        the document that was active when it started."""
+        the document that was active when it started, while the ``kit``
+        helpers work on the opened one from here on."""
         app = adsk.core.Application.get()
         until = self._clock() + max(0.0, min(timeout_s, self.remaining()))
         last = ""
@@ -700,6 +730,9 @@ class Kit:
         document = app.documents.open(found, True)
         if document is None:
             raise KitError("open_failed", f"Fusion did not open {file_id!r}")
+        self._document = document
+        if self._bind is not None:
+            self._bind(document)
         document.activate()
         return document
 
@@ -997,7 +1030,7 @@ class Kit:
         mismatched: dict[str, JSON] = {}
         order = sorted(values, key=lambda n: (_rank(params, n, values[n]), n))
         for name in order:
-            self._check()
+            self._check_time()
             p = params.itemByName(name)
             if p is None:
                 known = known if known is not None else _names(params)
@@ -1128,7 +1161,7 @@ class Kit:
         nodes += list(_count_items(cam.allOperations) or [])
         users: list[str] = []
         for node in nodes:
-            self._check()
+            self._check_time()
             for selected in _selected_entities(node):
                 if keys & _entity_keys(selected):
                     users.append(str(_get(node, "name")))

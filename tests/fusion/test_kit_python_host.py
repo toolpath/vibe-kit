@@ -326,12 +326,35 @@ class World:
         )
 
 
+@dataclass(eq=False)
+class FDoc:
+    """A document with its own CAM world; ``activate`` makes it the active one."""
+
+    name: str
+    world: World
+    isModified: bool = False
+    isSaved: bool = True
+
+    @property
+    def products(self) -> SimpleNamespace:
+        return SimpleNamespace(itemByProductType=self._product)
+
+    def _product(self, kind: str) -> object:
+        if kind == "CAMProductType" and self.world.has_cam:
+            return self.world.cam()
+        raise RuntimeError(f"no {kind}")  # as Fusion does for an absent product
+
+    def activate(self) -> bool:
+        application().activeDocument = self
+        return True
+
+
 @dataclass
 class Py:
     kp: ModuleType
     helpers: ModuleType
     world: World
-    doc: SimpleNamespace
+    doc: FDoc
 
     def run(self, code: str, **kw: object) -> tuple[bool, dict[str, object]]:
         out = self.kp.kit_python(code, **kw)
@@ -372,12 +395,23 @@ def py(monkeypatch: pytest.MonkeyPatch) -> Iterator[Py]:
         _castable(cam_ns, "CadObjectParameterValue", FCad)
         _castable(cam_ns, "StringParameterValue", FString)
         _castable(cam_ns, "CadContours2dParameterValue")
+        cam_ns.CAM.cast = lambda v: v
+        cast(MagicMock, sys.modules["adsk.fusion"]).Design.cast = lambda v: v
         cam_ns.FloatParameterValueTypes.LengthValueType = 1
         cam_ns.AutomaticGenerationModes.SkipGeneration = 1
         world = World()
-        doc = SimpleNamespace(name="Plate", isModified=False, isSaved=True)
+        doc = FDoc("Plate", world)
         app = application()
         app.activeDocument = doc
+
+        def active_world() -> World | None:
+            active = app.activeDocument
+            return active.world if isinstance(active, FDoc) else None
+
+        def handle(doc: FDoc | None = None) -> str | None:
+            doc = doc if doc is not None else app.activeDocument
+            return f"session:{doc.name}" if isinstance(doc, FDoc) else None
+
         app.userInterface = SimpleNamespace(activeCommand="SelectCommand")
 
         def ok(payload: object = None) -> dict[str, object]:
@@ -391,7 +425,9 @@ def py(monkeypatch: pytest.MonkeyPatch) -> Iterator[Py]:
             "_common": {"ok": ok, "error": error, "design": lambda: None},
             "_cam_common": {
                 "get_cam": lambda sync=False: (
-                    (world.cam(), None) if world.has_cam else (None, "no CAM")
+                    (w.cam(), None)
+                    if (w := active_world()) is not None and w.has_cam
+                    else (None, "no CAM")
                 ),
                 "walk_cam_tree": lambda cam: [
                     SimpleNamespace(
@@ -402,7 +438,7 @@ def py(monkeypatch: pytest.MonkeyPatch) -> Iterator[Py]:
                     for o in world.ops
                 ],
             },
-            "_write_guard": {"document_handle": lambda doc=None: "session:test"},
+            "_write_guard": {"document_handle": handle},
         }
         for leaf, members in modules.items():
             m = types.ModuleType(f"{base}.{leaf}")
@@ -834,6 +870,61 @@ def test_cam_and_documents(py: Py) -> None:
     app.documents = SimpleNamespace(open=lambda f, visible: opened)
     assert kit.open_document("urn:x") is opened and len(tries) == 3
     opened.activate.assert_called_once()
+
+
+def test_cam_stops_when_another_document_is_active(py: Py) -> None:
+    py.world.has_cam = False
+    activated: list[str] = []
+
+    def item_by_id(ident: str) -> SimpleNamespace:
+        return SimpleNamespace(activate=lambda: activated.append(ident))
+
+    application().userInterface = SimpleNamespace(
+        workspaces=SimpleNamespace(itemById=item_by_id)
+    )
+    kit = py.kit(document=py.doc, active=lambda d: False)
+    with pytest.raises(py.helpers.KitError) as e:
+        kit.cam()  # type: ignore[attr-defined]
+    assert e.value.code == "document_switched" and activated == []
+
+
+def test_a_wait_across_a_document_switch_stops_the_code(py: Py) -> None:
+    other = FDoc("Bracket", World())
+    sys.modules["adsk"].doEvents = other.activate  # type: ignore[attr-defined]
+    ok, out = py.run("kit.pump(0)\ndoc.isModified = True", mode="write")
+    assert not ok and out["code"] == "python_error"
+    error = _error(out)
+    assert error["kit_code"] == "document_switched"
+    assert "Activate Plate" in str(error["message"])
+    assert py.doc.isModified is False
+
+
+def test_kit_lookups_stay_on_the_starting_document(py: Py) -> None:
+    py.world.add_op(py.world.add_setup("Top"), "Rough")
+    other = FDoc("Bracket", World())
+    other.world.add_setup("Other")
+    sys.modules["adsk"].other = other  # type: ignore[attr-defined]
+    ok, out = py.run(
+        "adsk.other.activate()\n"
+        "result = [kit.setup('Top').name, [o.name for o in kit.operations()]]",
+        mode="write",
+    )
+    assert ok and out["result"] == ["Top", ["Rough"]]
+
+
+def test_kit_follows_a_document_it_opens(py: Py) -> None:
+    other = FDoc("Bracket", World())
+    other.world.add_op(other.world.add_setup("Other"), "Drill")
+    app = application()
+    app.data = SimpleNamespace(findFileById=lambda file_id: "file")
+    app.documents = SimpleNamespace(open=lambda found, visible: other)
+    ok, out = py.run(
+        "kit.open_document('urn:x')\nkit.pump(0)\n"
+        "result = [doc.name, kit.setup('Other').name, "
+        "[o.name for o in kit.operations()]]",
+        mode="write",
+    )
+    assert ok and out["result"] == ["Plate", "Other", ["Drill"]]
 
 
 def test_mark_owned_reads_back(py: Py) -> None:

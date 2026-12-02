@@ -492,6 +492,42 @@ def _active_command(ui: adsk.core.UserInterface | None) -> str:
     return _safe(lambda: str(ui.activeCommand) if ui is not None else "", "")
 
 
+class _Bound:
+    """The products of the document ``kit`` works on, not of whichever
+    document is active when a helper runs."""
+
+    def __init__(self, doc: adsk.core.Document | None) -> None:
+        self.doc = doc
+
+    def bind(self, doc: adsk.core.Document) -> None:
+        self.doc = doc
+
+    def _product(self, kind: str) -> adsk.core.Product | None:
+        doc = self.doc
+        # itemByProductType raises (not None) when the product is absent.
+        if doc is None:
+            return None
+        return _safe(lambda: doc.products.itemByProductType(kind), None)
+
+    def cam(self) -> adsk.cam.CAM | None:
+        return adsk.cam.CAM.cast(self._product("CAMProductType"))
+
+    def design(self) -> adsk.fusion.Design | None:
+        return adsk.fusion.Design.cast(self._product("DesignProductType"))
+
+
+def _is_active(doc: adsk.core.Document) -> bool:
+    """Whether ``doc`` is still Fusion's active document (by session handle;
+    a closed document has none). True when the handles cannot be read."""
+
+    def same() -> bool:
+        guard = upstream.write_guard()
+        handle = guard.document_handle(doc)
+        return handle is not None and handle == guard.document_handle()
+
+    return _safe(same, True)
+
+
 def _failure(code: str, message: str, details: Mapping[str, JSON]) -> ToolResult:
     payload: dict[str, object] = dict(details)
     return refuse(code, message, payload)
@@ -550,7 +586,15 @@ def kit_python(
     cam = find_cam() if doc is not None else None
     before = snapshot(doc, design, cam)
     deadline = started + float(timeout_s)
-    kit = Kit(deadline=deadline, cam=find_cam, design=upstream.common().design)
+    bound = _Bound(doc)
+    kit = Kit(
+        deadline=deadline,
+        cam=bound.cam,
+        design=bound.design,
+        document=doc,
+        active=_is_active,
+        bind=bound.bind,
+    )
     namespace: dict[str, object] = {
         "__name__": "__kit_python__",
         "__builtins__": dict(vars(builtins)),
