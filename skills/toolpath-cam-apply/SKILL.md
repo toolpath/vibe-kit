@@ -6,7 +6,7 @@ description: Apply a Toolpath CAM Kit plan in the Autodesk Fusion document that 
 # Toolpath CAM apply
 
 Toolpath CAM Kit {{CAMKIT_VERSION}}. Run every kit command through the launcher exactly as written:
-`{{CAMKIT}}`. Recipes are in this skill's folder (`<skill>` below), under `recipes/`; read one
+`{{CAMKIT}}`. Recipes are in this skill's folder (`{{CAMKIT_SKILL_DIR}}` below), under `recipes/`; read one
 before running it and pass its absolute path. This skill writes to the user's Fusion document:
 preview first, apply only what the user approved, and never delete, rename or move their setups,
 operations or tools. It is the middle of the order set out in `toolpath-cam-plan` (plan, calculate
@@ -48,7 +48,7 @@ plan skill's recipes (it spends Engine jobs); Fusion writes use `--write`.
 
 ## 3. Preview every pass
 
-`{{CAMKIT}} run --document '<handle>' <skill>/recipes/apply_setup.py --plan <id>` prints one preview
+`{{CAMKIT}} run --document '<handle>' {{CAMKIT_SKILL_DIR}}/recipes/apply_setup.py --plan <id>` prints one preview
 per Fusion setup (`--setup N` for the one holding plan setup N) and writes nothing; it ends "With the
 user's go, rerun with --write." In a script: `preview = job.preview(source, plan.setups[0], plan=plan)`.
 

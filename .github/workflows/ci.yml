@@ -6,6 +6,7 @@ on:
     branches:
       - main
   workflow_dispatch:
+  workflow_call: # the release workflow's gate
 
 permissions:
   contents: read

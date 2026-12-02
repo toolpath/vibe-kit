@@ -402,3 +402,300 @@ def test_addin_handshake_version_must_agree(
     (addin / "camkit_host" / "constants.py").write_text('ADDIN_VERSION = "0.0.9"\n')
     with pytest.raises(bd.BuildError, match="versions disagree"):
         _build(project, addin, tmp_path, FakeNet())
+
+
+# -- the add-in folder (--folder) ----------------------------------------------------
+
+
+def _build_folder(
+    project: Path, addin: Path, tmp_path: Path, *, allow_dirty: bool = False
+) -> bd.Built:
+    return bd.build_folder(
+        addin,
+        tmp_path / "dist",
+        allow_dirty=allow_dirty,
+        project=project,
+        pin=FakeNet().pin(),
+        lock_check=lambda _p: None,
+        wheel_builder=fake_wheel,
+        log=lambda _s: None,
+    )
+
+
+def test_folder_build_writes_the_addin_with_its_kit_and_a_zip(
+    project: Path, addin: Path, tmp_path: Path
+) -> None:
+    built = _build_folder(project, addin, tmp_path)
+    folder = tmp_path / "dist" / "ToolpathCAMKit"
+    assert built.zip_path.name == "toolpath-cam-kit-0.1.0-addin-folder.zip"
+    sha_line = built.zip_path.with_name(built.zip_path.name + ".sha256").read_text()
+    assert sha_line == f"{_sha(built.zip_path.read_bytes())}  {built.zip_path.name}\n"
+    expected = {
+        "ToolpathCAMKit.py",
+        "ToolpathCAMKit.manifest",
+        "camkit_host/__init__.py",
+        "camkit_host/constants.py",
+        "LICENSE-MIT",
+        "LICENSE-APACHE",
+        "THIRD_PARTY_NOTICES.md",
+        "build-manifest.json",
+        "kit/bundle.json",
+        "kit/wheel/toolpath_cam_kit-0.1.0-py3-none-any.whl",
+        "kit/project/pyproject.toml",
+        "kit/project/uv.lock",
+        "kit/project/.python-version",
+        "kit/project/README.md",
+        "kit/project/skills/toolpath-cam-plan/SKILL.md",
+        "kit/project/job-template/shop.example.toml",
+        "kit/LICENSES/fusion-essentials-LICENSE-MIT",
+        "kit/LICENSES/fusion-essentials-LICENSE-APACHE",
+        "kit/LICENSES/fusion-essentials-THIRD_PARTY_NOTICES.md",
+    }
+    on_disk = {
+        p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()
+    }
+    assert on_disk == expected  # no uv binary: the add-in fetches it on first start
+    with zipfile.ZipFile(built.zip_path) as z:
+        assert set(z.namelist()) == {f"ToolpathCAMKit/{n}" for n in expected}
+        for name in expected:
+            assert z.read(f"ToolpathCAMKit/{name}") == (folder / name).read_bytes()
+
+    bundle = json.loads((folder / "kit" / "bundle.json").read_text())
+    wheel = folder / "kit" / "wheel" / "toolpath_cam_kit-0.1.0-py3-none-any.whl"
+    assert bundle["platform"] == "any" and bundle["python_version"] == "3.13.16"
+    assert bundle["wheel"] == {
+        "file": "wheel/toolpath_cam_kit-0.1.0-py3-none-any.whl",
+        "sha256": _sha(wheel.read_bytes()),
+    }
+    pin = FakeNet().pin()
+    assert bundle["uv"] == {
+        "version": "0.13.1",
+        "base_url": pin.base_url,
+        "platforms": {
+            name: {"archive": t.archive, "sha256": t.sha256, "binary": t.binary}
+            for name, t in pin.platforms.items()
+        },
+    }
+    with zipfile.ZipFile(_build(project, addin, tmp_path, FakeNet()).zip_path) as z:
+        zip_bundle = json.loads(z.read("Toolpath CAM Kit 0.1.0/bundle.json"))
+    assert set(bundle) == set(zip_bundle)  # the same keys as the ZIP's
+    assert bundle["licenses"] == sorted(
+        n.removeprefix("kit/") for n in expected if n.startswith("kit/LICENSES/")
+    )
+
+    # Same inputs, same ZIP; a rebuild replaces the folder.
+    (folder / "stale.txt").write_text("")
+    assert _build_folder(project, addin, tmp_path).sha256 == built.sha256
+    assert not (folder / "stale.txt").exists()
+
+
+def test_folder_build_refuses_a_development_addin(
+    project: Path, addin: Path, tmp_path: Path
+) -> None:
+    (addin / ".camkit-dev").write_text("dev\n")
+    with pytest.raises(bd.BuildError, match="development build"):
+        _build_folder(project, addin, tmp_path)
+
+
+def test_the_add_in_reads_the_bundle_the_folder_build_writes(
+    project: Path, addin: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # One shape on both sides: the real uv pin through build_dist's writer into
+    # the add-in's reader.
+    import importlib
+
+    from fusion_fakes import ADDIN_SOURCE, addin_package
+
+    source = bd.Source("0" * 40, None, False, 0, ())
+    checked = bd.Checked(source, "0.1.0", "3.13.16", False, UPSTREAM)
+    raw = bd.bundle_json(
+        checked,
+        "any",
+        ("wheel/toolpath_cam_kit-0.1.0-py3-none-any.whl", "a" * 64),
+        bd.folder_uv(bd.load_uv_pin()),
+        [],
+    )
+    with addin_package(monkeypatch, ADDIN_SOURCE) as package:
+        core = importlib.import_module(f"{package}.camkit_host.bootstrap_core")
+        bundle = core.parse_bundle(json.loads(json.dumps(raw)))
+        assert set(bundle.uv_platforms) == set(bd.LAUNCHERS)
+        plan = core.make_plan(tmp_path / "f", tmp_path / "r", "macos-arm64", bundle)
+    pin = bd.load_uv_pin()
+    mac = pin.platforms["macos-arm64"]
+    assert plan.download.url == f"{pin.base_url}/{mac.archive}"
+    assert (plan.download.sha256, plan.download.member) == (mac.sha256, mac.binary)
+    built = _build_folder(project, addin, tmp_path)
+    with zipfile.ZipFile(built.zip_path) as z:
+        assert set(json.loads(z.read("ToolpathCAMKit/kit/bundle.json"))) == set(raw)
+
+
+# -- the Claude Code plugin (--tree) -------------------------------------------------
+
+
+def _build_tree(project: Path, addin: Path, tmp_path: Path) -> bd.Built:
+    (addin / "camkit_host" / "bootstrap.py").write_text("")
+    return bd.build_tree(
+        addin,
+        tmp_path / "dist",
+        project=project,
+        pin=FakeNet().pin(),
+        lock_check=lambda _p: None,
+        wheel_builder=fake_wheel,
+        log=lambda _s: None,
+    )
+
+
+def test_tree_build_writes_the_plugin_with_the_addin_folder_inside(
+    project: Path, addin: Path, tmp_path: Path
+) -> None:
+    skill = project / "skills" / "toolpath-cam-plan"
+    (skill / "SKILL.md").write_text(
+        "---\nname: toolpath-cam-plan\n---\nKit {{CAMKIT_VERSION}}: `{{CAMKIT}}`, "
+        "`{{CAMKIT_BASH}} run {{CAMKIT_SKILL_DIR}}/recipes/a.py` at {{CAMKIT_PATH}}\n"
+    )
+    (skill / "recipes").mkdir()
+    (skill / "recipes" / "a.py").write_text("print('a')\n")
+    _git(project, "add", "-A")
+    _git(project, "commit", "-q", "-m", "skill")
+    built = _build_tree(project, addin, tmp_path)
+    tree = tmp_path / "dist" / "vibe-kit"
+    assert built.zip_path.name == "vibe-kit-0.1.0.zip"
+    sha_line = built.zip_path.with_name(built.zip_path.name + ".sha256").read_text()
+    assert sha_line == f"{_sha(built.zip_path.read_bytes())}  {built.zip_path.name}\n"
+
+    on_disk = {p.relative_to(tree).as_posix() for p in tree.rglob("*") if p.is_file()}
+    folder = {f"ToolpathCAMKit/{n}" for n in _folder_names()}
+    pins = {
+        "ToolpathCAMKit/kit/uv-pin.macos-arm64",
+        "ToolpathCAMKit/kit/uv-pin.windows-x64",
+    }
+    assert on_disk == folder | pins | {
+        ".claude-plugin/plugin.json",
+        ".claude-plugin/marketplace.json",
+        "hooks/hooks.json",
+        "bin/camkit",
+        "bin/camkit.cmd",
+        "skills/toolpath-cam-plan/SKILL.md",
+        "skills/toolpath-cam-plan/recipes/a.py",
+    }
+    assert (tree / "bin" / "camkit").stat().st_mode & 0o777 == 0o755
+    with zipfile.ZipFile(built.zip_path) as z:
+        assert {n.split("/")[0] for n in z.namelist()} == {"vibe-kit"}
+        assert set(z.namelist()) == {f"vibe-kit/{n}" for n in on_disk}
+        modes = {i.filename: (i.external_attr >> 16) & 0o777 for i in z.infolist()}
+        assert all(i.create_system == 3 for i in z.infolist())
+    assert modes["vibe-kit/bin/camkit"] == 0o755
+    assert modes["vibe-kit/bin/camkit.cmd"] == 0o755
+    assert modes["vibe-kit/ToolpathCAMKit/ToolpathCAMKit.py"] == 0o644
+
+    # The add-in folder inside is the --folder build's, plus the uv pins.
+    _build_folder(project, addin, tmp_path / "f")
+    alone = tmp_path / "f" / "dist" / "ToolpathCAMKit"
+    for name in _folder_names():
+        assert (tree / "ToolpathCAMKit" / name).read_bytes() == (
+            alone / name
+        ).read_bytes()
+
+    plugin = json.loads((tree / ".claude-plugin" / "plugin.json").read_text())
+    assert plugin["name"] == "vibe-kit" and plugin["version"] == "0.1.0"
+    assert plugin["author"] == {"name": "Toolpath"} and plugin["description"]
+    market = json.loads((tree / ".claude-plugin" / "marketplace.json").read_text())
+    assert market["name"] == "vibe-kit" and market["owner"]["name"] == "Toolpath"
+    assert [(p["name"], p["source"]) for p in market["plugins"]] == [("vibe-kit", "./")]
+    hooks = json.loads((tree / "hooks" / "hooks.json").read_text())["hooks"]
+    [start] = hooks["SessionStart"]
+    assert start["matcher"] == "startup"
+    assert [h["command"] for h in start["hooks"]] == [
+        'chmod +x "${CLAUDE_PLUGIN_ROOT}/bin/camkit"'
+    ]
+
+    camkit = (tree / "bin" / "camkit").read_text()
+    assert "version='0.1.0'" in camkit and "@CAMKIT_VERSION@" not in camkit
+    cmd = (tree / "bin" / "camkit.cmd").read_bytes()
+    assert b"@CAMKIT_VERSION@" not in cmd and cmd.count(b"\r\n") == cmd.count(b"\n")
+    rendered = (tree / "skills" / "toolpath-cam-plan" / "SKILL.md").read_text()
+    assert "{{CAMKIT" not in rendered
+    assert (
+        "Kit 0.1.0: `camkit`, `camkit run ${CLAUDE_SKILL_DIR}/recipes/a.py` at "
+        "$HOME/Library/Application Support/Toolpath/CAMKit/bin/camkit"
+    ) in rendered
+    # The add-in folder keeps the unrendered source, which setup renders for Codex.
+    assert (
+        "{{CAMKIT}}"
+        in (
+            tree / "ToolpathCAMKit/kit/project/skills/toolpath-cam-plan/SKILL.md"
+        ).read_text()
+    )
+
+
+def _folder_names() -> set[str]:
+    return {
+        "ToolpathCAMKit.py",
+        "ToolpathCAMKit.manifest",
+        "camkit_host/__init__.py",
+        "camkit_host/constants.py",
+        "camkit_host/bootstrap.py",
+        "LICENSE-MIT",
+        "LICENSE-APACHE",
+        "THIRD_PARTY_NOTICES.md",
+        "build-manifest.json",
+        "kit/bundle.json",
+        "kit/wheel/toolpath_cam_kit-0.1.0-py3-none-any.whl",
+        "kit/project/pyproject.toml",
+        "kit/project/uv.lock",
+        "kit/project/.python-version",
+        "kit/project/README.md",
+        "kit/project/skills/toolpath-cam-plan/SKILL.md",
+        "kit/project/skills/toolpath-cam-plan/recipes/a.py",
+        "kit/project/job-template/shop.example.toml",
+        "kit/LICENSES/fusion-essentials-LICENSE-MIT",
+        "kit/LICENSES/fusion-essentials-LICENSE-APACHE",
+        "kit/LICENSES/fusion-essentials-THIRD_PARTY_NOTICES.md",
+    }
+
+
+def test_the_uv_pins_for_the_shell_agree_with_bundle_json(
+    project: Path, addin: Path, tmp_path: Path
+) -> None:
+    _build_tree(project, addin, tmp_path)
+    kit = tmp_path / "dist" / "vibe-kit" / "ToolpathCAMKit" / "kit"
+    uv = json.loads((kit / "bundle.json").read_text())["uv"]
+    pins = sorted(p.name for p in kit.glob("uv-pin.*"))
+    assert pins == [f"uv-pin.{name}" for name in sorted(uv["platforms"])]
+    for name, target in uv["platforms"].items():
+        lines = (kit / f"uv-pin.{name}").read_text().split("\n")
+        assert lines == [
+            f"{uv['base_url']}/{target['archive']}",
+            target["sha256"],
+            target["binary"],
+            "",
+        ]
+    # The real pin, as the release build writes it.
+    for name, data in bd.uv_pin_files(bd.load_uv_pin()).items():
+        url, sha, _member = data.decode().splitlines()
+        assert url.startswith("https://") and re.fullmatch("[0-9a-f]{64}", sha), name
+        assert (
+            url.rsplit("/", 2)[-2] == bd.load_uv_pin().version
+        )  # bin/camkit's uv folder
+
+
+def test_tree_build_refuses_an_addin_without_the_bootstrap(
+    project: Path, addin: Path, tmp_path: Path
+) -> None:
+    with pytest.raises(bd.BuildError, match=r"bootstrap\.py"):
+        bd.build_tree(
+            addin,
+            tmp_path / "dist",
+            project=project,
+            pin=FakeNet().pin(),
+            lock_check=lambda _p: None,
+            wheel_builder=fake_wheel,
+            log=lambda _s: None,
+        )
+
+
+def test_tree_is_exclusive_with_the_other_builds() -> None:
+    with pytest.raises(SystemExit):
+        bd.main(["--tree", "--folder", "--addin", "a", "--out", "b"])
+    with pytest.raises(SystemExit):
+        bd.main(["--tree", "--platform", "macos-arm64", "--addin", "a", "--out", "b"])

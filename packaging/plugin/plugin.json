@@ -1,0 +1,6 @@
+{
+  "name": "vibe-kit",
+  "version": "@CAMKIT_VERSION@",
+  "description": "Toolpath CAM Kit: plan the part open in Autodesk Fusion with the Toolpath Engine, apply the plan as native Fusion operations, and check its motion.",
+  "author": {"name": "Toolpath"}
+}

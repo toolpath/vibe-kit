@@ -7,7 +7,7 @@ description: Answer questions about the part open in Autodesk Fusion and plan it
 
 Toolpath CAM Kit {{CAMKIT_VERSION}}. Run every kit command through the launcher exactly as written:
 `{{CAMKIT}}`. It works from any folder and needs no files in the user's project. Recipes are in this
-skill's folder (`<skill>` below), under `recipes/`; read one before writing a script, and pass its
+skill's folder (`{{CAMKIT_SKILL_DIR}}` below), under `recipes/`; read one before writing a script, and pass its
 absolute path. The companion skills `toolpath-cam-apply` and `toolpath-cam-verify` are installed
 next to this skill's folder.
 
@@ -18,7 +18,7 @@ never tell the user it cannot be done before trying the API.
 ## The whole job, in order
 
 For "plan this part and load it into Fusion, then check it". Every recipe runs as
-`{{CAMKIT}} run --document '<handle>' <skill>/recipes/<name>.py [flags]`.
+`{{CAMKIT}} run --document '<handle>' {{CAMKIT_SKILL_DIR}}/recipes/<name>.py [flags]`.
 
 1. `context --json`, then `workspace --document '<handle>' --json` (§1, §2). Planning needs a saved
    design: a STEP file opens unsaved, so ask the user to save it to a project first.
@@ -43,7 +43,7 @@ that go (§6).
 For "what's open?", "which body is selected?" or "does it have CAM?", run `{{CAMKIT}} context --json`.
 It reads the active document, selection, eligible single-solid targets and the `document` handle.
 It creates no workspace, calls no Engine and needs no API key. Answer from it and stop.
-For tools and face counts, run `{{CAMKIT}} run <skill>/recipes/inspect_open_part.py --faces`
+For tools and face counts, run `{{CAMKIT}} run {{CAMKIT_SKILL_DIR}}/recipes/inspect_open_part.py --faces`
 (also local and read-only). `{{CAMKIT}} doctor` checks the install, add-in and key without spending.
 
 ## 2. Planning: create or resume the job workspace
@@ -70,9 +70,9 @@ PY
 
 stderr shows `saved recipe: <path>`. Rerun with `{{CAMKIT}} run --document '<handle>' '<path>' [args]`
 and give the user that path. An edited body is saved beside the old one, so every version reruns.
-To start from a skill recipe: `{{CAMKIT}} run --document '<handle>' --save-as plan_top_first.py - [args] < <skill>/recipes/plan_top_first.py`.
+To start from a skill recipe: `{{CAMKIT}} run --document '<handle>' --save-as plan_top_first.py - [args] < {{CAMKIT_SKILL_DIR}}/recipes/plan_top_first.py`.
 In PowerShell, pipe a here-string instead: `@'...'@ | {{CAMKIT}} run --document '<handle>' --save-as plan_top.py -`.
-STEP-only work runs without a document: `{{CAMKIT}} run <skill>/recipes/analyze_step.py part.step`.
+STEP-only work runs without a document: `{{CAMKIT}} run {{CAMKIT_SKILL_DIR}}/recipes/analyze_step.py part.step`.
 
 Recipes: `inspect_open_part.py` (live, no Engine), `part_box.py` (the part's size and placement),
 `tool_libraries.py` (Fusion's tool libraries; read one), `analyze_step.py` (STEP only),
@@ -100,7 +100,7 @@ workspace has none. Fields, units and a starter file: `references/shop-inputs.md
 write their values to `shop.toml` and show them the file. `job.shop_inputs(source).missing_for("constrained_plan")`
 lists what is missing; `plan_top_first.py` stops before any Engine call while something is.
 
-- **Size and placement.** `{{CAMKIT}} run --document '<handle>' <skill>/recipes/part_box.py` prints
+- **Size and placement.** `{{CAMKIT}} run --document '<handle>' {{CAMKIT_SKILL_DIR}}/recipes/part_box.py` prints
   the body's box in part mm (the frame `[stock]` is written in) and in world mm (the frame `[frame]`
   is written in), the Engine's box once the analysis is recorded, and `Capture.summary()` also
   prints the part-to-world placement. It is free and gives facts only. Show the numbers and ask for
@@ -109,7 +109,7 @@ lists what is missing; `plan_top_first.py` stops before any Engine call while so
 - **Tool library.** A part opened from STEP has no tools in its document, so `[library]` is needed:
   without it the plan stops with `choose_library` before anything is spent. Only when
   `inspect_open_part.py` shows tools in the document can `[library]` be left out. Find libraries
-  with `<skill>/recipes/tool_libraries.py` (`--find TEXT` matches a name or URL; `--location
+  with `{{CAMKIT_SKILL_DIR}}/recipes/tool_libraries.py` (`--find TEXT` matches a name or URL; `--location
   local|cloud|hub|fusion`), read one with `--url URL` (tool count, number, type, diameter), show the
   user and ask which. Then write `[library]` with `source = "fusion_library"` and its `url`.
   `plan_top_first.py` reads the library first and prints `tool library: <name>, N tool(s)`.
@@ -285,7 +285,7 @@ Scripts and `--json` commands report a stable `code` (and `choices` when there i
 | `choose_library`, `empty_tool_library`, `library_unreadable`, `library_not_found`, `invalid_crib` | Nothing was spent. The document has no usable tools or the named library cannot be used: `choose_library` lists Fusion's libraries (location, name, url). Ask which, check it with `tool_libraries.py --url`, and set `[library]`. |
 | `choose_plan`, `no_recorded_plan`, `unknown_plan` | Several plans are recorded, none is, or the id is unknown: show the listed plans and ask which; pass `--plan <id>`. Plan first when none is recorded. |
 | `plan_report_changed` | The plan was made before a direction was added to the part. Plan again (metered; ask). |
-| `missing_api_key` | Ask the user to run `{{CAMKIT}} auth set` in their own terminal (private prompt) or set `TOOLPATH_API_KEY` (the way for an unattended run). Never ask for the key in chat. |
+| `missing_api_key` | Never read, ask for or store the key yourself: the user sets it in Fusion (Toolpath CAM Kit > Set API key) or with `{{CAMKIT}} auth set` in their own terminal (private prompt), or sets `TOOLPATH_API_KEY` for an unattended run. |
 | 401 (`AuthError`) | Key invalid, revoked or expired: same as above. |
 | 402 (`PaymentError`) | Credits, quota or spend limit: tell the user; do not retry. |
 | 403 (`AccessError`) | The key lacks access (analysis and planning need DFM access): report the route. |
@@ -333,4 +333,4 @@ This skill writes to Fusion only through `colour_features.py --write` (and `--cl
 the user agreed. When the user accepts a plan, take it into Fusion with the companion
 `toolpath-cam-apply` skill (every pass previewed, applied, generated and verified). For example,
 preview without writing, with the `toolpath-cam-apply` skill's `recipes/apply_setup.py` (its folder
-is next to this skill's): `{{CAMKIT}} run --document '<handle>' <path to apply_setup.py> --plan <id>`.
+is next to this skill's): `{{CAMKIT}} run --document '<handle>' {{CAMKIT_SKILL_DIR}}/../toolpath-cam-apply/recipes/apply_setup.py --plan <id>`.

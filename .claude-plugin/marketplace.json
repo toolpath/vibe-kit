@@ -1,0 +1,17 @@
+{
+  "name": "vibe-kit",
+  "owner": {
+    "name": "Toolpath"
+  },
+  "plugins": [
+    {
+      "name": "vibe-kit",
+      "description": "Toolpath CAM Kit for Autodesk Fusion: plan, apply and check CAM with the Toolpath Engine.",
+      "source": {
+        "source": "archive",
+        "url": "https://github.com/toolpath/vibe-kit/releases/download/cam-kit-v0.1.0/vibe-kit-0.1.0.zip",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    }
+  ]
+}

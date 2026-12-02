@@ -67,12 +67,13 @@ direction, another reading of the same face, or a longer tool before calling it 
 ## A direction the part does not list
 
 `report.candidate_directions` are only the directions the analysis chose to look from. The Engine
-plans from any direction once the part has been analyzed from it:
+plans from any direction once the part has been analyzed from it, with `recipes/directions.py` in
+this skill's folder (give `camkit run` its full path):
 
 ```sh
-camkit run --document HANDLE <skill>/recipes/directions.py                 # candidates, added, can add
-camkit run --document HANDLE <skill>/recipes/directions.py --add 0 1 0     # dry run: what it costs
-camkit run --document HANDLE <skill>/recipes/directions.py --add 0 1 0 --go
+camkit run --document HANDLE recipes/directions.py                 # candidates, added, can add
+camkit run --document HANDLE recipes/directions.py --add 0 1 0     # dry run: what it costs
+camkit run --document HANDLE recipes/directions.py --add 0 1 0 --go
 ```
 
 `--add` takes any length (part space; `--world` for a Fusion world direction) and can be repeated.

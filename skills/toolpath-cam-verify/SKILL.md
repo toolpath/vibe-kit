@@ -18,8 +18,8 @@ against the part's analysis mesh.
 1. `{{CAMKIT}} context --json`, then `{{CAMKIT}} workspace --document '<handle>' --json`. The plan
    and its toolpaths must be recorded (see `toolpath-cam-plan` §6 and §8). The check never spends:
    it stops with `toolpaths_required` until `calculate_toolpaths.py --go` has run.
-2. `{{CAMKIT}} run --document '<handle>' <skill>/recipes/check_motion.py --plan <id>`, with the id
-   of the plan the toolpaths were calculated and applied from (`<skill>` is this skill's folder).
+2. `{{CAMKIT}} run --document '<handle>' {{CAMKIT_SKILL_DIR}}/recipes/check_motion.py --plan <id>`, with the id
+   of the plan the toolpaths were calculated and applied from (`{{CAMKIT_SKILL_DIR}}` is this skill's folder).
    Without `--plan` the one recorded plan is used; with several it stops with `choose_plan` and
    lists them: ask which. `top-only`, `top-first` and `free` also work. In a script:
    `job.check_motion(report, plan)`.

@@ -9,6 +9,15 @@ HEAD must match the project version.
     uv run --locked python packaging/build_dist.py --platform macos-arm64 \\
         --addin build/addin/ToolpathCAMKit --out dist
 
+``--folder`` instead of ``--platform`` writes ``dist/ToolpathCAMKit``, the
+add-in folder a user points Fusion at, with the wheel, the project and
+``bundle.json`` in its ``kit/`` folder and no uv binary (the add-in downloads
+the pinned one on first start), plus a ZIP of that folder.
+
+``--tree`` writes ``dist/vibe-kit``, the Claude Code plugin (also usable as a
+local marketplace), with that add-in folder inside as ``ToolpathCAMKit/``, and
+``dist/vibe-kit-<version>.zip``, the release asset both installs start from.
+
 Checks before anything is written: pyproject, ``camkit.__version__`` and the
 add-in manifest agree; every locked artifact has a hash and the lock is current
 (``uv lock --check``); the uv archive matches both its published ``.sha256`` and
@@ -23,6 +32,8 @@ import hashlib
 import io
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -423,30 +434,32 @@ def _zip(
         for name in sorted(entries):
             data, mode = entries[name]
             info = zipfile.ZipInfo(name, date_time=date_time)
+            info.create_system = 3  # Unix, so unzip keeps the modes
             info.external_attr = (0o100000 | mode) << 16
             info.compress_type = zipfile.ZIP_DEFLATED
             z.writestr(info, data)
 
 
-def build(
-    platform: str,
-    addin: Path,
-    out: Path,
-    *,
-    allow_dirty: bool = False,
-    project: Path = PROJECT,
-    pin: UvPin | None = None,
-    fetch: Fetch = http_fetch,
-    cache_dir: Path | None = None,
-    lock_check: Callable[[Path], None] = uv_lock_check,
-    wheel_builder: WheelBuilder = uv_build_wheel,
-    log: Callable[[str], None] = print,
-) -> Built:
-    if platform not in LAUNCHERS:
-        raise BuildError(f"unknown platform {platform!r}; use {', '.join(LAUNCHERS)}")
-    pin = pin or load_uv_pin()
-    source = git_source(project, allow_dirty=allow_dirty)
+@dataclass(frozen=True, slots=True)
+class Checked:
+    """What every build checks before anything is written."""
 
+    source: Source
+    version: str
+    python_version: str
+    dev_addin: bool
+    upstream: dict[str, str]
+
+
+def check_inputs(
+    addin: Path,
+    project: Path,
+    *,
+    allow_dirty: bool,
+    lock_check: Callable[[Path], None],
+    log: Callable[[str], None],
+) -> Checked:
+    source = git_source(project, allow_dirty=allow_dirty)
     version = project_version(project)
     versions = {
         "pyproject.toml": version,
@@ -470,6 +483,97 @@ def build(
     hashed = check_lock_hashes(project / "uv.lock", "toolpath-cam-kit")
     lock_check(project)
     log(f"uv.lock: {hashed} locked artifacts, each with a sha256")
+    python_version = (project / ".python-version").read_text("utf-8").strip()
+    return Checked(source, version, python_version, dev_addin, upstream)
+
+
+def bundle_json(
+    checked: Checked,
+    platform: str,
+    wheel: tuple[str, str],
+    uv: Mapping[str, object],
+    licenses: Sequence[str],
+) -> dict[str, object]:
+    """``bundle.json``: what was built, from what, with every input's digest.
+    ``wheel`` is ``(path in the bundle, sha256)``."""
+    return {
+        "name": "toolpath-cam-kit",
+        "version": checked.version,
+        "platform": platform,
+        "git_sha": checked.source.sha,
+        "git_tag": checked.source.tag,
+        "dirty": checked.source.dirty,
+        "development_addin": checked.dev_addin,
+        "python_version": checked.python_version,
+        "wheel": {"file": wheel[0], "sha256": wheel[1]},
+        "uv": dict(uv),
+        "addin_upstream": checked.upstream,
+        "licenses": sorted(licenses),
+    }
+
+
+def folder_uv(pin: UvPin) -> dict[str, object]:
+    """The uv pin of every platform, for the add-in folder's first start."""
+    return {
+        "version": pin.version,
+        "base_url": pin.base_url,
+        "platforms": {
+            name: {"archive": t.archive, "sha256": t.sha256, "binary": t.binary}
+            for name, t in sorted(pin.platforms.items())
+        },
+    }
+
+
+def _json_bytes(value: Mapping[str, object]) -> bytes:
+    return (json.dumps(value, indent=2) + "\n").encode()
+
+
+def _write_zip(
+    zip_path: Path,
+    entries: Mapping[str, tuple[bytes, int]],
+    commit_time: int,
+    log: Callable[[str], None],
+) -> str:
+    """Write the ZIP and its ``.sha256`` beside it. Returns the digest."""
+    out = zip_path.parent
+    out.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=out, suffix=".zip.tmp", delete=False) as tmp:
+        tmp_path = Path(tmp.name)
+    try:
+        _zip(tmp_path, entries, commit_time)
+        digest = sha256_hex(tmp_path.read_bytes())
+        tmp_path.chmod(0o644)
+        tmp_path.replace(zip_path)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+    zip_path.with_name(f"{zip_path.name}.sha256").write_text(
+        f"{digest}  {zip_path.name}\n", "utf-8"
+    )
+    log(f"built {zip_path} ({len(entries)} files) sha256 {digest}")
+    return digest
+
+
+def build(
+    platform: str,
+    addin: Path,
+    out: Path,
+    *,
+    allow_dirty: bool = False,
+    project: Path = PROJECT,
+    pin: UvPin | None = None,
+    fetch: Fetch = http_fetch,
+    cache_dir: Path | None = None,
+    lock_check: Callable[[Path], None] = uv_lock_check,
+    wheel_builder: WheelBuilder = uv_build_wheel,
+    log: Callable[[str], None] = print,
+) -> Built:
+    if platform not in LAUNCHERS:
+        raise BuildError(f"unknown platform {platform!r}; use {', '.join(LAUNCHERS)}")
+    pin = pin or load_uv_pin()
+    checked = check_inputs(
+        addin, project, allow_dirty=allow_dirty, lock_check=lock_check, log=log
+    )
+    source, version = checked.source, checked.version
 
     uv_binary, uv_licenses = fetch_uv(
         pin, platform, cache_dir or project / "build" / "cache", fetch
@@ -480,7 +584,6 @@ def build(
     log(f"built {wheel_name} sha256 {wheel_sha}")
 
     windows = platform.startswith("windows")
-    python_version = (project / ".python-version").read_text("utf-8").strip()
     top = f"Toolpath CAM Kit {version}"
     entries: dict[str, tuple[bytes, int]] = {}
 
@@ -493,68 +596,258 @@ def build(
     add(LAUNCHERS[platform], launcher, 0o755)
     add("VERSION", f"{version}\n".encode())
     add(f"wheel/{wheel_name}", wheel)
-    for rel in source.files:
-        if rel.split("/")[0] in SHIPPED_PATHS:
-            add(f"project/{rel}", (project / rel).read_bytes())
-    for path in _tree(addin):
-        add(
-            f"addin/{ADDIN_NAME}/{path.relative_to(addin).as_posix()}",
-            path.read_bytes(),
-        )
+    for rel, data in _project_files(project, source).items():
+        add(f"project/{rel}", data)
+    for rel, data in _addin_files(addin).items():
+        add(f"addin/{ADDIN_NAME}/{rel}", data)
     add("uv/uv.exe" if windows else "uv/uv", uv_binary, 0o755)
     for name, data in uv_licenses.items():
         add(f"LICENSES/uv-{name}", data)
     for name in ADDIN_NOTICES:
         add(f"LICENSES/fusion-essentials-{name}", (addin / name).read_bytes())
     uv_target = pin.platforms[platform]
-    bundle = {
-        "name": "toolpath-cam-kit",
-        "version": version,
-        "platform": platform,
-        "git_sha": source.sha,
-        "git_tag": source.tag,
-        "dirty": source.dirty,
-        "development_addin": dev_addin,
-        "python_version": python_version,
-        "wheel": {"file": f"wheel/{wheel_name}", "sha256": wheel_sha},
-        "uv": {
-            "version": pin.version,
-            "archive": f"{pin.base_url}/{uv_target.archive}",
-            "sha256": uv_target.sha256,
-        },
-        "addin_upstream": upstream,
-        "licenses": sorted(
-            name.removeprefix(f"{top}/")
-            for name in entries
-            if name.startswith(f"{top}/LICENSES/")
-        ),
+    uv = {
+        "version": pin.version,
+        "archive": f"{pin.base_url}/{uv_target.archive}",
+        "sha256": uv_target.sha256,
     }
-    add("bundle.json", (json.dumps(bundle, indent=2) + "\n").encode())
-
-    out.mkdir(parents=True, exist_ok=True)
-    zip_path = out / f"toolpath-cam-kit-{version}-{platform}.zip"
-    with tempfile.NamedTemporaryFile(dir=out, suffix=".zip.tmp", delete=False) as tmp:
-        tmp_path = Path(tmp.name)
-    try:
-        _zip(tmp_path, entries, source.commit_time)
-        digest = sha256_hex(tmp_path.read_bytes())
-        tmp_path.chmod(0o644)
-        tmp_path.replace(zip_path)
-    finally:
-        tmp_path.unlink(missing_ok=True)
-    zip_path.with_name(f"{zip_path.name}.sha256").write_text(
-        f"{digest}  {zip_path.name}\n", "utf-8"
+    licenses = [
+        name.removeprefix(f"{top}/")
+        for name in entries
+        if name.startswith(f"{top}/LICENSES/")
+    ]
+    bundle = bundle_json(
+        checked, platform, (f"wheel/{wheel_name}", wheel_sha), uv, licenses
     )
-    log(f"built {zip_path} ({len(entries)} files) sha256 {digest}")
+    add("bundle.json", _json_bytes(bundle))
+
+    zip_path = out / f"toolpath-cam-kit-{version}-{platform}.zip"
+    digest = _write_zip(zip_path, entries, source.commit_time, log)
     log(f"from {source.sha}{' (dirty)' if source.dirty else ''}, tag {source.tag}")
     return Built(zip_path, digest, tuple(sorted(entries)))
+
+
+def _project_files(project: Path, source: Source) -> dict[str, bytes]:
+    """The shipped project files (lock inputs, skills, job template) by path."""
+    return {
+        rel: (project / rel).read_bytes()
+        for rel in source.files
+        if rel.split("/")[0] in SHIPPED_PATHS
+    }
+
+
+def _addin_files(addin: Path) -> dict[str, bytes]:
+    return {
+        path.relative_to(addin).as_posix(): path.read_bytes() for path in _tree(addin)
+    }
+
+
+FOLDER_KIT = "kit"
+"""The add-in folder's kit: bundle.json, the wheel and the locked project."""
+
+
+def _folder_files(
+    addin: Path,
+    project: Path,
+    checked: Checked,
+    pin: UvPin,
+    wheel_builder: WheelBuilder,
+    log: Callable[[str], None],
+) -> dict[str, bytes]:
+    """The add-in folder's files by relative path: the add-in plus ``kit/``."""
+    source, version = checked.source, checked.version
+    wheel_name, wheel = build_wheel(project, source, version, wheel_builder)
+    wheel_sha = sha256_hex(wheel)
+    log(f"built {wheel_name} sha256 {wheel_sha}")
+
+    files: dict[str, bytes] = dict(_addin_files(addin))
+    kit = FOLDER_KIT
+    files[f"{kit}/wheel/{wheel_name}"] = wheel
+    for rel, data in _project_files(project, source).items():
+        files[f"{kit}/project/{rel}"] = data
+    licenses = [f"LICENSES/fusion-essentials-{name}" for name in ADDIN_NOTICES]
+    for name in ADDIN_NOTICES:
+        files[f"{kit}/LICENSES/fusion-essentials-{name}"] = (addin / name).read_bytes()
+    bundle = bundle_json(
+        checked, "any", (f"wheel/{wheel_name}", wheel_sha), folder_uv(pin), licenses
+    )
+    files[f"{kit}/bundle.json"] = _json_bytes(bundle)
+    return files
+
+
+def _write_folder(
+    folder: Path, files: Mapping[str, tuple[bytes, int]], log: Callable[[str], None]
+) -> None:
+    """Write ``files`` (relative path to content and mode) as a fresh ``folder``."""
+    staged = folder.with_name(f".{folder.name}.incoming")
+    shutil.rmtree(staged, ignore_errors=True)
+    for rel, (data, mode) in files.items():
+        (staged / rel).parent.mkdir(parents=True, exist_ok=True)
+        (staged / rel).write_bytes(data)
+        (staged / rel).chmod(mode)
+    shutil.rmtree(folder, ignore_errors=True)
+    staged.rename(folder)
+    log(f"wrote {folder} ({len(files)} files)")
+
+
+def _finish(
+    out: Path,
+    top: str,
+    zip_name: str,
+    files: Mapping[str, tuple[bytes, int]],
+    source: Source,
+    log: Callable[[str], None],
+) -> Built:
+    """Write ``<out>/<top>`` and a ZIP of it with ``top`` as its one folder."""
+    _write_folder(out / top, files, log)
+    entries = {f"{top}/{rel}": value for rel, value in files.items()}
+    zip_path = out / zip_name
+    digest = _write_zip(zip_path, entries, source.commit_time, log)
+    log(f"from {source.sha}{' (dirty)' if source.dirty else ''}, tag {source.tag}")
+    return Built(zip_path, digest, tuple(sorted(entries)))
+
+
+def build_folder(
+    addin: Path,
+    out: Path,
+    *,
+    allow_dirty: bool = False,
+    project: Path = PROJECT,
+    pin: UvPin | None = None,
+    lock_check: Callable[[Path], None] = uv_lock_check,
+    wheel_builder: WheelBuilder = uv_build_wheel,
+    log: Callable[[str], None] = print,
+) -> Built:
+    """Write ``<out>/ToolpathCAMKit`` (the add-in plus ``kit/``) and a ZIP of it.
+
+    No uv inside: the add-in downloads the pinned uv on its first start and
+    checks it against ``kit/bundle.json``. ``Built.entries`` are ZIP names.
+    """
+    pin = pin or load_uv_pin()
+    checked = check_inputs(
+        addin, project, allow_dirty=allow_dirty, lock_check=lock_check, log=log
+    )
+    files = _folder_files(addin, project, checked, pin, wheel_builder, log)
+    return _finish(
+        out,
+        ADDIN_NAME,
+        f"toolpath-cam-kit-{checked.version}-addin-folder.zip",
+        {rel: (data, 0o644) for rel, data in files.items()},
+        checked.source,
+        log,
+    )
+
+
+# -- the Claude Code plugin (--tree) -------------------------------------------------
+
+PLUGIN = PACKAGING / "plugin"
+PLUGIN_NAME = "vibe-kit"
+VERSION_MARK = b"@CAMKIT_VERSION@"
+_PLUGIN_VERSION = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+_-]*")
+"""The plugin's ``bin/camkit`` holds the version in single quotes."""
+
+
+def uv_pin_files(pin: UvPin) -> dict[str, bytes]:
+    """``kit/uv-pin.<platform>``: url, sha256 and archive member, one per line,
+    for the plugin's ``bin/camkit`` (sh can't parse ``bundle.json``)."""
+    return {
+        f"uv-pin.{name}": f"{pin.base_url}/{t.archive}\n{t.sha256}\n{t.binary}\n".encode()
+        for name, t in sorted(pin.platforms.items())
+    }
+
+
+def plugin_files(
+    version: str, project: Path, source: Source
+) -> dict[str, tuple[bytes, int]]:
+    """The plugin's own files: manifests, hook, ``bin/`` and the skills
+    rendered for the plugin (``camkit`` on PATH, ``${CLAUDE_SKILL_DIR}``)."""
+    from camkit.install.skills import plugin_substitutions
+
+    if not _PLUGIN_VERSION.fullmatch(version) or ".." in version:
+        raise BuildError(f"{version!r} can't be a plugin version")
+
+    def template(rel: str) -> bytes:
+        return (PLUGIN / rel).read_bytes().replace(VERSION_MARK, version.encode())
+
+    files: dict[str, tuple[bytes, int]] = {}
+    for rel, dest in (
+        ("plugin.json", ".claude-plugin/plugin.json"),
+        ("marketplace.json", ".claude-plugin/marketplace.json"),
+        ("hooks/hooks.json", "hooks/hooks.json"),
+    ):
+        data = template(rel)
+        try:
+            json.loads(data)
+        except ValueError as e:
+            raise BuildError(f"{PLUGIN / rel} is not JSON: {e}") from e
+        files[dest] = (data, 0o644)
+    files["bin/camkit"] = (template("bin/camkit"), 0o755)
+    cmd = template("bin/camkit.cmd").replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    files["bin/camkit.cmd"] = (cmd, 0o755)
+    subs = plugin_substitutions(version)
+    for rel, data in _project_files(project, source).items():
+        if rel.startswith("skills/"):
+            files[rel] = (subs.apply(data), 0o644)
+    return files
+
+
+def build_tree(
+    addin: Path,
+    out: Path,
+    *,
+    allow_dirty: bool = False,
+    project: Path = PROJECT,
+    pin: UvPin | None = None,
+    lock_check: Callable[[Path], None] = uv_lock_check,
+    wheel_builder: WheelBuilder = uv_build_wheel,
+    log: Callable[[str], None] = print,
+) -> Built:
+    """Write ``<out>/vibe-kit``, the Claude Code plugin (and a marketplace of
+    itself), and ``vibe-kit-<version>.zip`` of it.
+
+    Its ``ToolpathCAMKit/`` is what ``build_folder`` writes plus
+    ``kit/uv-pin.*``: the folder to point Fusion at, and what the plugin's
+    first ``camkit`` call sets the kit up from.
+    """
+    pin = pin or load_uv_pin()
+    checked = check_inputs(
+        addin, project, allow_dirty=allow_dirty, lock_check=lock_check, log=log
+    )
+    if not (addin / "camkit_host" / "bootstrap.py").is_file():
+        raise BuildError(
+            f"{addin} has no camkit_host/bootstrap.py, which the plugin's first "
+            "camkit call runs; assemble the add-in again"
+        )
+    folder = _folder_files(addin, project, checked, pin, wheel_builder, log)
+    folder |= {f"{FOLDER_KIT}/{n}": data for n, data in uv_pin_files(pin).items()}
+    files = plugin_files(checked.version, project, checked.source)
+    files |= {f"{ADDIN_NAME}/{rel}": (data, 0o644) for rel, data in folder.items()}
+    return _finish(
+        out,
+        PLUGIN_NAME,
+        f"{PLUGIN_NAME}-{checked.version}.zip",
+        files,
+        checked.source,
+        log,
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n\n")[0] if __doc__ else None
     )
-    parser.add_argument("--platform", required=True, choices=sorted(LAUNCHERS))
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--platform", choices=sorted(LAUNCHERS))
+    target.add_argument(
+        "--folder",
+        action="store_true",
+        help="the add-in folder (both platforms; uv is fetched on first start)",
+    )
+    target.add_argument(
+        "--tree",
+        action="store_true",
+        help="the Claude Code plugin, with the add-in folder inside",
+    )
     parser.add_argument("--addin", type=Path, required=True, help="assembled add-in")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument(
@@ -565,13 +858,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--cache-dir", type=Path, default=PROJECT / "build" / "cache")
     args = parser.parse_args(argv)
     try:
-        build(
-            args.platform,
-            args.addin.resolve(),
-            args.out.resolve(),
-            allow_dirty=args.allow_dirty,
-            cache_dir=args.cache_dir,
-        )
+        if args.folder or args.tree:
+            (build_tree if args.tree else build_folder)(
+                args.addin.resolve(), args.out.resolve(), allow_dirty=args.allow_dirty
+            )
+        else:
+            build(
+                args.platform,
+                args.addin.resolve(),
+                args.out.resolve(),
+                allow_dirty=args.allow_dirty,
+                cache_dir=args.cache_dir,
+            )
     except (BuildError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

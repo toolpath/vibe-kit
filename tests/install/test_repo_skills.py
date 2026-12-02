@@ -59,3 +59,22 @@ def test_the_apply_skill_sends_motion_checks_to_verify() -> None:
     text = (SKILLS / "toolpath-cam-apply" / "SKILL.md").read_text()
     section = text.split("## 7. ", 1)[1].split("\n## 8. ", 1)[0]
     assert "toolpath-cam-verify" in section and "check_motion.py" in section
+
+
+def test_the_plugin_renders_recipe_paths_through_the_skill_folder() -> None:
+    subs = sk.plugin_substitutions("9.9.9")
+    for name in sk.skill_names(SKILLS):
+        rendered = sk.render(SKILLS / name, subs)
+        assert all(b"{{CAMKIT" not in data for data in rendered.values()), name
+        text = rendered["SKILL.md"].decode()
+        assert "`camkit`" in text and "Kit 9.9.9" in text, name
+        assert "<skill>" not in text, name
+        # Every recipe path resolves from this skill's folder.
+        for rel in re.findall(r"\$\{CLAUDE_SKILL_DIR\}/([\w./-]+\.py)", text):
+            assert (SKILLS / name / rel).resolve().is_file(), (name, rel)
+    plan = sk.render(SKILLS / "toolpath-cam-plan", subs)["SKILL.md"].decode()
+    assert "${CLAUDE_SKILL_DIR}/recipes/plan_top_first.py" in plan
+    assert "${CLAUDE_SKILL_DIR}/../toolpath-cam-apply/recipes/apply_setup.py" in plan
+    # The installed rendering still names this skill's folder <skill>.
+    installed = sk.render(SKILLS / "toolpath-cam-plan", SUBS)["SKILL.md"].decode()
+    assert "<skill>/recipes/plan_top_first.py" in installed

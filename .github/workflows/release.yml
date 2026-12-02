@@ -1,0 +1,98 @@
+name: Release
+
+# On a version tag that is on main: the CI gate, then the plugin ZIP built with
+# read-only permissions, then the GitHub release and a pull request that points
+# .claude-plugin/marketplace.json at that ZIP.
+#
+# Opening the pull request needs the repository setting "Allow GitHub Actions to
+# create and approve pull requests".
+on:
+  push:
+    tags:
+      - 'cam-kit-v*'
+
+permissions: {}
+
+jobs:
+  gate:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  build:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # origin/main, for the check below
+      - name: Check that the tag is on main
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
+            echo "::error::$GITHUB_REF_NAME is not on main; only tags on main are released."
+            exit 1
+          }
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: 0.13.1
+          python-version: '3.13.16'
+      - run: uv sync --locked
+      - run: uv run --locked python packaging/assemble_addin.py
+      # build_dist refuses a tag that does not match the project version.
+      - run: uv run --locked python packaging/build_dist.py --tree --addin build/addin/ToolpathCAMKit --out dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vibe-kit
+          path: |
+            dist/vibe-kit-*.zip
+            dist/vibe-kit-*.zip.sha256
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      # Credentials stay in the checkout: the last step pushes a branch.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: vibe-kit
+          path: dist
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: 0.13.1
+          python-version: '3.13.16'
+      # A re-run continues after a release an earlier run created.
+      - name: Create the release
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "The release $TAG exists already."
+          else
+            gh release create "$TAG" dist/vibe-kit-*.zip dist/vibe-kit-*.zip.sha256 \
+              --title "Toolpath CAM Kit ${TAG#cam-kit-v}" --verify-tag
+          fi
+      - name: Open the marketplace pull request
+        run: |
+          version="${TAG#cam-kit-v}"
+          read -r sha256 _ < "dist/vibe-kit-$version.zip.sha256"
+          uv run --locked python packaging/update_marketplace.py --version "$version" --sha256 "$sha256"
+          branch="release/marketplace-$version"
+          git switch -c "$branch"
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Point the marketplace at Toolpath CAM Kit $version" -- .claude-plugin/marketplace.json
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "Point the marketplace at Toolpath CAM Kit $version" \
+            --body "Sets the vibe-kit plugin's archive source to the $TAG release ZIP and its SHA-256."

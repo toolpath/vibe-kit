@@ -1,0 +1,259 @@
+#!/bin/sh
+# Toolpath CAM Kit for Claude Code: the vibe-kit plugin's `camkit`, on the
+# agent's PATH while the plugin is enabled.
+#
+# When the kit is set up at this plugin's version or newer, this hands every
+# argument to the installed launcher (<kit root>/bin/camkit). Otherwise it
+# first downloads the pinned uv (digest-checked, kept for reuse), has uv
+# install the kit's Python, and runs the plugin's
+# ToolpathCAMKit/camkit_host/bootstrap.py with it; the setup steps live there.
+# Progress goes to stderr, so stdout stays the command's own.
+# packaging/build_dist.py --tree fills in the version.
+#
+# Scratch installs (CAMKIT_HOME set) pass the folders setup needs in
+# CAMKIT_SETUP_ADDINS_DIR and CAMKIT_SETUP_CODEX_SKILLS_DIR.
+
+version='@CAMKIT_VERSION@'
+
+say() { printf 'camkit: %s\n' "$1" >&2; }
+fail() {
+  say "$1"
+  exit 1
+}
+
+# This script's folder, following symlinks without readlink -f.
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self") || fail "Couldn't follow the link $self."
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+bin_dir=$(cd "$(dirname "$self")" && pwd -P) || fail "Couldn't find the plugin folder."
+folder=$(dirname "$bin_dir")/ToolpathCAMKit
+
+case $(uname -s) in
+  Darwin) ;;
+  MINGW* | MSYS* | CYGWIN*) exec "$bin_dir/camkit.cmd" "$@" ;;  # Git Bash
+  *) fail "Toolpath CAM Kit runs on macOS (Apple silicon) and Windows (x64) only." ;;
+esac
+[ "$(uname -m)" = arm64 ] ||
+  fail "Toolpath CAM Kit runs on macOS (Apple silicon) and Windows (x64) only."
+platform=macos-arm64
+[ -n "${HOME:-}" ] || fail "HOME is not set."
+root=${CAMKIT_HOME:-$HOME/Library/Application Support/Toolpath/CAMKit}
+launcher=$root/bin/camkit
+
+# The installed version, read the way the installed launcher reads it.
+installed_version() {
+  [ -f "$root/active.json" ] || return 1
+  line=
+  IFS= read -r line <"$root/active.json" || [ -n "$line" ] || return 1
+  v=${line#*\"version\": \"}
+  v=${v%%\"*}
+  case $v in '' | */* | *..* | *'{'*) return 1 ;; esac
+  printf '%s\n' "$v"
+}
+
+# True when version $1 is $2 or newer. Dotted integers compare by number; any
+# other version only equals itself (so setup runs).
+version_at_least() {
+  [ "$1" = "$2" ] && return 0
+  case $1.$2 in *[!0-9.]* | *..* | .* | *.) return 1 ;; esac
+  a=$1.
+  b=$2.
+  while [ -n "$a$b" ]; do
+    x=${a%%.*}
+    y=${b%%.*}
+    a=${a#*.}
+    b=${b#*.}
+    if [ "${x:-0}" -gt "${y:-0}" ]; then return 0; fi
+    if [ "${x:-0}" -lt "${y:-0}" ]; then return 1; fi
+  done
+  return 0
+}
+
+ready() {
+  [ -x "$launcher" ] && have=$(installed_version) && version_at_least "$have" "$version"
+}
+
+# Claude Code's skills come from this plugin: hand the kit's copies over once,
+# unless installed.json (as camkit.install.state writes it) already says so.
+from_plugin='"claude_skills_from_plugin": true'
+# Setup ran before Fusion ever had: once Fusion's add-ins folder (the ones the
+# installer looks for) exists, `camkit repair` copies the add-in there.
+pending_addin='"pending": true'
+autodesk="$HOME/Library/Application Support/Autodesk"
+run_launcher() {
+  grep -qF "$from_plugin" "$root/installed.json" 2>/dev/null ||
+    "$launcher" install-skills --from-plugin --yes >/dev/null 2>&1 || true
+  if grep -qF "$pending_addin" "$root/installed.json" 2>/dev/null &&
+    { [ -d "$autodesk/Autodesk Fusion/API/AddIns" ] ||
+      [ -d "$autodesk/Autodesk Fusion 360/API/AddIns" ]; }; then
+    "$launcher" repair --json >/dev/null 2>&1 || true
+  fi
+  exec "$launcher" "$@"
+}
+
+if ready; then
+  run_launcher "$@"
+fi
+
+# -- first use: one setup at a time ---------------------------------------------
+
+runtime=$root/runtime
+# The one setup lock: bootstrap.py takes the same one (same stale rule) unless
+# told with --lock-held that this script holds it.
+lock=$root/setup.lock
+log=$runtime/bootstrap.log
+mkdir -p "$runtime" || fail "Couldn't create $runtime."
+
+take_lock() {
+  if mkdir "$lock" 2>/dev/null; then
+    printf '%s\n' "$$" >"$lock/pid"
+    return 0
+  fi
+  # A lock whose process is gone, or older than an hour, is stale.
+  pid=
+  [ -f "$lock/pid" ] && IFS= read -r pid <"$lock/pid"
+  case $pid in *[!0-9]*) pid= ;; esac
+  if { [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; } ||
+    [ -n "$(find "$lock" -maxdepth 0 -mmin +60 2>/dev/null)" ]; then
+    rm -rf "$lock"
+    mkdir "$lock" 2>/dev/null || return 1
+    printf '%s\n' "$$" >"$lock/pid"
+    return 0
+  fi
+  return 1
+}
+
+take_lock || fail "Another camkit call is setting up Toolpath CAM Kit; try again in a minute."
+trap 'rm -rf "$lock"' EXIT
+trap 'exit 1' HUP INT TERM
+
+if ready; then  # set up by the call that held the lock
+  rm -rf "$lock"
+  trap - EXIT
+  run_launcher "$@"
+fi
+
+say "setting up Toolpath CAM Kit $version (first use, about a minute; if this command is cut off, run it again and it continues)."
+
+# -- uv, pinned by the build in kit/uv-pin.<platform>: url, sha256, member --------
+
+pin=$folder/kit/uv-pin.$platform
+url=
+sha=
+member=
+{ IFS= read -r url && IFS= read -r sha && IFS= read -r member; } <"$pin" ||
+  fail "The plugin is incomplete: $pin can't be read. Reinstall the plugin."
+case $url in https://*/*) ;; *) fail "$pin does not name an https download." ;; esac
+case $sha in *[!0-9a-f]*) fail "$pin does not hold a SHA-256." ;; esac
+[ "${#sha}" -eq 64 ] || fail "$pin does not hold a SHA-256."
+case /$member/ in //* | */../* | */./*) fail "$pin names an unsafe archive path." ;; esac
+uv_version=${url%/*}
+uv_version=${uv_version##*/}
+case $uv_version in '' | *[!0-9A-Za-z.+_-]* | *..*) fail "$pin names an unexpected uv release." ;; esac
+
+uv_dir=$root/uv/$uv_version
+uv=$uv_dir/uv
+
+sha256() {
+  if command -v shasum >/dev/null 2>&1; then
+    digest=$(shasum -a 256 "$1")
+  else
+    digest=$(sha256sum "$1")
+  fi || return 1
+  printf '%s\n' "${digest%% *}"
+}
+
+# The sidecar holds the digest of the archive $uv came from and of $uv itself
+# (bootstrap.py writes and checks the same two lines).
+have_uv() {
+  [ -f "$uv" ] && [ -f "$uv.sha256" ] || return 1
+  from=
+  was=
+  { IFS= read -r from && IFS= read -r was; } <"$uv.sha256" || return 1
+  [ "$from" = "$sha" ] && [ "$(sha256 "$uv")" = "$was" ]
+}
+
+download_uv() {
+  work=$uv_dir/.download.$$
+  rm -rf "$work"
+  mkdir -p "$work" || fail "Couldn't create $work."
+  trap 'rm -rf "$lock" "$work"' EXIT
+
+  say "Downloading uv"
+  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+    --connect-timeout 30 --max-time 600 --output "$work/archive" "$url" 2>>"$log" ||
+    fail "Couldn't download uv from $url. Check the internet connection and try again."
+  digest=$(sha256 "$work/archive") || fail "Couldn't check the uv download."
+  [ "$digest" = "$sha" ] ||
+    fail "The uv download has SHA-256 $digest, not the pinned $sha; nothing was installed."
+  mkdir "$work/x" && tar -xzf "$work/archive" -C "$work/x" -- "$member" 2>>"$log" ||
+    fail "Couldn't unpack uv from $url."
+  [ -f "$work/x/$member" ] && [ ! -L "$work/x/$member" ] ||
+    fail "The uv download has no file $member."
+  rm -f "$uv.sha256"
+  binary=$(sha256 "$work/x/$member") && chmod 755 "$work/x/$member" &&
+    mv -f "$work/x/$member" "$uv" && printf '%s\n%s\n' "$sha" "$binary" >"$uv.sha256" ||
+    fail "Couldn't write $uv."
+  rm -rf "$work"
+}
+have_uv || download_uv
+
+# -- the kit's Python, with only the kit's uv settings (as the setup launcher) ----
+
+python_version=
+IFS= read -r python_version <"$folder/kit/project/.python-version" ||
+  [ -n "$python_version" ] || fail "The plugin is incomplete: no kit/project/.python-version."
+case $python_version in '' | *[!0-9.]*) fail "Unexpected Python version $python_version." ;; esac
+
+# Variable names are [A-Za-z0-9_] only: split on newlines, no globbing.
+uv_names=$(env | sed -n 's/^\(UV_[A-Za-z0-9_]*\)=.*/\1/p')
+set -f
+old_ifs=$IFS
+IFS='
+'
+for name in $uv_names; do unset "$name"; done
+IFS=$old_ifs
+set +f
+unset VIRTUAL_ENV CONDA_PREFIX PYTHONHOME PYTHONPATH
+export UV_PYTHON_INSTALL_DIR="$root/python"
+export UV_PYTHON_BIN_DIR="$root/python-bin"
+export UV_PYTHON_INSTALL_BIN=0
+export UV_CACHE_DIR="$root/uv-cache"
+export UV_PROJECT_ENVIRONMENT="$root/releases/$version/venv"
+export UV_PYTHON_PREFERENCE=only-managed
+export UV_NO_MODIFY_PATH=1
+export UV_NO_CONFIG=1
+export UV_LINK_MODE=copy
+
+say "Installing Python $python_version"
+"$uv" python install "$python_version" >>"$log" 2>&1 ||
+  fail "Installing Python $python_version failed. The details are in $log."
+python=$("$uv" python find "$python_version" 2>>"$log") ||
+  fail "uv can't find the Python it installed. The details are in $log."
+case $python in /*) ;; *) fail "uv named an unexpected Python: $python" ;; esac
+[ -x "$python" ] || fail "uv named an unexpected Python: $python"
+
+# -- setup (prints its own steps and outcome) --------------------------------------
+
+run_bootstrap() {
+  set -- "$python" -I "$folder/camkit_host/bootstrap.py" --folder "$folder" \
+    --mode plugin --root "$root" --lock-held
+  if [ -n "${CAMKIT_SETUP_ADDINS_DIR:-}" ]; then
+    set -- "$@" --addins-dir "$CAMKIT_SETUP_ADDINS_DIR"
+  fi
+  if [ -n "${CAMKIT_SETUP_CODEX_SKILLS_DIR:-}" ]; then
+    set -- "$@" --codex-skills-dir "$CAMKIT_SETUP_CODEX_SKILLS_DIR"
+  fi
+  "$@" </dev/null >&2
+}
+run_bootstrap || exit 1
+[ -x "$launcher" ] || fail "Setup finished, but $launcher is missing."
+
+rm -rf "$lock"
+trap - EXIT
+run_launcher "$@"
