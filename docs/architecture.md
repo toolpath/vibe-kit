@@ -102,6 +102,9 @@ The patterns the code follows. Add one here once it is agreed and in the code.
   a worker thread that calls no `adsk` UI; it fires a custom event with a JSON payload, and every
   Fusion UI call happens in that event's handler on the main thread.
   `fusion-addin/ToolpathCAMKit/camkit_host/kit_ui.py`.
+- **Adapter.** The chat panel reads one stream format, Claude Code's stream-json. The Bedrock
+  agent speaks it too, so the panel runs either backend unchanged.
+  `fusion-addin/ToolpathCAMKit/camkit_host/chat/bedrock_agent.py`.
 
 ## Data flows
 

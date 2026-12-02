@@ -250,3 +250,15 @@ An unattended run (for example Claude Code `-p`) cannot answer a prompt or a que
   headless.
   The quoted launcher path with spaces works in the rule; a launcher command piped into another
   tool or with a `VAR=...;` prefix is still denied.
+
+## Chat panel
+
+The add-in's **Chat** button opens a panel in Fusion where an agent runs the kit for you, with the
+kit's skills from the active release folder. Two backends: `claude` needs Claude Code installed;
+`bedrock` needs a Python 3.11 or later with boto3 and an AWS profile allowed to call Bedrock. The
+settings are `<kit root>/chat.json`: `backend`, `model`, `python`, `claude`, `aws_profile`,
+`aws_region`, `api_url` and `workdir` (the agent's working folder, `~/Toolpath Chat` by default).
+The panel's checks keep a well-behaved model on the kit's launcher and folders and refuse obvious
+mistakes; they are not a sandbox. A script the model writes in its working folder and runs with
+`camkit run` executes as you, with your files and credentials: use the chat on your own parts and
+prompts.

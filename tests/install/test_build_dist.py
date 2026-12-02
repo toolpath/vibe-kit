@@ -17,6 +17,11 @@ import pytest
 
 ADDIN_ID = "5349e248-1896-5602-9d12-d0b135d87be8"
 UV_BINARY = b"\x7fELF fake uv"
+ICON = b"\x89PNG\r\n\x1a\n\x00\xff fake icon"
+CHAT_FILES = (
+    "camkit_host/chat/palette/index.html",
+    "camkit_host/chat/resources/16x16.png",
+)
 UPSTREAM = {"url": "https://example.invalid/fe.tar.gz", "commit": "c0", "sha256": "ab"}
 GIT_CONFIG = (
     *("-c", "user.name=t", "-c", "user.email=t@t"),
@@ -92,6 +97,12 @@ def addin(tmp_path: Path) -> Path:
     (folder / "ToolpathCAMKit.py").write_text("")
     (folder / "camkit_host" / "__init__.py").write_text("")
     (folder / "camkit_host" / "constants.py").write_text('ADDIN_VERSION = "0.1.0"\n')
+    # A subpackage's non-Python files (the chat palette and icons) ship as they are.
+    html, icon = (folder / name for name in CHAT_FILES)
+    for path in (html, icon):
+        path.parent.mkdir(parents=True)
+    html.write_text("<!doctype html>\n")
+    icon.write_bytes(ICON)
     (folder / "ToolpathCAMKit.manifest").write_text(
         json.dumps({"id": ADDIN_ID, "version": "0.1.0"})
     )
@@ -238,6 +249,7 @@ def test_build_produces_zip_and_checksum(
         "addin/ToolpathCAMKit/ToolpathCAMKit.manifest",
         "addin/ToolpathCAMKit/camkit_host/__init__.py",
         "addin/ToolpathCAMKit/camkit_host/constants.py",
+        *(f"addin/ToolpathCAMKit/{name}" for name in CHAT_FILES),
         "addin/ToolpathCAMKit/LICENSE-MIT",
         "addin/ToolpathCAMKit/LICENSE-APACHE",
         "addin/ToolpathCAMKit/THIRD_PARTY_NOTICES.md",
@@ -435,6 +447,7 @@ def test_folder_build_writes_the_addin_with_its_kit_and_a_zip(
         "ToolpathCAMKit.manifest",
         "camkit_host/__init__.py",
         "camkit_host/constants.py",
+        *CHAT_FILES,
         "LICENSE-MIT",
         "LICENSE-APACHE",
         "THIRD_PARTY_NOTICES.md",
@@ -587,6 +600,8 @@ def test_tree_build_writes_the_plugin_with_the_addin_folder_inside(
     assert modes["vibe-kit/bin/camkit"] == 0o755
     assert modes["vibe-kit/bin/camkit.cmd"] == 0o755
     assert modes["vibe-kit/ToolpathCAMKit/ToolpathCAMKit.py"] == 0o644
+    icon = tree / "ToolpathCAMKit" / "camkit_host/chat/resources/16x16.png"
+    assert icon.read_bytes() == ICON
 
     # The add-in folder inside is the --folder build's, plus the uv pins.
     _build_folder(project, addin, tmp_path / "f")
@@ -635,6 +650,7 @@ def _folder_names() -> set[str]:
         "camkit_host/__init__.py",
         "camkit_host/constants.py",
         "camkit_host/bootstrap.py",
+        *CHAT_FILES,
         "LICENSE-MIT",
         "LICENSE-APACHE",
         "THIRD_PARTY_NOTICES.md",

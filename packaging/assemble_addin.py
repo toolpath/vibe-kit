@@ -336,6 +336,9 @@ def notices(upstream: Upstream, original: bytes) -> bytes:
         f"- Source: {upstream.url}\n"
         f"- Commit: {upstream.commit}\n"
         f"- Archive SHA-256: {upstream.sha256}\n\n"
+        "The chat panel's fonts, Open Sans and Nunito, are used under the SIL Open "
+        "Font License 1.1; their licenses are camkit_host/chat/palette/fonts/"
+        "OpenSans-OFL.txt and Nunito-OFL.txt.\n\n"
         "The upstream project's own third-party notices follow.\n\n---\n\n"
     )
     return header.encode("utf-8") + original
