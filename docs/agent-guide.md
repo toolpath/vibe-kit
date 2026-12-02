@@ -238,4 +238,4 @@ An unattended run (for example Claude Code `-p`) cannot answer a prompt or a que
   references: `--add-dir ~/.claude/skills`), and write access to `<kit root>/workspaces` (where
   `shop.toml` goes), for example `--add-dir '<kit root>/workspaces' --permission-mode acceptEdits`.
   The quoted launcher path with spaces works in the rule; a launcher command piped into another
-  tool is still denied.
+  tool or with a `VAR=...;` prefix is still denied.

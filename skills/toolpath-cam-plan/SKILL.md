@@ -310,8 +310,8 @@ Don't try to get the answer another way (screenshots, window titles, other tools
 An unattended run has nobody to approve a prompt. It needs permission to run the launcher (`context`,
 `workspace`, `run`, `doctor`), to read this skill's folder (recipes and references) and to write
 `shop.toml` in the workspace folder (`<kit root>/workspaces`); both are outside the agent's own working
-folder. A command piped into another tool may be denied where the launcher alone is allowed: run the
-launcher on its own. If a command or write is still denied, stop and tell the user which one, so they
+folder. A command piped into another tool or with a `VAR=...;` prefix may be denied where the
+launcher alone is allowed: run the launcher on its own. If a command or write is still denied, stop and tell the user which one, so they
 can allow it and rerun.
 
 ## 11. Report honestly

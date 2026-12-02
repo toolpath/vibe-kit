@@ -168,9 +168,9 @@ to carry the answers and the go, and the run needs access set up first:
     --permission-mode acceptEdits
   ```
 
-  This rule, with the quoted launcher path, worked in a headless run. Commands piped into other
-  tools (`| head`) are still denied; the agent reruns them plainly. If a command is still denied,
-  the agent stops and names it.
+  This rule, with the quoted launcher path, worked in a headless run. It does not cover a launcher
+  command with a `VAR=...;` prefix or a pipe (`| head`): run the launcher command plainly (the
+  agent reruns it so). If a command is still denied, the agent stops and names it.
 - The prompt: material, stock margins and grip, workholding, the setup direction, the tool library,
   which plan, and what it may spend and write. A stated limit is the go for the steps inside it. For
   example:
@@ -215,6 +215,22 @@ Know before you rely on it:
   has been run, and the motion check has not yet run end to end on a live document.
 - Not built yet: turning, a post for your own machine (the kit posts with Fusion's generic Fanuc
   post for its checks), quoting, a signed macOS setup, testing on Windows.
+
+## Update the kit
+
+1. Get or build the new ZIP and check and extract it as in [Step 1](#step-1-install-the-kit-and-give-your-agent-the-skills).
+2. Run its **Set up Toolpath CAM Kit.command** the same way. It replaces the `camkit` command, the
+   add-in and the skills, and keeps your API key and job folders. It puts the skills where the
+   current install put them; to use other folders, pass them from a terminal:
+
+   ```sh
+   "Toolpath CAM Kit 0.1.0/Set up Toolpath CAM Kit.command" \
+     --claude-skills-dir "$HOME/.claude/skills" --codex-skills-dir "$HOME/.agents/skills"
+   ```
+
+3. Quit and reopen Fusion, also when the version number did not change: Fusion keeps running the
+   add-in it loaded at start.
+4. Run `camkit doctor`: the `install` and `fusion` lines should read `ok`, with the new version.
 
 ## If something goes wrong
 
