@@ -210,6 +210,28 @@ def test_execute_turns_refusals_into_outcomes_and_reads_back_success() -> None:
         "legacySmoothingFilterTolerance",
     )
     assert ok.selection is not None and ok.selection["param"] == "stockContours"
+    assert ok.placement_error is None
+
+    def placed(error: str | None) -> Reply:
+        def call(args: dict[str, JSONValue]) -> JSONValue:
+            assert args["before_id"] == 7
+            row = {"before_id": 7, "placed": error is None, "error": error}
+            return cast(JSONValue, {**payload, "placement": row})
+
+        return call
+
+    for error in (None, "operation 7 is not in this setup"):
+        moved = execute_operation(
+            Host({"kit_exec_operation": placed(error)}),
+            2,
+            _target(),
+            spec,
+            tool=TOOL,
+            owner=OWNER,
+            document=DOC,
+            before=7,
+        )
+        assert moved.ok and moved.placement_error == error
 
     def refused(args: dict[str, JSONValue]) -> JSONValue:
         raise FusionError("parameter_refused", "noSuchParameter: no such parameter")

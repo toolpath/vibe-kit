@@ -858,6 +858,7 @@ def kit_exec_operation(
     workspace_id: str = "",
     logical_id: str = "",
     mutation_id: str = "",
+    before_id: int = -1,
 ) -> ToolResult:
     """Create one native operation from a translated spec in an owned setup.
 
@@ -868,6 +869,11 @@ def kit_exec_operation(
     helper geometry if prepare did not), the 'after_selection' writes, ownership,
     and a read-back. Refusals (``parameter_refused``, ``selection_failed``,
     ``strategy_not_entitled``...) leave no operation behind.
+
+    Fusion adds the operation last in the setup. With ``before_id`` (a kit
+    operation of this workspace in the same setup: the next pass of the plan)
+    it is then moved before that one; ``placement`` says whether it moved.
+    Nothing else is moved.
     """
     owner = _owner(workspace_id, logical_id, mutation_id)
     if isinstance(owner, str):
@@ -972,7 +978,47 @@ def kit_exec_operation(
     if isinstance(result, Refused):
         forget()
         return result.result
-    return ok(result[1])
+    made, payload = result
+    if int(before_id) >= 0:
+        payload["placement"] = _place(cam, made, int(before_id), setup, workspace_id)
+    return ok(payload)
+
+
+def _place(
+    cam: adsk.cam.CAM,
+    made: adsk.cam.Operation,
+    before_id: int,
+    setup: adsk.cam.Setup,
+    workspace_id: str,
+) -> dict[str, object]:
+    """Move ``made`` before ``before_id`` when that is a kit operation of the
+    workspace in the same setup; otherwise it stays where Fusion added it."""
+    out: dict[str, object] = {"before_id": before_id, "placed": False, "error": None}
+    anchor = next(
+        (
+            op
+            for op in upstream.cam_common().walk_operations(cam)
+            if op.operationId == before_id
+        ),
+        None,
+    )
+    parent = None if anchor is None else anchor.parentSetup
+    if anchor is None:
+        out["error"] = f"no operation has operationId {before_id}"
+    elif parent is None or parent.operationId != setup.operationId:
+        out["error"] = f"operation {before_id} is not in this setup"
+    elif (
+        kit_cam.camkit_attributes(anchor.attributes).get("workspace_id") != workspace_id
+    ):
+        out["error"] = f"operation {before_id} is not this workspace's"
+    else:
+        try:
+            out["placed"] = bool(made.moveBefore(anchor))
+        except Exception as e:
+            out["error"] = str(e) or type(e).__name__
+        if out["placed"] is False and out["error"] is None:
+            out["error"] = "Fusion did not move it"
+    return out
 
 
 def _orientation_refused(errors: list[dict[str, object]], what: str) -> Refused:
@@ -1530,10 +1576,12 @@ TOOLS: tuple[
         {
             "setup_id": _I, "target": _S, "revision": _S, "spec": _O,
             "tool_index": _I, "tool_entry_sha256": _S, "preset_name": _S, **_OWNER,
+            "before_id": _I,
         },
         ("setup_id", "revision", "spec", "tool_index", "tool_entry_sha256", *_OWNER),
         "Executor: one native operation from a translated spec (parameters on the "
-        "input, selection, ownership, read-back); generation deferred.",
+        "input, selection, ownership, read-back), optionally moved before a kit "
+        "operation of the setup; generation deferred.",
     ),
     (
         "kit_exec_notes", "write", kit_exec_notes, False,

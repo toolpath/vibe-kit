@@ -566,6 +566,7 @@ class Fusion:
         preset: str | None = None,
         feeds: Sequence[ParameterWrite] = (),
         document: DocumentHandle | str,
+        before: int | None = None,
     ) -> _exec.OperationOutcome:
         """One native operation from a translated spec, or its refusal as an
         outcome; see :func:`camkit.fusion.exec.execute_operation`."""
@@ -581,4 +582,5 @@ class Fusion:
             preset=preset,
             feeds=feeds,
             document=document,
+            before=before,
         )

@@ -304,6 +304,8 @@ class FakeSetup:
     upper: Vec3
     attributes: dict[str, str] = field(default_factory=dict)
     stock_mode: str = "fixedbox"
+    children: list[int] = field(default_factory=list)
+    """Operation and note ids in CAM tree order."""
 
 
 @dataclass
@@ -625,6 +627,7 @@ class ExecHost:
         preset: str | None = None,
         feeds: Sequence[ParameterWrite] = (),
         document: DocumentHandle | str,
+        before: int | None = None,
     ) -> ex.OperationOutcome:
         return ex.execute_operation(
             self,
@@ -636,6 +639,7 @@ class ExecHost:
             preset=preset,
             feeds=feeds,
             document=document,
+            before=before,
         )
 
     def mark_owned(
@@ -909,6 +913,7 @@ class ExecHost:
             state=_no_toolpath(),
         )
         self.ops[op.operation_id] = op
+        setup.children.append(op.operation_id)
         hooks = self.faults.get("kit_exec_operation:created")
         if hooks:
             hooks.pop(0)(args)  # a crash after creation, before stamping
@@ -917,11 +922,32 @@ class ExecHost:
             "logical_id": str(args["logical_id"]),
             "mutation_id": str(args["mutation_id"]),
         }
+        placement = None
+        before = args.get("before_id")
+        if before is not None:
+            # As the add-in: only before a kit operation of the workspace in
+            # the same setup; otherwise it stays last.
+            anchor = self.ops.get(int(cast(int, before)))
+            placement = {"before_id": before, "placed": False, "error": None}
+            if (
+                anchor is None
+                or anchor.setup_id != setup.setup_id
+                or anchor.attributes.get("workspace_id") != args["workspace_id"]
+                or anchor.operation_id not in setup.children
+            ):
+                placement["error"] = f"operation {before} is not a kit operation here"
+            else:
+                setup.children.remove(op.operation_id)
+                setup.children.insert(
+                    setup.children.index(anchor.operation_id), op.operation_id
+                )
+                placement["placed"] = True
         hooks = self.faults.get("kit_exec_operation:stamped")
         if hooks:
             hooks.pop(0)(args)  # a timeout after the whole call landed
         return {
             **self._op_row(op, list(params)),
+            "placement": placement,
             "is_generation_allowed": True,
             "skipped": skipped,
             "shaft_and_holder_mode": None
@@ -961,6 +987,7 @@ class ExecHost:
                 )
                 continue
             del self.notes[lid]
+            setup.children.remove(note.operation_id)
             rows.append(
                 {
                     "logical_id": lid,
@@ -983,6 +1010,7 @@ class ExecHost:
                 },
             )
             self.notes[lid] = note
+            setup.children.append(note.operation_id)
             rows.append(
                 {
                     "logical_id": lid,
@@ -1065,6 +1093,17 @@ class ExecHost:
             else {"job_stockMode": "'previoussetup'", "job_continueMachining": "true"},
         }
 
+    def tree_order(self, setup_id: int) -> list[int]:
+        """The setup's operation and note ids in CAM tree order (operations
+        a test put in ``ops`` directly come last)."""
+        s = self.setups[setup_id]
+        notes = {n.operation_id for n in self.notes.values()}
+        listed = [i for i in s.children if i in self.ops or i in notes]
+        rest = sorted(
+            i for i, o in self.ops.items() if o.setup_id == setup_id and i not in listed
+        )
+        return [*listed, *rest]
+
     def _tree_rows(self) -> list[dict[str, object]]:
         """``kit_operation_list`` rows: each setup, then its operations."""
         rows: list[dict[str, object]] = []
@@ -1084,8 +1123,9 @@ class ExecHost:
                     "order": len(rows),
                 }
             )
-            for op in sorted(self.ops.values(), key=lambda o: o.operation_id):
-                if op.setup_id != setup.setup_id:
+            for i in self.tree_order(setup.setup_id):
+                op = self.ops.get(i)
+                if op is None:
                     continue
                 rows.append(
                     {
@@ -1130,8 +1170,6 @@ class ExecHost:
             "has_machine": self.has_machine,
             "machine": None,
             "is_active": False,
-            "operation_ids": [
-                o.operation_id for o in self.ops.values() if o.setup_id == s.setup_id
-            ],
+            "operation_ids": self.tree_order(s.setup_id),
             "attributes": dict(s.attributes),
         }

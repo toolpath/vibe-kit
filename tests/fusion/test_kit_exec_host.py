@@ -510,6 +510,14 @@ class FOperation:
         self.world.log.append("deleted")
         return True
 
+    def moveBefore(self, other: FOperation) -> bool:
+        if self.world.refuse_moves:
+            raise RuntimeError("3 : not allowed")
+        self.world.operations.remove(self)
+        self.world.operations.insert(self.world.operations.index(other), self)
+        self.world.log.append("moved")
+        return True
+
 
 class FOperations:
     def __init__(self, world: World, setup: FSetup) -> None:
@@ -549,6 +557,7 @@ class World:
     refuse_chord_below_cm: float = 0.0
     part_design: bool = False
     no_tool_orientation: bool = False
+    refuse_moves: bool = False
     log: list[str] = field(default_factory=list)
     setups: list[FSetup] = field(default_factory=list)
     operations: list[FOperation] = field(default_factory=list)
@@ -1171,6 +1180,41 @@ def test_not_entitled_and_name_clash(host: Callable[..., Host]) -> None:
     _payload(_operation(h, _spec(), setup_id))
     assert _code(_operation(h, _spec(), setup_id)) == "name_clash"
     assert len(h.world.operations) == 1
+
+
+def test_an_operation_moves_only_before_a_kit_operation_of_its_setup(
+    host: Callable[..., Host],
+) -> None:
+    h = host()
+    _payload(_prepare(h, _spec()))
+    sid = h.world.setups[0].operationId
+    later = _payload(_operation(h, _spec("5 Wall"), sid))
+    assert "placement" not in later
+    mine = FOperation(h.world, h.world.setups[0], FInput("drill", [], False, True))
+    mine.name = "My chamfer"
+    h.world.operations.append(mine)
+    out = _payload(
+        _operation(h, _spec("4 Floor"), sid, before_id=later["operation_id"])
+    )
+    assert out["placement"] == {
+        "before_id": later["operation_id"],
+        "placed": True,
+        "error": None,
+    }
+    assert [o.name for o in h.world.operations] == ["4 Floor", "5 Wall", "My chamfer"]
+    for before, why in (
+        (mine.operationId, "not this workspace's"),
+        (999, "no operation has operationId 999"),
+    ):
+        name = f"x{before}"
+        refused = _payload(_operation(h, _spec(name), sid, before_id=before))
+        placement = cast(dict[str, object], refused["placement"])
+        assert placement["placed"] is False and why in str(placement["error"])
+        assert h.world.operations[-1].name == name
+    h.world.refuse_moves = True
+    stuck = _payload(_operation(h, _spec("y"), sid, before_id=later["operation_id"]))
+    assert "not allowed" in str(cast(dict[str, object], stuck["placement"])["error"])
+    assert h.world.operations[-1].name == "y"
 
 
 def test_no_helper_no_curves(host: Callable[..., Host]) -> None:

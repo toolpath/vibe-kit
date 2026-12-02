@@ -35,6 +35,7 @@ live is applied only when its kind is in ``allow_untested``.
 from __future__ import annotations
 
 import contextlib
+import itertools
 import os
 import uuid
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
@@ -184,6 +185,7 @@ class Host(Protocol):
         preset: str | None = None,
         feeds: Sequence[ParameterWrite] = (),
         document: DocumentHandle | str,
+        before: int | None = None,
     ) -> OperationOutcome: ...
 
 
@@ -522,9 +524,21 @@ class _Run:
     owner: str
     target: CaptureTarget | None = None
     owned: OwnedList | None = None
+    tree: list[int] | None = None
+    """The setup's operation ids in CAM tree order, once read."""
 
     def key(self, pass_key: str = "", setup_idx: int | None = None) -> MutationKey:
         return self.ctx.key(pass_key, setup_idx)
+
+    def setup_tree(self, setup_id: int) -> list[int]:
+        """The setup's operation ids in CAM tree order: read once a run, then
+        kept up to date with the operations the run creates."""
+        if self.tree is None:
+            try:
+                self.tree = list(self.host.setup(setup_id).operation_ids or ())
+            except FusionError:
+                return []
+        return self.tree
 
     def owned_now(self) -> OwnedList:
         if self.owned is None:
@@ -879,7 +893,76 @@ def _apply_locked(
         done[o.signature] = done.get(o.signature, True) and ok
     _supersede(run, rows, outcomes)
     note_rows = _write_notes(run, int(setup.native_id), ops, outcomes)
-    return finish(replace(setup, notes=(*setup.notes, *note_rows)))
+    drift = _order_drift(run, int(setup.native_id))
+    return finish(replace(setup, notes=(*setup.notes, *note_rows, *drift)))
+
+
+def _plan_order(run: _Run) -> dict[int, tuple[int, str]]:
+    """The kit operations of this Fusion setup's passes on record: native id
+    -> (plan position, name)."""
+    ctx = run.ctx
+    order = {(s.setup_idx, s.pass_key): (i, s) for i, s in enumerate(ctx.slots)}
+    out: dict[int, tuple[int, str]] = {}
+    for r in run.state.mutations(workspace_id=ctx.workspace_id, plan_id=ctx.plan_id):
+        hit = order.get((r.key.setup_idx, r.key.pass_key))
+        if r.key.capture_target != ctx.capture_target or hit is None:
+            continue
+        rank, slot = hit
+        name = _dict(r.verified).get("name")
+        for native in r.native_ids[:1]:
+            out[native] = (
+                rank,
+                name
+                if isinstance(name, str)
+                else f"{slot.name} [{ctx.plan_id[:8]} s{slot.setup_idx}]",
+            )
+    return out
+
+
+def _anchor(run: _Run, o: ProposedOperation, setup_id: int) -> int | None:
+    """The kit operation a new operation of ``o`` goes before: that of the
+    nearest later pass of the plan in the setup. None when there is none:
+    Fusion adds it last, after every earlier one (user operations are never
+    moved, so one added after the last kit operation stays before it)."""
+    slot = (o.setup_idx, o.pass_key)
+    mine = next(
+        (i for i, s in enumerate(run.ctx.slots) if (s.setup_idx, s.pass_key) == slot),
+        None,
+    )
+    if mine is None:
+        return None
+    later = sorted(
+        (rank, native) for native, (rank, _) in _plan_order(run).items() if rank > mine
+    )
+    if not later:
+        return None
+    tree = run.setup_tree(setup_id)
+    return next((native for _, native in later if native in tree), None)
+
+
+def _order_drift(run: _Run, setup_id: int) -> list[str]:
+    """A line naming the kit operations whose CAM tree order differs from the
+    plan's (a user's drag, or an older kit that added late passes last). The
+    kit moves only the operations it creates, so it reports them."""
+    known = _plan_order(run)
+    if len(known) < 2:
+        return []
+    ranked = [known[i] for i in run.setup_tree(setup_id) if i in known]
+    pairs = [
+        f"'{b[1]}' comes before '{a[1]}'"
+        for b, a in itertools.pairwise(ranked)
+        if b[0] > a[0]
+    ]
+    if not pairs:
+        return []
+    more = f" and {len(pairs) - 5} more" if len(pairs) > 5 else ""
+    return [
+        "kit operations out of plan order in the setup: "
+        + "; ".join(pairs[:5])
+        + more
+        + ". Apply moves only the operations it creates; drag these into plan "
+        "order in Fusion's CAM tree unless you ordered them so"
+    ]
 
 
 def _supersede(
@@ -1546,6 +1629,7 @@ def _apply_operation(run: _Run, o: ProposedOperation, setup_id: int) -> ApplyOut
             return _resolution_outcome(run, key, row, o, res)
     if run.target is None:  # pragma: no cover - set before any operation
         raise InvalidInput("invalid_state", "apply lost its capture target")
+    before = _anchor(run, o, setup_id)
     try:
         made = run.host.execute_operation(
             setup_id,
@@ -1555,8 +1639,10 @@ def _apply_operation(run: _Run, o: ProposedOperation, setup_id: int) -> ApplyOut
             owner=run.ownership(o.pass_key, row.mutation_id, o.setup_idx),
             preset=o.tool.preset,
             document=ctx.document,
+            before=before,
         )
     except FusionError as e:
+        run.tree = None
         return _fusion_failure(run, key, row, o, e, [], None)
     if not made.ok or made.operation is None:
         run.state.update_mutation(
@@ -1577,6 +1663,16 @@ def _apply_operation(run: _Run, o: ProposedOperation, setup_id: int) -> ApplyOut
     rec = made.operation
     native = int(rec.operation_id)
     landed = ("created", "selected", "marked")
+    if run.tree is not None:
+        if before in run.tree and made.placement_error is None:
+            run.tree.insert(run.tree.index(before), native)
+        else:
+            run.tree.append(native)
+    if made.placement_error is not None:
+        notes.append(
+            f"not moved to its plan position before operation {before} "
+            f"({made.placement_error}); it is last in the setup"
+        )
     observed = observed_operation(rec, _written(o, made.skipped))
     editable = [m for m in made.mismatches if m.get("is_editable") is not False]
     disabled = [m for m in made.mismatches if m.get("is_editable") is False]

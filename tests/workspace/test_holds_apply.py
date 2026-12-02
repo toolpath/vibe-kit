@@ -25,6 +25,7 @@ from host_fakes import (
     WALL,
     WS,
     ExecHost,
+    FakeOp,
     make_preview,
     report,
     workspace_state,
@@ -524,6 +525,58 @@ def test_a_refused_operation_gets_a_note_until_it_applies(
     del host.refusals[wall.name]
     apply_proposals(host, state, preview(host, state))
     assert not host.notes
+
+
+def _tree_names(host: ExecHost, setup_id: int) -> list[str]:
+    notes = {n.operation_id: n.name for n in host.notes.values()}
+    return [
+        host.ops[i].name if i in host.ops else notes[i]
+        for i in host.tree_order(setup_id)
+    ]
+
+
+def test_a_pass_applied_on_a_later_run_takes_its_plan_position(
+    state: WorkspaceState,
+) -> None:
+    """Live finding (Lego No Islands): a wall refused on the first run and
+    applied on the next landed after the setup's floor and drills, at the end
+    of the setup. It goes before the next pass of the plan; the user's own
+    operation stays where it is."""
+    host = ExecHost()
+    pv = preview(host, state)
+    planned = [o.name for o in pv.ready]
+    wall = pv.pass_(WALL).operations[0]
+    host.refusals[wall.name] = "parameter_refused"
+    first = apply_proposals(host, state, pv)
+    sid = int(first.setup.native_id or 0)
+    floor = planned.index(wall.name) - 1
+    host.ops[99] = FakeOp(99, "My chamfer", "chamfer2d", sid, 4, "", None)
+    host.setups[sid].children.insert(floor + 1, 99)
+    del host.refusals[wall.name]
+    again = apply_proposals(host, state, preview(host, state))
+    assert again[wall.pass_key].status == "applied"
+    assert _tree_names(host, sid) == [
+        *planned[: floor + 1],
+        "My chamfer",
+        *planned[floor + 1 :],
+    ]
+    assert not any("out of plan order" in n for n in again.setup.notes)
+
+
+def test_kit_operations_out_of_plan_order_are_reported_not_moved(
+    state: WorkspaceState,
+) -> None:
+    host = ExecHost()
+    pv = preview(host, state)
+    planned = [o.name for o in pv.ready]
+    sid = int(apply_proposals(host, state, pv).setup.native_id or 0)
+    children = host.setups[sid].children
+    children[3], children[4] = children[4], children[3]
+    moved = _tree_names(host, sid)
+    again = apply_proposals(host, state, preview(host, state))
+    [drift] = [n for n in again.setup.notes if "out of plan order" in n]
+    assert f"'{planned[4]}' comes before '{planned[3]}'" in drift
+    assert _tree_names(host, sid) == moved
 
 
 def test_a_refused_note_is_reported_and_the_apply_goes_on(

@@ -314,6 +314,9 @@ class OperationOutcome:
     mismatches: tuple[Mapping[str, JSONValue], ...] = ()
     """Writes that read back otherwise than written."""
     shaft_and_holder_mode: str | None = None
+    placement_error: str | None = None
+    """Why an operation asked to go before another stayed where Fusion added
+    it (last in the setup); None when it moved or was not asked to."""
 
     @property
     def ok(self) -> bool:
@@ -509,10 +512,13 @@ def execute_operation(
     preset: str | None = None,
     feeds: Sequence[ParameterWrite] = (),
     document: DocumentHandle | str,
+    before: int | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> OperationOutcome:
     """Create one operation from ``spec``; a host refusal is an outcome
     (``status="refused"``), not an exception, so one pass never stops the rest.
+    ``before``: a kit operation of the workspace in the same setup the new one
+    is moved before (its plan position); without it Fusion adds it last.
     Transport and session errors still raise: ``fusion_unavailable``,
     ``stale_document``, ``host_incompatible`` and ``host_timeout``, after which
     the operation may or may not exist (resolve it from its markers)."""
@@ -527,6 +533,8 @@ def execute_operation(
         "preset_name": preset or "",
         **owner.arguments(),
     }
+    if before is not None:
+        args["before_id"] = before
     try:
         payload = host.call(
             "kit_exec_operation", args, document=document, timeout_s=OPERATION_TIMEOUT_S
@@ -540,6 +548,14 @@ def execute_operation(
     d = obj(payload, "operation")
     selection = d.get("selection")
     mismatches = arr(d.get("mismatches", []), "operation.mismatches")
+    placement = d.get("placement")
+    placement_error: str | None = None
+    if placement is not None:
+        placed = obj(placement, "operation.placement")
+        if opt(placed, "placed", "operation.placement", boolean) is not True:
+            placement_error = (
+                opt(placed, "error", "operation.placement", string) or "not moved"
+            )
     return OperationOutcome(
         name=spec.name,
         strategy=spec.strategy,
@@ -556,6 +572,7 @@ def execute_operation(
             _json_map(m, f"mismatches[{i}]") for i, m in enumerate(mismatches)
         ),
         shaft_and_holder_mode=opt(d, "shaft_and_holder_mode", "operation", string),
+        placement_error=placement_error,
     )
 
 

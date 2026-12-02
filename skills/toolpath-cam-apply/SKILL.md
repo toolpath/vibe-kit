@@ -101,9 +101,12 @@ change to an export value is listed as a divergence. Only use values the user ga
 `apply_setup.py` (no `--dry-run`) makes one owned setup per Fusion setup (`Fusion.prepare_setup`:
 setup, hidden "Toolpath helper geometry", every selection drawn first) and each operation with
 `Fusion.execute_operation`, then generates only those and reads back each path. One refused operation
-never stops the others. Every setup after the first continues from the stock the one before it left,
-as tp-rs's in-process stock does: applying it before that setup is `blocked:
-previous_setup_missing`, and another setup in between in the CAM tree is refused
+never stops the others. An operation made on a later run (a pass refused before) goes before the
+next pass of the plan already in the setup, not last; apply moves nothing else, and says when kit
+operations are out of plan order in the CAM tree (`kit operations out of plan order`: the user
+drags them back unless they ordered them so). Every setup after the first continues from the stock
+the one before it left, as tp-rs's in-process stock does: applying it before that setup is
+`blocked: previous_setup_missing`, and another setup in between in the CAM tree is refused
 (`previous_setup_not_last`). Outcomes per operation:
 
 | Outcome | Meaning |

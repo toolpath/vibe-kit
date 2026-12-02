@@ -135,7 +135,7 @@ sequenceDiagram
     S->>W: revalidate, record the setup mutation as pending
     S->>H: kit_exec_prepare (owned setup, hidden helper geometry, selections drawn)
     S->>W: per pass operation: record the mutation as pending
-    S->>H: kit_exec_operation (tool verified, writes, select, stamp, read back)
+    S->>H: kit_exec_operation (tool verified, writes, select, stamp, read back, moved before the next kit pass if one is there)
     S->>W: record applied, native ids, verified values
     S->>H: cam_generate, follow cam_get_status, kit_exec_toolpath_stats
 ```
