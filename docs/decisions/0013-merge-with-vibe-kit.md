@@ -19,7 +19,7 @@ cleaner on the same parts wins.
 | Area | Kept | Why |
 | --- | --- | --- |
 | Fusion connection | The kit's add-in and `camkit` ([0001](0001-external-python-and-loopback-addin.md)) | Typed calls, document guards and receipts; no MCP setup per client |
-| Agent interface and install | `camkit` plus skills, the per-user installer ([0003](0003-per-user-install.md), [0007](0007-skills-as-agent-interface.md)) | Works for Claude Code and Codex alike; no plugin |
+| Agent interface and install | `camkit` plus skills, the per-user installer ([0003](0003-per-user-install.md), [0007](0007-skills-as-agent-interface.md)) | Works for Claude Code and Codex alike; no plugin (a plugin returns in [0014](0014-two-installs.md), built from the kit) |
 | Engine calls | The SDK with receipts and replay | Metered work is never paid twice |
 | Apply | The executor, ownership and re-apply ([0006](0006-receipts-idempotency-ownership.md), [0011](0011-broad-native-apply.md)) | Reruns create nothing twice; hand edits are kept |
 | Translation | Vibe-kit's: holds and tool orientation, continued stock, not-made notes, no scallop boundary overlap, polyline refit, the post-generation fix table, turning (not wired) | Their newer fixes from real parts |
@@ -29,7 +29,7 @@ cleaner on the same parts wins.
 | Tests | Vibe-kit's unit tests as pytest; 13 live tests in `tests/live/` for capture and the holds, not-made, sketch, setup and tool-library cases of its 48 in-Fusion cases | One runner, one gate |
 | README | Vibe-kit's getting-started style | Plainer for users |
 
-Dropped: Fusion's built-in MCP server and `.mcp.json`, `loader.py`, the Claude plugin, the raw HTTP
+Dropped: Fusion's built-in MCP server and `.mcp.json`, `loader.py`, the Claude plugin (a plugin returns in [0014](0014-two-installs.md), built from the kit), the raw HTTP
 Engine runner, `fallbackTools: true` (the kit asks for tools instead of inventing them), and run
 folders (results are recorded per workspace). The merge also dropped:
 

@@ -24,5 +24,6 @@ consequences and a status.
 | [0011](0011-broad-native-apply.md)                       | Build every CAM-export pass natively, keyed by pass                | Accepted           |
 | [0012](0012-flexible-fusion-python.md)                   | Flexible Fusion Python with guardrails (`kit_python`)              | Accepted           |
 | [0013](0013-merge-with-vibe-kit.md)                      | Merge with vibe-kit: which side won per area                       | Accepted           |
+| [0014](0014-two-installs.md)                             | Two installs, Claude Code plugin and Fusion folder, each complete  | Accepted           |
 
 Related: [architecture](../architecture.md), [mapping](../mapping.md).

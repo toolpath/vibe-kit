@@ -30,8 +30,11 @@ fixturing. Every generated operation needs review in Fusion.
 
 ## The customer flow
 
-1. Download the ZIP for the platform and run its setup launcher. Setup prints every folder it will
-   write, then installs the kit, the Fusion add-in and four agent skills for the current user.
+1. Install with `claude plugin install vibe-kit --marketplace toolpath/vibe-kit`, or add the
+   release's `ToolpathCAMKit` folder in Fusion ([0014](decisions/0014-two-installs.md)). The first
+   use (the agent's first `camkit` call, or Yes to the add-in's prompt) downloads the kit's own
+   Python and packages and installs the kit, the Fusion add-in and four agent skills for the
+   current user.
 2. Quit and reopen Fusion. The add-in starts with Fusion.
 3. Open a part and save it. A STEP file opens as an unsaved design; planning needs a saved one.
 4. Ask the agent from any folder, for example "What part do I have open?". The agent runs
@@ -91,9 +94,10 @@ Evidence levels:
 | Recovery after a timeout or killed process (candidates, adopt, release)                                                         | Works                                                          | Fixture only                                                |
 | Same-name copy gets its own workspace and copied markers are treated as unowned                                                 | Works                                                          | Fixture; live before 0011                                   |
 | Generate and read back the toolpath state and Fusion's warnings                                                                 | Works. A valid path is not a simulation.                       | Live                                                        |
-| Install, offline launcher, doctor, repair, upgrade, rollback, uninstall, reinstall on macOS arm64                               | Works                                                          | Live                                                        |
+| Install from the ZIP setup script, offline launcher, doctor, repair, upgrade, rollback, uninstall, reinstall on macOS arm64      | Works                                                          | Live                                                        |
+| Install with the Claude Code plugin or from the Fusion add-in folder, first-use setup                                           | Both first-use paths ran for real against scratch folders on macOS on 2026-12-02 (plugin path 29 s, add-in path as a script 21 s, 311 MB on disk). Not yet run inside a live Fusion or from a real release. | Live (scratch folders); fixture                             |
 | Skill discovery in Claude Code and Codex                                                                                        | Works with a permission grant in each                          | Live                                                        |
-| macOS without a Gatekeeper workaround                                                                                           | Not yet. The `.command` is unsigned.                           | Live (spctl rejects it)                                     |
+| macOS without a Gatekeeper workaround (ZIP setup script)                                                                        | Not yet. The `.command` is unsigned.                           | Live (spctl rejects it)                                     |
 | Windows x64                                                                                                                     | Built, never run on Windows                                    | Fixture only                                                |
 | Customer pilot on a real part                                                                                                   | Not done                                                       |                                                             |
 | Assemblies, multi-solid designs, a machine-specific post, machine control, collision or fixture checks                          | Out of scope                                                   |                                                             |

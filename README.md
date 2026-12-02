@@ -20,54 +20,84 @@ This is an early version, used so far with Claude Code and Codex on a Mac. Read
 | | |
 | --- | --- |
 | An AI agent that supports skills | [Claude Code](https://claude.com/claude-code) or Codex, on the same computer as Fusion. [Other agents](#other-agents) are covered below. |
-| Autodesk Fusion | Desktop Fusion with the Manufacture workspace (milling). No Fusion preference or MCP server needs turning on. Start it once before setup, so it creates its add-ins folder. |
+| Autodesk Fusion | Desktop Fusion with the Manufacture workspace (milling). No Fusion preference or MCP server needs turning on. Start it once before you install, so it creates its add-ins folder. |
 | A Toolpath API key | Only for planning. From your organization's Toolpath Portal; only an organization admin can create keys. API docs: <https://developers.toolpath.com> |
-| A Mac with Apple Silicon | Windows x64 is built but has not been tested yet. |
+| A Mac with Apple Silicon | Windows x64 is written but has not been run yet. |
+| The internet, once | The first use downloads the kit's own Python and packages. After that the kit needs the internet only to reach Toolpath. |
 
-You don't need Python, uv or Git: setup brings its own.
+There is nothing else to install: no Python, uv or Git. The kit brings its own.
 
-## Step 1: Install the kit and give your agent the skills
+## Step 1: Install the kit
 
-1. Get the kit ZIP, `toolpath-cam-kit-<version>-macos-arm64.zip`, and its `.sha256` file. There is
-   no published release yet. Either ask whoever maintains the kit to share them, or build them
-   from a clean checkout of this repository (needs Git and [uv](https://docs.astral.sh/uv/);
-   downloads the pinned uv and Fusion add-in sources):
+There are two ways. Either one sets up everything: the `camkit` command, the Fusion add-in and the
+skills. You don't need both.
 
-   ```sh
-   uv run --locked python packaging/assemble_addin.py
-   uv run --locked python packaging/build_dist.py --platform macos-arm64 \
-     --addin build/addin/ToolpathCAMKit --out dist
-   cd dist
-   shasum -a 256 -c toolpath-cam-kit-0.1.0-macos-arm64.zip.sha256
-   unzip toolpath-cam-kit-0.1.0-macos-arm64.zip
-   ```
+There is no published release yet and the repository is private, so today both start from a tree
+you build yourself: see [Before the first release](#before-the-first-release).
 
-   Use the version in `pyproject.toml` for `0.1.0`. A ZIP you were sent is checked and extracted
-   the same way (the last two commands).
-2. Open **Set up Toolpath CAM Kit.command** in the extracted folder, `Toolpath CAM Kit 0.1.0`
-   (Windows: **Set up Toolpath CAM Kit.cmd**). The file is not signed yet, so macOS blocks a
-   double-click: right-click it and choose **Open**, or choose **Open Anyway** in **System Settings >
-   Privacy & Security**. To run it from a terminal instead:
-   `"Toolpath CAM Kit 0.1.0/Set up Toolpath CAM Kit.command"`. Without a terminal it skips its
-   pauses and the key prompt.
-3. Setup lists every folder it will write, then installs the `camkit` command, the Fusion add-in
-   and four skills for Claude Code (`~/.claude/skills`) and Codex (`~/.agents/skills`):
+### Install with Claude Code
 
-   | Skill | What your agent can now do |
-   | --- | --- |
-   | `toolpath-cam-plan` | Analyze the open part, plan it, change one thing at a time, compare plans, plan 3+2 |
-   | `toolpath-cam-apply` | Put a plan into Fusion as setups and operations, generate them and report what Fusion made |
-   | `toolpath-cam-verify` | Check the plan's and Fusion's tool motion against the part |
-   | `toolpath-fusion-python` | Fusion CAM work the other skills do not cover, through its Python API, with checks first |
+```sh
+claude plugin install vibe-kit --marketplace toolpath/vibe-kit
+```
 
-4. Quit and reopen Fusion. The add-in starts with it.
+This needs Claude Code 2.1.292 or later. While the repository is private, Claude Code fetches it
+with the Git credentials already on your computer. (Both are from Claude Code's documentation and
+not tested here.)
 
-The command is not on your PATH, so give its full path:
+The plugin gives Claude Code the four skills and a `camkit` command. The first `camkit` command the
+agent runs sets the kit up:
+
+1. Claude Code asks you to approve the command.
+2. It downloads the kit's own Python and packages, once. This takes about a minute.
+3. It installs the Fusion add-in into Fusion's add-ins folder and the skills for Codex
+   (`~/.agents/skills`), then runs the command the agent asked for.
+4. Fusion loads the add-in the next time it starts: quit and reopen Fusion.
+
+If Fusion has never been started, setup finishes without the add-in. Start Fusion once, then run
+`camkit repair`.
+
+### Install from Fusion
+
+1. Download the release ZIP, `vibe-kit-<version>.zip`, and unzip it.
+2. In Fusion: **Utilities > Scripts and Add-Ins > Add from device**, choose the `ToolpathCAMKit`
+   folder inside the unzipped `vibe-kit` folder, then **Run**. Tick **Run on Startup** so it starts
+   with Fusion. Leave the folder where it is: Fusion runs the add-in from it.
+3. Fusion asks **Set up Toolpath CAM Kit?** and lists the folders setup will write. Answer **Yes**.
+   Setup downloads the kit's own Python and packages once, shows its progress and ends with a
+   message. If you answer **No**, the add-in asks again the next time Fusion starts, or when you
+   choose **Run setup again**.
+
+Setup installs the `camkit` command and the skills for Claude Code (`~/.claude/skills`) and Codex
+(`~/.agents/skills`). The add-in adds a **Toolpath CAM Kit** panel to the toolbar (Design and
+Manufacture workspaces) with **Status**, **Set API key** and **Run setup again**.
+
+### The skills
+
+Either way your agent gets four skills:
+
+| Skill | What your agent can now do |
+| --- | --- |
+| `toolpath-cam-plan` | Analyze the open part, plan it, change one thing at a time, compare plans, plan 3+2 |
+| `toolpath-cam-apply` | Put a plan into Fusion as setups and operations, generate them and report what Fusion made |
+| `toolpath-cam-verify` | Check the plan's and Fusion's tool motion against the part |
+| `toolpath-fusion-python` | Fusion CAM work the other skills do not cover, through its Python API, with checks first |
+
+You don't need to call a skill by name; the agent picks the right one from what you ask.
+
+With the plugin, `camkit` is on the agent's PATH while the plugin is enabled. In your own terminal
+it is not, so give its full path:
 `"$HOME/Library/Application Support/Toolpath/CAMKit/bin/camkit"`. Below it is written `camkit`;
 in your own terminal, type the full path.
-To update the skills later, run `camkit install-skills` (it asks first; `--yes` skips the question,
-and is needed without a terminal). You don't need to call a skill by name; the agent picks the
-right one from what you ask.
+
+### Both installs on one computer
+
+One kit serves both. Claude Code gets the skills from the plugin: the next time the agent runs
+`camkit` from the plugin, it removes the Claude Code skills a Fusion setup wrote earlier, unless you
+edited them. If you remove the plugin, run `camkit install-skills` to get the skills back for
+Claude Code. The add-in in Fusion is whichever was set up first. The plugin keeps an add-in folder
+you set up from Fusion. A folder added in Fusion after the plugin is not started; it shows a notice
+naming the plugin's copy.
 
 ### Other agents
 
@@ -77,16 +107,19 @@ to reach Fusion on this computer (localhost).
 
 ## Step 2: Give the kit your API key
 
-Setup offers to store it. To do it later, in your own terminal, with the full path:
+Do it once, after setup, in one of two places:
 
-```sh
-"$HOME/Library/Application Support/Toolpath/CAMKit/bin/camkit" auth set
-```
+- In Fusion: **Toolpath CAM Kit > Set API key**.
+- In your own terminal, with the full path:
+
+  ```sh
+  "$HOME/Library/Application Support/Toolpath/CAMKit/bin/camkit" auth set
+  ```
 
 It goes into the macOS Keychain (Windows Credential Manager). `auth set` needs a terminal. A
 `TOOLPATH_API_KEY` environment variable overrides it and is the way to give the key to a run with no
-terminal (see [Run it unattended](#run-it-unattended)). Don't paste the key into the chat; the kit
-never prints it.
+terminal (see [Run it unattended](#run-it-unattended)). Don't paste the key into the chat: when the
+key is missing, the agent asks you to set it yourself. The kit never prints it.
 
 ## Step 3: Check the connection to Fusion
 
@@ -155,7 +188,8 @@ With nobody at the keyboard (for example `claude -p "..."`) the agent cannot ask
 to carry the answers and the go, and the run needs access set up first:
 
 - The key: set `TOOLPATH_API_KEY` in the environment (`auth set` needs a terminal).
-- The skills: `camkit install-skills --yes`, once.
+- The kit: set up already, by either install. The plugin's first `camkit` call waits for your
+  approval, so make it in a session you watch.
 - Permissions, in Claude Code: allow the five `camkit` commands the skills use, let the agent read
   the kit's skills (recipes and references), and let it write `shop.toml` in the job folders. Both
   folders sit outside its own working folder:
@@ -183,6 +217,10 @@ to carry the answers and the go, and the run needs access set up first:
   The rules do not cover a launcher command with a `VAR=...;` prefix or a pipe (`| head`): run the
   launcher command plainly (the agent reruns it so). If a command is still denied, the agent stops
   and names it.
+
+  These rules are for skills installed by the Fusion install, which run the launcher by its full
+  path. The plugin's skills run plain `camkit` and live in the plugin's folder, so they need rules
+  such as `"Bash(camkit context *)"` instead; no unattended run with the plugin has been tried.
 - The prompt: material, stock margins and grip, workholding, the setup direction, the tool library,
   which plan, and what it may spend and write. A stated limit is the go for the steps inside it. For
   example:
@@ -225,35 +263,50 @@ Know before you rely on it:
   data and adds the plan's tools there; that path is tested only against test doubles.
 - **Evidence is thin.** Everything above ran on one synthetic plate on one Mac. No customer part
   has been run, and the motion check has not yet run end to end on a live document.
+- **Both installs are new and only partly tried.** The in-Fusion setup dialogs have not yet run in
+  a live Fusion, and neither install has been done from a real release. The Windows scripts are
+  written but have never run. macOS only so far.
 - Not built yet: turning, a post for your own machine (the kit posts with Fusion's generic Fanuc
-  post for its checks), quoting, a signed macOS setup, testing on Windows.
+  post for its checks), quoting, a signed or App Store add-in, testing on Windows.
+
+### Before the first release
+
+There is no published release yet and the repository is private, so `--marketplace
+toolpath/vibe-kit` and the release ZIP do not work yet. Build the tree from a clean checkout of
+this repository (needs Git and [uv](https://docs.astral.sh/uv/)):
+
+```sh
+uv run --locked python packaging/assemble_addin.py
+uv run --locked python packaging/build_dist.py --tree --addin build/addin/ToolpathCAMKit --out dist
+```
+
+Then install from it in one of the two ways:
+
+- Claude Code: `claude plugin install vibe-kit --marketplace "$PWD/dist/vibe-kit"`.
+- Fusion: in **Add from device**, choose `dist/vibe-kit/ToolpathCAMKit`.
 
 ## Update the kit
 
-1. Get or build the new ZIP and check and extract it as in [Step 1](#step-1-install-the-kit-and-give-your-agent-the-skills).
-2. Run its **Set up Toolpath CAM Kit.command** the same way. It replaces the `camkit` command, the
-   add-in and the skills, and keeps your API key and job folders. It puts the skills where the
-   current install put them; to use other folders, pass them from a terminal:
+- **Claude Code.** After Claude Code installs a newer `vibe-kit` plugin, the next `camkit` call
+  sets the new version up the same way as the first. Quit and reopen Fusion afterwards.
+- **Fusion.** Put the new release's `ToolpathCAMKit` folder where the old one was, then quit and
+  reopen Fusion. The add-in asks **Update Toolpath CAM Kit?**; answer **Yes**.
 
-   ```sh
-   "Toolpath CAM Kit 0.1.0/Set up Toolpath CAM Kit.command" \
-     --claude-skills-dir "$HOME/.claude/skills" --codex-skills-dir "$HOME/.agents/skills"
-   ```
-
-3. Quit and reopen Fusion, also when the version number did not change: Fusion keeps running the
-   add-in it loaded at start.
-4. Run `camkit doctor`: the `install` and `fusion` lines should read `ok`, with the new version.
+Either way your API key and job folders are kept. Then run `camkit doctor`: the `install` and
+`fusion` lines should read `ok`, with the new version. Updating has not been tried yet.
 
 ## If something goes wrong
 
 | What you see | What to do |
 | --- | --- |
-| No API key (`missing_api_key`) | Run `camkit auth set` in your terminal, or set `TOOLPATH_API_KEY`. |
+| No API key (`missing_api_key`) | In Fusion, **Toolpath CAM Kit > Set API key**; or run `camkit auth set` in your terminal, or set `TOOLPATH_API_KEY`. |
+| Setup failed (the Fusion message, or the first `camkit` call) | The message names the step. The details are in `runtime/bootstrap.log` in the kit folder (`~/Library/Application Support/Toolpath/CAMKit`). Check the internet connection, then choose **Run setup again** or rerun the command. |
+| Fusion says the kit is already installed for Fusion at another folder | The plugin set the kit up first and its add-in is the one Fusion uses: remove the folder you added in Scripts and Add-Ins. To use your folder instead, remove the copy there, run `camkit uninstall`, then **Run setup again**. |
 | The agent cannot reach Fusion (`fusion_unavailable`) | Run `camkit fusion start`, then `camkit doctor`. |
 | `camkit doctor` says the add-in is not healthy | It shows the add-in's log. Run `camkit repair`, then quit and reopen Fusion. |
 | The agent's Fusion steps hang (`fusion_blocked`) | Look at Fusion, dismiss any dialog, and tell the agent to continue. |
 | Fusion closed unexpectedly (`fusion_crashed`) | Run `camkit fusion start`, reopen the document and tell the agent. Unsaved changes are lost; the plans are not, and can be put in again without paying again. |
-| Setup says `fusion_addins_not_found` | Start Fusion once, then run setup again. |
+| `camkit doctor` says Fusion's add-in is not installed yet | Fusion had not been started when the plugin set the kit up. Start Fusion once, then run `camkit repair`. |
 | `save_required` | Save the design in Fusion first (a STEP file opens unsaved). Planning needs a saved design. |
 | `choose_library` | The part has no tools of its own. Tell the agent which tool library to use. |
 | `choose_plan` | More than one plan is recorded. Tell the agent which one you approve. |
@@ -261,7 +314,8 @@ Know before you rely on it:
 | `loopback_denied` in Codex | Allow network access for the session (Step 3). |
 
 `camkit uninstall` removes the kit but keeps your jobs, Fusion documents and edited skills. Your API
-key stays in the keychain unless you pass `--remove-credentials`.
+key stays in the keychain unless you pass `--remove-credentials`. An add-in folder you added in
+Fusion stays where it is; remove it in Scripts and Add-Ins. Remove the plugin in Claude Code.
 
 ## More
 

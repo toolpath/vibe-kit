@@ -7,14 +7,20 @@ the source of truth for the agent:
 [`toolpath-cam-verify`](../skills/toolpath-cam-verify/SKILL.md) (motion against the part) and
 [`toolpath-fusion-python`](../skills/toolpath-fusion-python/SKILL.md) (anything else in Fusion,
 through its Python API). This page explains the model behind them. Setup substitutes the launcher
-path into the skills' text.
+path into the skills' text. The Claude Code plugin ships its own copy of the skills, which run
+plain `camkit` ([0014](decisions/0014-two-installs.md)).
 
 ## The launcher
 
-Run every command through the installed launcher by its absolute path. It is not on PATH.
+Run every command exactly as the skill writes it. Skills installed by setup (Codex, or Claude Code
+after the Fusion install) use the installed launcher by its absolute path; it is not on PATH.
 
 - macOS: `~/Library/Application Support/Toolpath/CAMKit/bin/camkit`
 - Windows: `%LOCALAPPDATA%\Toolpath\CAMKit\bin\camkit.cmd`
+
+With the Claude Code plugin, `camkit` is the plugin's `bin/camkit`, on the agent's PATH while the
+plugin is enabled. It runs the installed launcher, and on first use sets the kit up first (a minute
+or two; progress on stderr).
 
 It works from any folder and needs no files in the user's project.
 
@@ -24,7 +30,7 @@ It works from any folder and needs no files in the user's project.
 | `camkit doctor [--json]`                                                 | Checks runtime, install, add-in handshake and key                            | Local, no metered work      |
 | `camkit workspace --document HANDLE [--json]`                            | Creates or resumes the design's workspace and returns its path               | Local, writes the workspace |
 | `camkit run [--document HANDLE] [--save-as NAME.py] SCRIPT\|- [ARGS...]` | Runs a Python script with the kit's interpreter                              | Whatever the script does    |
-| `camkit auth set \| clear \| status`                                     | Stores, removes or names the source of the Engine key. The user runs `set` (it needs a terminal). | Local                       |
+| `camkit auth set \| clear \| status`                                     | Stores, removes or names the source of the Engine key. The user runs `set` (it needs a terminal) or uses Set API key in Fusion. | Local                       |
 | `camkit api search TEXT... \| show NAME [--json]`                        | Searches this Fusion build's API (definition files) and the `kit` helpers    | Local, no Fusion needed     |
 | `camkit fusion start [--wait S] [--json]`                                | Starts Fusion if needed and waits for the add-in                             | Local                       |
 | `camkit install-skills [--claude-skills-dir D] [--codex-skills-dir D] [--yes]` | Installs or updates the kit's skills; lists targets and asks unless `--yes` (required without a terminal) | Local, writes skill folders |
@@ -236,7 +242,8 @@ An unattended run (for example Claude Code `-p`) cannot answer a prompt or a que
 - Claude Code needs one allow rule per launcher command the skills use, for example
   `--allowedTools "Bash('<launcher>' context *)" "Bash('<launcher>' workspace *)"
   "Bash('<launcher>' run *)" "Bash('<launcher>' doctor *)" "Bash('<launcher>' api *)"`, read
-  access to the kit's skills (recipes and references) by the rule `Read(~/.claude/skills/toolpath-*/**)`, not `--add-dir`, and
+  access to the kit's skills (recipes and references) by the rule `Read(~/.claude/skills/toolpath-*/**)`
+  (skills from setup; the plugin's skills and plain `camkit` rules are untested headless), not `--add-dir`, and
   write access to `<kit root>/workspaces` (where `shop.toml` goes), for example
   `--add-dir '<kit root>/workspaces' --permission-mode acceptEdits`. `run` executes any Python it is
   given, from a file or typed inline, as the user: allowing it allows arbitrary local code. These per-command rules are not yet tested

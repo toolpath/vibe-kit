@@ -1,6 +1,7 @@
 # 0003. Per-user install with a private uv and Python and a prebuilt wheel
 
-Status: Accepted. Open: macOS signing, Windows.
+Status: Accepted. Open: macOS signing, Windows. Amended by [0014](0014-two-installs.md): users
+install with the Claude Code plugin or the Fusion add-in folder; this ZIP stays for development.
 
 ## Context
 

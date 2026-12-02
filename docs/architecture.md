@@ -9,7 +9,7 @@ How the kit is built, what each part owns and where state lives. For what works 
 agent (Claude Code / Codex)
   |  shell, skills                         camkit.install     setup, repair, uninstall
   v                                        skills/            four skills and their recipes
-camkit launcher  ->  external Python       packaging/         ZIP and add-in assembly
+camkit launcher  ->  external Python       packaging/         plugin tree, ZIP and add-in assembly
   |                                        camkit.cli         commands, JSON output, exit codes
   v
 camkit.workspace   one job per saved design: capture, shop inputs, preview,
@@ -29,7 +29,7 @@ camkit.workspace   one job per saved design: capture, shop inputs, preview,
 | ------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | `camkit.engine`     | external Python                 | Key resolution, SDK calls, receipts and replay, decoding into frozen records, plan comparison, shortfalls                           | Talk to Fusion. It runs with Fusion closed.           |
 | `camkit.fusion`     | external Python                 | Discovery, authenticated transport, typed reads and writes, mm units, document handles, `python()` with preflight, API index        | Call the Engine. It needs no API key.                 |
-| Fusion add-in       | Fusion's embedded Python (3.14) | Live `adsk` objects, main-thread dispatch, per-call document and revision guards, `kit_python` and the `kit` helpers                | Hold state or make network calls.                     |
+| Fusion add-in       | Fusion's embedded Python (3.14) | Live `adsk` objects, main-thread dispatch, per-call document and revision guards, `kit_python` and the `kit` helpers                | Hold state or make network calls (first-use setup aside). |
 | `camkit.cam_export` | external Python                 | Reading the CAM export archive, translating each pass into Fusion operation specs (strategy, parameters, selections)                | Call the Engine or Fusion.                            |
 | `camkit.maps`       | external Python                 | Region, feature, action, operation, setup and tool joins in both directions, with evidence and confidence; staleness keys           | Call the Engine or Fusion. The workspace feeds it.    |
 | `camkit.verify`     | external Python                 | Gouge, uncut and contact checks of CAM export and posted motion against the analysis mesh                                           | Call the Engine or Fusion.                            |
@@ -98,6 +98,10 @@ The patterns the code follows. Add one here once it is agreed and in the code.
 - **Typed records at the boundary.** Every payload from the Engine, the CAM export or the add-in is
   decoded once into frozen dataclasses (`decode`), and refused with a code when it does not fit.
   Nothing past the boundary handles raw JSON.
+- **Worker thread with a custom-event hand-off.** Long work in the add-in (first-use setup) runs on
+  a worker thread that calls no `adsk` UI; it fires a custom event with a JSON payload, and every
+  Fusion UI call happens in that event's handler on the main thread.
+  `fusion-addin/ToolpathCAMKit/camkit_host/kit_ui.py`.
 
 ## Data flows
 
@@ -172,8 +176,10 @@ Nothing is deleted.
   bin/camkit[.cmd]                    stable launcher
   releases/<v>/{project,venv,addin}   one folder per installed version
   python/ python-bin/ uv-cache/       uv-managed CPython and cache
+  uv/<uv version>/uv                  the pinned uv first use downloaded
   runtime/instances/<uuid>.json       discovery records (0700 dir, 0600 files)
   runtime/addin.log                   add-in start and stop failures
+  runtime/bootstrap.log               first-use setup's command output
   workspaces/fusion/<sha256 of DataFile.id>/
     shop.toml                         your inputs; never created by the kit
     recipes/<sha256>/<name>.py        saved job scripts
@@ -292,9 +298,21 @@ with the `kit` helpers of `camkit_host/kit_helpers.py`).
   only), `wheel/`, the add-in, licenses, `VERSION` and `bundle.json`. Package version, `camkit.__version__`
   and the add-in manifest must agree. The lock must be current. The uv archive is checked against
   its published digest and the pin.
+- `packaging/build_dist.py --tree` builds `dist/vibe-kit/` and `vibe-kit-<version>.zip`: the
+  Claude Code plugin (`bin/camkit`, the skills rendered for it, a session-start hook), with the
+  add-in folder `ToolpathCAMKit/` inside. That folder carries `kit/` (`bundle.json`, the wheel, the
+  locked project, the uv pins) and no uv binary. `--folder` builds the add-in folder alone. The
+  release workflow attaches the ZIP to a GitHub release and opens a pull request that points
+  `.claude-plugin/marketplace.json` at it. See [0014](decisions/0014-two-installs.md).
+- First use: the add-in (after the user agrees) or the plugin's `bin/camkit` runs
+  `camkit_host/bootstrap.py`, which downloads the pinned uv, checks its digest, installs the kit's
+  Python, packages and wheel into `releases/<v>/`, and runs setup. The add-in's folder is used in
+  place; the plugin copies the add-in into Fusion's add-ins folder and leaves Claude Code's skills
+  to the plugin.
 - Setup installs the kit, the add-in (`ToolpathCAMKit`, manifest id fixed) into the per-user Fusion
-  `API/AddIns` folder (`Autodesk Fusion` first, then the legacy `Autodesk Fusion 360`), the launcher
-  and the four skills (`camkit install-skills` updates them later). See [0003](decisions/0003-per-user-install.md).
+  `API/AddIns` folder (`Autodesk Fusion` first, then the legacy `Autodesk Fusion 360`) unless it is
+  used in place, the launcher and the four skills (`camkit install-skills` updates them later). See
+  [0003](decisions/0003-per-user-install.md).
 - Add-in on load: `runOnStartup` is true. Start and stop outcomes go to `runtime/addin.log`,
   because Fusion shows failures only in its Text Commands panel.
 
@@ -319,6 +337,7 @@ programming error: report the code and message.
 | `not_installed`, `release_missing`, `self_check_failed`, `version_mismatch`, `bundle_invalid`, `invalid_version` | No install, or the release's runtime or download is missing, broken or another version | Run setup again from a fresh download.                              |
 | `repair_incomplete`, `uninstall_incomplete`                                                                      | Some files could not be restored or removed (the message lists them)                   | Report the paths.                                                   |
 | `addin_conflict`, `fusion_addins_not_found`, `addins_dir_missing`                                                | A foreign `ToolpathCAMKit` folder, or no Fusion add-ins folder                         | Report. The user moves the folder or passes `--addins-dir`.         |
+| `addin_already_installed`, `addins_dir_in_place`, `dev_addin`                                                    | The other install kind's add-in is present, `--addins-dir` with `--addin-in-place`, or a development add-in folder | Report. The user removes the other add-in and runs `camkit uninstall` first. |
 | `targets_required`, `invalid_skills_dir`                                                                         | A non-default `CAMKIT_HOME` without explicit folders, or a relative `CLAUDE_CONFIG_DIR`| Pass `--addins-dir`, `--claude-skills-dir`, `--codex-skills-dir`.   |
 | `keyring_unavailable`, `auth_unavailable`, `empty_api_key`, `invalid_api_key`                                    | The keychain cannot store the key, or the typed key is empty or malformed              | Set `TOOLPATH_API_KEY` instead.                                     |
 | `internal_error`, `os_error`                                                                                     | An unexpected exception or OS error (the message names it)                             | Report it.                                                          |
