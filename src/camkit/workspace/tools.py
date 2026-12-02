@@ -364,8 +364,8 @@ def bind_tool(
             "missing_tool",
             f"No tool in the document library matches {entry.get('description')!r}"
             f" ({src.guid or 'no GUID'}).",
-            "job.fusion.import_tools(<the crib library JSON>, document=job.document)"
-            "  # then preview again",
+            "recover_changed_library.py  # the plan's library lacks this tool: "
+            "plan again with a library that holds it",
             guid=src.guid,
             description=entry.get("description"),
         )
