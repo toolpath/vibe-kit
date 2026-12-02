@@ -15,6 +15,13 @@ DEV_MARKER = ".camkit-dev"
 
 SERVER_NAME = "Toolpath CAM Kit"
 CUSTOM_EVENT_ID = "Toolpath.CAMKit.TaskManagerEvent"
+
+# The setup dialogs and toolbar (kit_ui); not shared with the client.
+SETUP_EVENT_ID = "Toolpath.CAMKit.SetupEvent"
+PANEL_ID = "ToolpathCAMKitPanel"
+STATUS_COMMAND_ID = "ToolpathCAMKit.Status"
+KEY_COMMAND_ID = "ToolpathCAMKit.SetApiKey"
+SETUP_COMMAND_ID = "ToolpathCAMKit.RunSetup"
 INSTRUCTIONS = (
     "Toolpath CAM Kit host for the Toolpath Python client. Use the kit_* tools for "
     "typed reads (kit_context first) and pass expect_document on every write."

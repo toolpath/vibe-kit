@@ -1,5 +1,6 @@
 """Toolpath CAM Kit add-in. Fusion calls ``run`` when it loads the add-in and
-``stop`` when it unloads it; both delegate to ``camkit_host.lifecycle``.
+``stop`` when it unloads it; both delegate to ``camkit_host.lifecycle`` (the
+bridge) and then ``camkit_host.kit_ui`` (the setup prompt and toolbar).
 
 Fusion shows add-in errors only in its Text Commands panel, so start and stop
 failures are also appended to ``<kit root>/runtime/addin.log`` for ``camkit
@@ -106,11 +107,50 @@ def _lifecycle(*, fresh: bool) -> ModuleType:
     return importlib.import_module(f"{_package(fresh=fresh)}.camkit_host.lifecycle")
 
 
+def _loaded(module: str) -> ModuleType | None:
+    return sys.modules.get(f"{__package__ or _PRIVATE_PACKAGE}.camkit_host.{module}")
+
+
+def _stop_ui() -> None:
+    """Remove the loaded setup UI (toolbar, handlers). Never raises."""
+    ui = _loaded("kit_ui")
+    if ui is not None:
+        try:
+            ui.stop()
+        except Exception:
+            _record("kit ui stop failed", traceback.format_exc(), create=False)
+
+
+def _other_copy() -> bool:
+    """Another copy of the add-in is installed for Fusion, so this one must not
+    start a bridge. Any failure to tell counts as no: the bridge starts."""
+    try:
+        package = _package(fresh=False)
+        bootstrap = importlib.import_module(f"{package}.camkit_host.bootstrap")
+        discovery = importlib.import_module(f"{package}.camkit_host.discovery")
+        folder = Path(__file__).resolve().parent
+        outcome = bootstrap.prepare(folder, discovery.kit_root())
+        return bool(outcome.state.name == "other_copy")
+    except Exception:
+        return False
+
+
+def _start_ui() -> None:
+    """The setup prompt and toolbar. A failure here is recorded and never
+    stops the add-in: the bridge, if any, is already running."""
+    try:
+        ui = importlib.import_module(f"{_package(fresh=False)}.camkit_host.kit_ui")
+        ui.start(Path(__file__).resolve().parent, _record)
+    except Exception:
+        _record("kit ui start failed", traceback.format_exc())
+
+
 def _stop_running() -> None:
     """Stop a host the loaded lifecycle still runs before ``run`` loads afresh:
     otherwise a ``run`` with no ``stop`` before it (or after a failed one)
     starts a second server beside it, and every command must choose."""
-    old = sys.modules.get(f"{__package__ or _PRIVATE_PACKAGE}.camkit_host.lifecycle")
+    _stop_ui()
+    old = _loaded("lifecycle")
     if old is not None and getattr(old, "_running", None) is not None:
         try:
             old.stop()
@@ -121,14 +161,20 @@ def _stop_running() -> None:
 def run(context: object) -> None:
     try:
         _stop_running()
-        started = _lifecycle(fresh=True).start()
-        _record("start ok" if started else "start refused (see Text Commands)")
+        lifecycle = _lifecycle(fresh=True)
+        if _other_copy():  # kit_ui says so; Status still works
+            _record("start skipped: another copy is installed")
+        else:
+            started = lifecycle.start()
+            _record("start ok" if started else "start refused (see Text Commands)")
     except Exception:
         context_note = f"__name__={__name__!r} __package__={__package__!r}\n"
         _record("start failed", context_note + traceback.format_exc())
+    _start_ui()
 
 
 def stop(context: object) -> None:
+    _stop_ui()
     try:
         _lifecycle(fresh=False).stop()
         _record("stop ok", create=False)
