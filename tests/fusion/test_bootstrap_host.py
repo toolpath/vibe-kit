@@ -647,17 +647,15 @@ def test_the_script_runs_the_plugin_setup_and_says_each_step(
     python.write_text('#!/bin/sh\necho "fake python $* in $CAMKIT_HOME"\n')
     python.chmod(0o755)
     monkeypatch.delenv("CAMKIT_HOME", raising=False)
-    monkeypatch.setattr(shell.platform_module, "machine", lambda: "arm64")
-    monkeypatch.setattr(shell.sys, "platform", "darwin")
     argv = ["--folder", str(folder), "--mode", "plugin", "--root", str(root)]
     # --root alone moves the kit root: setup needs the target folders.
-    assert shell.main(argv, fetch=Net()) == 1
+    assert shell.main(argv, fetch=Net(), **MAC) == 1
     assert "not the default one" in capsys.readouterr().err
     (tmp_path / "codex").mkdir()
     (tmp_path / "addins").mkdir()
     argv += ["--codex-skills-dir", str(tmp_path / "codex")]
     argv += ["--addins-dir", str(tmp_path / "addins")]
-    assert shell.main(argv, fetch=Net()) == 0
+    assert shell.main(argv, fetch=Net(), **MAC) == 0
     said = capsys.readouterr().err.splitlines()
     assert said[0] == "Toolpath CAM Kit 0.2.0 is not set up yet."
     assert said[1:] == [
@@ -675,7 +673,7 @@ def test_the_script_runs_the_plugin_setup_and_says_each_step(
     assert f"--addins-dir {tmp_path / 'addins'} in {root}\n" in log
 
     (root / "uv" / "0.13.1" / "uv.sha256").unlink()  # else uv is not fetched again
-    assert shell.main(argv, fetch=Net(ARCHIVE + b"x")) == 1
+    assert shell.main(argv, fetch=Net(ARCHIVE + b"x"), **MAC) == 1
     failed = capsys.readouterr().err.splitlines()
     assert "not the pinned" in failed[-2]
     assert failed[-1] == f"The details are in {root / 'runtime' / 'bootstrap.log'}."

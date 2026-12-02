@@ -111,7 +111,7 @@ def prepare(
     kit_root: Path,
     *,
     environ: Mapping[str, str] | None = None,
-    sys_platform: str = sys.platform,
+    sys_platform: str | None = None,
     machine: str | None = None,
     skill_dirs: core.SkillDirs | None = None,
     mode: core.Mode = "addin",
@@ -121,6 +121,7 @@ def prepare(
     say what setup would do. Reads only; writes nothing."""
     environ = os.environ if environ is None else environ
     home = Path.home() if home is None else home
+    sys_platform = sys.platform if sys_platform is None else sys_platform
     dirs = skill_dirs or core.SkillDirs(None, None)
     key = core.platform_key(
         sys_platform, platform_module.machine() if machine is None else machine
@@ -472,7 +473,13 @@ def _say(line: str) -> None:
     print(line, file=sys.stderr, flush=True)
 
 
-def main(argv: Sequence[str] | None = None, *, fetch: Fetch = https_fetch) -> int:
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    fetch: Fetch = https_fetch,
+    sys_platform: str | None = None,
+    machine: str | None = None,
+) -> int:
     """Set the kit up from an add-in folder; see the module docstring."""
     p = argparse.ArgumentParser(prog="bootstrap.py", description=main.__doc__)
     p.add_argument("--folder", type=Path, required=True, help="ToolpathCAMKit folder")
@@ -496,6 +503,8 @@ def main(argv: Sequence[str] | None = None, *, fetch: Fetch = https_fetch) -> in
         args.root or usual_kit_root(),
         skill_dirs=skill_dirs,
         mode=args.mode,
+        sys_platform=sys_platform,
+        machine=machine,
     )
     if isinstance(prepared, Result):
         _say(prepared.message)

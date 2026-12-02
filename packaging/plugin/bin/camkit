@@ -171,7 +171,7 @@ sha256() {
 # The sidecar holds the digest of the archive $uv came from and of $uv itself
 # (bootstrap.py writes and checks the same two lines).
 have_uv() {
-  [ -f "$uv" ] && [ -f "$uv.sha256" ] || return 1
+  if [ ! -f "$uv" ] || [ ! -f "$uv.sha256" ]; then return 1; fi
   from=
   was=
   { IFS= read -r from && IFS= read -r was; } <"$uv.sha256" || return 1
@@ -191,14 +191,17 @@ download_uv() {
   digest=$(sha256 "$work/archive") || fail "Couldn't check the uv download."
   [ "$digest" = "$sha" ] ||
     fail "The uv download has SHA-256 $digest, not the pinned $sha; nothing was installed."
-  mkdir "$work/x" && tar -xzf "$work/archive" -C "$work/x" -- "$member" 2>>"$log" ||
+  if ! mkdir "$work/x" || ! tar -xzf "$work/archive" -C "$work/x" -- "$member" 2>>"$log"; then
     fail "Couldn't unpack uv from $url."
-  [ -f "$work/x/$member" ] && [ ! -L "$work/x/$member" ] ||
+  fi
+  if [ ! -f "$work/x/$member" ] || [ -L "$work/x/$member" ]; then
     fail "The uv download has no file $member."
+  fi
   rm -f "$uv.sha256"
-  binary=$(sha256 "$work/x/$member") && chmod 755 "$work/x/$member" &&
-    mv -f "$work/x/$member" "$uv" && printf '%s\n%s\n' "$sha" "$binary" >"$uv.sha256" ||
+  if ! binary=$(sha256 "$work/x/$member") || ! chmod 755 "$work/x/$member" ||
+    ! mv -f "$work/x/$member" "$uv" || ! printf '%s\n%s\n' "$sha" "$binary" >"$uv.sha256"; then
     fail "Couldn't write $uv."
+  fi
   rm -rf "$work"
 }
 have_uv || download_uv

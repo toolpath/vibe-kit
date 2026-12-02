@@ -25,6 +25,9 @@ def installed(kit: Kit, monkeypatch: pytest.MonkeyPatch) -> Kit:
     kit.setup("0.1.0")
     monkeypatch.setenv("CAMKIT_HOME", str(kit.layout.root))
     monkeypatch.setenv("HOME", str(kit.home))
+    # The CLI reads sys.platform: give it the kit's, so its default root is
+    # the one the fake kit was set up in on any machine.
+    monkeypatch.setattr(sys, "platform", kit.platform)
     monkeypatch.setattr(install_module, "run_self_check", lambda *_args: None)
     return kit
 
