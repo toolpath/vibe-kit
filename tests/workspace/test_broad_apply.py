@@ -46,7 +46,7 @@ from camkit.workspace import preview as preview_module
 from camkit.workspace import reconcile
 from camkit.workspace.apply import ApplyResult, apply_proposals
 from camkit.workspace.checks import MachineLimitFinding
-from camkit.workspace.passes import tag_regions
+from camkit.workspace.passes import signature, tag_regions
 from camkit.workspace.preview import Preview
 from camkit.workspace.state import WorkspaceState
 from camkit.workspace.verify import generate_and_verify, verify
@@ -55,6 +55,17 @@ from camkit.workspace.verify import generate_and_verify, verify
 @pytest.fixture
 def state(tmp_path: Path) -> WorkspaceState:
     return workspace_state(tmp_path)
+
+
+def test_a_signature_with_many_feature_tags_fits_its_ownership_marker() -> None:
+    tags = tuple(f"{i:x}" * 16 for i in range(1, 9))
+    long = signature("wall", 1, "010ba99260ab5fbb", tags)
+    # The add-in refuses a marker over 200 characters; the longest the kit
+    # stamps is a note's: <plan id>/setup/<n>/<signature>#<k>#note.
+    assert len(f"{'0' * 36}/setup/99/{long}#99#note") <= 200
+    assert long == signature("wall", 1, "010ba99260ab5fbb", tags[::-1])
+    assert long != signature("wall", 1, "010ba99260ab5fbb", (*tags[:-1], "f" * 16))
+    assert signature("wall", 1, "t", ("a1", "44f9")) == "wall.1.t.44f9+a1"
 
 
 def _statuses(host: ExecHost, state: WorkspaceState, **kw: object) -> list[str]:

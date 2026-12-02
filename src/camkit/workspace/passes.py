@@ -18,6 +18,7 @@ Pure: no Fusion and no Engine calls here.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Final
@@ -81,12 +82,22 @@ def purpose(kind: PassKind, intent: str) -> str:
     return KIND_PURPOSE[kind]
 
 
+MAX_TAGS_TEXT: Final = 67
+"""The longest tag list a signature spells out (four 16-digit tags). Longer
+lists are named by count and digest, so the ``logical_id`` marker stays under
+the add-in's 200 characters."""
+
+
 def signature(
     kind: PassKind | None, ordinal: int, tool: str, tags: tuple[str, ...]
 ) -> str:
-    """``<kind>.<ordinal>.<tool key>.<tag+tag>``: no ``/`` (it sits in the
+    """``<kind>.<ordinal>.<tool key>.<tag+tag>``, or ``<n>tags-<sha256 prefix>``
+    for a tag list longer than ``MAX_TAGS_TEXT``: no ``/`` (it sits in the
     ``logical_id`` marker) and no action id."""
-    return f"{kind or 'unmapped'}.{ordinal}.{tool}.{'+'.join(sorted(tags)) or 'none'}"
+    text = "+".join(sorted(tags)) or "none"
+    if len(text) > MAX_TAGS_TEXT:
+        text = f"{len(tags)}tags-{hashlib.sha256(text.encode()).hexdigest()[:16]}"
+    return f"{kind or 'unmapped'}.{ordinal}.{tool}.{text}"
 
 
 @dataclass(frozen=True, slots=True)
