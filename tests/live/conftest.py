@@ -115,7 +115,11 @@ class Plate:
         )
 
     def execute(
-        self, setup_id: int, spec: OperationSpec, tool: ex.ExecTool
+        self,
+        setup_id: int,
+        spec: OperationSpec,
+        tool: ex.ExecTool,
+        before: int | None = None,
     ) -> ex.OperationOutcome:
         return self.fusion.execute_operation(
             setup_id,
@@ -124,6 +128,7 @@ class Plate:
             tool=tool,
             owner=self.owner(spec.name),
             document=self.document,
+            before=before,
         )
 
     def read(self, code: str, **args: JSONValue) -> JSONValue:
@@ -134,6 +139,14 @@ class Plate:
         return self.read(
             "[s] = [s for s in cam.setups if s.operationId == args['id']]\n"
             "result = [o.name for o in s.operations]",
+            id=setup_id,
+        )
+
+    def tree_names(self, setup_id: int) -> JSONValue:
+        """The setup's children as the CAM tree shows them."""
+        return self.read(
+            "[s] = [s for s in cam.setups if s.operationId == args['id']]\n"
+            "result = [s.children.item(i).name for i in range(s.children.count)]",
             id=setup_id,
         )
 

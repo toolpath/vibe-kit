@@ -50,6 +50,26 @@ def test_a_parameter_fusion_lacks_refuses_that_operation_alone(plate: Plate) -> 
     assert plate.operation_names(setup.setup_id) == [finish.name]
 
 
+def test_an_operation_made_later_goes_before_the_next_kit_operation(
+    plate: Plate,
+) -> None:
+    """A pass applied on a later run goes to its plan position, not last."""
+    face, tool = plate.spec("1 FacingRough")
+    finish, _ = plate.spec("3 FinishFacing")
+    setup = plate.prepare("Live order", TOP, (face, finish))
+    later = plate.execute(setup.setup_id, finish, tool)
+    assert later.ok and later.operation is not None, later
+    made = plate.execute(
+        setup.setup_id, face, tool, before=later.operation.operation_id
+    )
+    assert made.ok and made.placement_error is None, made
+    assert plate.tree_names(setup.setup_id) == [face.name, finish.name]
+    other = replace(face, name="not placed")
+    stuck = plate.execute(setup.setup_id, other, tool, before=setup.setup_id)
+    assert stuck.ok and stuck.placement_error, stuck
+    assert plate.tree_names(setup.setup_id) == [face.name, finish.name, other.name]
+
+
 def test_a_selection_fusion_will_not_draw_is_refused_and_leaves_nothing(
     plate: Plate,
 ) -> None:
