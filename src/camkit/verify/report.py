@@ -578,24 +578,62 @@ def _surface_findings(
 
 
 def _against_toolpath(
-    found: list[Finding], toolpath: list[Finding], p: CheckParameters
+    found: list[Finding],
+    toolpath: list[Finding],
+    measured: Sequence[RegionResult],
+    p: CheckParameters,
 ) -> list[Finding]:
-    """Fusion's findings less those Toolpath's motion shows too (the plan's,
-    already listed), unless Fusion's is deeper by more than its tolerance.
-    Depth is held against depth only: a depth of 0 is a depth, not a cue to
-    compare areas."""
-    ours = {(f.kind, f.region): f for f in toolpath}
+    """Fusion's findings less those Toolpath's motion shows as badly.
+
+    Uncut and left at stock are held against what Toolpath's motion measured
+    in the region, listed or not (an expected region is not listed); the other
+    kinds against Toolpath's finding of the same kind there. A Fusion finding
+    stays when Toolpath has none, or when it is deeper by more than its
+    tolerance, goes further into the part by more than the gouge tolerance, or
+    (uncut, left at stock) covers more than the least area and half again
+    Toolpath's area.
+    """
+    base: dict[tuple[str, int | None], tuple[float | None, float | None, float]] = {
+        (f.kind, f.region): (f.depth_mm, f.into_part_mm, f.area_mm2 or 0.0)
+        for f in toolpath
+        if f.kind not in ("uncut", "left_at_stock")
+    }
+    for r in measured:
+        if r.uncut_area_mm2 > 0:
+            base[("uncut", r.region)] = (r.uncut_mm, None, r.uncut_area_mm2)
+        if r.rough_area_mm2 > 0:
+            base[("left_at_stock", r.region)] = (
+                r.rough_stock_mm,
+                None,
+                r.rough_area_mm2,
+            )
     out: list[Finding] = []
     for f in found:
-        twin = ours.get((f.kind, f.region))
+        twin = base.get((f.kind, f.region))
         if twin is None:
             out.append(f)
             continue
-        tol = p.uncut_tol_mm if f.kind in ("uncut", "left_at_stock") else p.gouge_tol_mm
-        a, b = f.depth_mm, twin.depth_mm
-        if a is not None and b is not None and a > b + tol:
+        depth, into, area = twin
+        surface = f.kind in ("uncut", "left_at_stock")
+        tol = p.uncut_tol_mm if surface else p.gouge_tol_mm
+        a = f.depth_mm
+        if a is not None and depth is not None and a > depth + tol:
             out.append(
-                replace(f, detail=f"worse in Fusion: {f.detail}; Toolpath {b:.3f}")
+                replace(f, detail=f"worse in Fusion: {f.detail}; Toolpath {depth:.3f}")
+            )
+        elif (f.into_part_mm or 0.0) > (into or 0.0) + p.gouge_tol_mm:
+            out.append(
+                replace(
+                    f,
+                    detail=f"worse in Fusion: {f.detail}; Toolpath "
+                    f"{into or 0.0:.3f} mm into the part",
+                )
+            )
+        elif surface and (f.area_mm2 or 0.0) > area + max(p.min_area_mm2, 0.5 * area):
+            out.append(
+                replace(
+                    f, detail=f"larger in Fusion: {f.detail}; Toolpath {area:.1f} mm²"
+                )
             )
     return out
 
@@ -734,6 +772,7 @@ def verify_motion(
             + ", ".join(tp[i].name for i in tp_result.assumed_shanks)
             + ": the shank was taken as the cutter's diameter"
         )
+    holderless = bool(tp_result.no_holders)
     if tp_result.no_holders:
         caveats.append(
             "no holder stated for "
@@ -764,11 +803,13 @@ def verify_motion(
             else:
                 usable.append(m)
         fu_result = check(surface, usable, tools, stock_box=box, parameters=p)
+        holderless = holderless or bool(fu_result.no_holders)
+        # Every region, expected or not: held against Toolpath's measures below.
         fu_found, _, _ = _surface_findings(
             fu_result,
             usable,
             "fusion",
-            expected,
+            {},
             report,
             maps,
             _empty_action_regions(export, report, plan, usable),
@@ -792,7 +833,7 @@ def verify_motion(
                     + "; ".join(why[:10]),
                 )
             )
-        fu_found = _against_toolpath(fu_found, tp_found, p)
+        fu_found = _against_toolpath(fu_found, tp_found, tp_result.regions, p)
         for m in usable:
             if not m.has_cutting:
                 fu_found.append(
@@ -879,10 +920,15 @@ def verify_motion(
             "posted G-code marks no sections: every fed Fusion move counts as "
             "cutting, leads and links included"
         )
+    gaps = [
+        *([] if fusion is not None else ["Fusion's motion not checked"]),
+        *(["holders not measured"] if holderless else []),
+    ]
     confidence = (
-        f"{'high' if not not_checked else 'partial'}: "
+        f"{'high' if not not_checked and not gaps else 'partial'}: "
         f"{sum(1 for o in operations if o.checked)}/{len(operations)} operations "
         f"checked; mesh {len(surface.triangles)} triangles"
+        + "".join(f"; {g}" for g in gaps)
     )
     seconds = round(time.monotonic() - started, 2)
     return MotionReport(

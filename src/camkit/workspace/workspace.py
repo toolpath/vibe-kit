@@ -69,6 +69,7 @@ from . import verify as verify_module
 from .apply import ApplyResult, OnExisting
 from .catalog import RecordedPlan, RecordedSnapshot
 from .fixes import FixReport
+from .passes import NOTE_SUFFIX
 from .preview import Preview, ProposedOperation
 from .resolver import (
     HOST,
@@ -1373,16 +1374,43 @@ class Workspace:
         posted = None
         missing: list[NotCheckedItem] = []
         if fusion:
+            rows = self.state.mutations(
+                workspace_id=self.workspace_id, plan_id=str(plan.plan_id)
+            )
             ids = sorted(
                 {
                     int(r.native_ids[0])
-                    for r in self.state.mutations(
-                        workspace_id=self.workspace_id, plan_id=str(plan.plan_id)
-                    )
+                    for r in rows
                     if not r.key.is_setup and r.state == "applied" and r.native_ids
                 }
             )
             if ids:
+                setups = {
+                    int(n)
+                    for r in rows
+                    if r.key.is_setup and r.state == "applied"
+                    for n in r.native_ids
+                }
+                missing += [
+                    NotCheckedItem(
+                        n.name,
+                        "fusion",
+                        "a kit operation that is not recorded as applied: "
+                        "its motion is not checked"
+                        if reconcile_module.is_ours(n.attributes, self.workspace_id)
+                        else "not applied by the kit: its motion is not checked",
+                    )
+                    for n in self.fusion.operation_list(
+                        document=self.document
+                    ).operations()
+                    if n.setup_id in setups
+                    and n.operation_id not in ids
+                    and not n.is_suppressed
+                    and not (
+                        reconcile_module.is_ours(n.attributes, self.workspace_id)
+                        and n.attributes.get("logical_id", "").endswith(NOTE_SUFFIX)
+                    )
+                ]
                 posted = post_operations(
                     self.fusion,
                     ids,

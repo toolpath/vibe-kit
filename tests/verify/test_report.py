@@ -33,6 +33,7 @@ from camkit.verify import (
     gcode,
     verify_motion,
 )
+from camkit.verify.check import RegionResult
 from camkit.verify.report import _against_toolpath
 
 from . import box
@@ -355,12 +356,27 @@ def test_small_uncut_and_left_at_stock_are_counted_not_listed() -> None:
     assert ("toolpath", "plan", PLUS_X) in kinds(big, "left_at_stock")
 
 
-def test_fusion_is_held_against_toolpath_by_depth_alone() -> None:
-    """A depth of 0 on both sides is the same finding, whatever the areas."""
+def _measured(region: int, uncut_area: float) -> RegionResult:
+    """Toolpath's measures in ``region``: uncut at depth 0 over ``uncut_area``."""
+    return RegionResult(
+        region=region, shape="Plane", area_mm2=100.0, samples=8, bare_fraction=0.0,
+        gouge_mm=0.0, gouge_into_part_mm=0.0, gouge_area_mm2=0.0,
+        gouge_operation=None, gouge_measure="tool point in part", gouge_move=None,
+        uncut_mm=0.0, uncut_area_mm2=uncut_area, uncut_operation=None,
+        rough_area_mm2=0.0, rough_operation=None, rough_stock_mm=0.0,
+        shank_mm=0.0, shank_clearance_mm=0.0, shank_operation=None,
+        holder_mm=0.0, holder_clearance_mm=0.0, holder_operation=None,
+        rapid_mm=0.0, rapid_area_mm2=0.0, rapid_operation=None,
+    )  # fmt: skip
 
-    def uncut(source: str, area: float) -> Finding:
+
+def test_fusion_is_held_against_toolpath_by_depth_into_part_and_area() -> None:
+    """Small area differences are the same finding; a much larger area, a
+    deeper one, or one further into the part is Fusion's."""
+
+    def finding(kind: str, source: str, area: float, depth: float = 0.0) -> Finding:
         return Finding(
-            kind="uncut",
+            kind="uncut" if kind == "uncut" else "gouge",
             severity="warning",
             source="fusion" if source == "fusion" else "toolpath",
             origin="import" if source == "fusion" else "plan",
@@ -369,17 +385,81 @@ def test_fusion_is_held_against_toolpath_by_depth_alone() -> None:
             action=0,
             operation_id=None,
             detail="d",
-            depth_mm=0.0,
+            depth_mm=depth,
             area_mm2=area,
         )
 
     p = CheckParameters()
-    assert (
-        _against_toolpath([uncut("fusion", 60.0)], [uncut("toolpath", 50.0)], p) == []
+    tp50, tp2 = [_measured(3, 50.0)], [_measured(3, 2.0)]
+    assert _against_toolpath([finding("uncut", "fusion", 60.0)], [], tp50, p) == []
+    [larger] = _against_toolpath([finding("uncut", "fusion", 150.0)], [], tp2, p)
+    assert larger.detail == "larger in Fusion: d; Toolpath 2.0 mm²"
+    [deeper] = _against_toolpath([finding("uncut", "fusion", 1.0, 0.5)], [], tp50, p)
+    assert deeper.detail.startswith("worse in Fusion")
+    # Nothing uncut there in Toolpath's motion: Fusion's is kept as it is.
+    [alone] = _against_toolpath([finding("uncut", "fusion", 60.0)], [], [], p)
+    assert alone.detail == "d"
+    # Into the part where Toolpath's gouge only ate the pass's own stock.
+    stock_only = replace(finding("gouge", "toolpath", 5.0, 0.2), into_part_mm=0.0)
+    into = replace(finding("gouge", "fusion", 5.0, 0.21), into_part_mm=0.10)
+    [kept] = _against_toolpath([into], [stock_only], [], p)
+    assert kept.detail.startswith("worse in Fusion") and "into the part" in kept.detail
+    same = replace(into, into_part_mm=None)
+    assert _against_toolpath([same], [stock_only], [], p) == []
+
+
+def _expecting(region: int) -> Plan:
+    """A plan that skips ``region``: it is expected unmachined."""
+    return replace(
+        plate.plan(),
+        setups=Records((), key=lambda s: s.idx, label="setup"),
+        issues=Records((), key=lambda i: i.issue_id, label="issue"),
+        skipped_regions=(RegionIndex(region),),
     )
-    deeper = replace(uncut("fusion", 1.0), depth_mm=0.5)
-    [kept] = _against_toolpath([deeper], [uncut("toolpath", 50.0)], p)
-    assert kept.detail.startswith("worse in Fusion")
+
+
+def test_an_expected_region_fusion_leaves_uncut_is_held_against_toolpath() -> None:
+    def run(fusion_skips: str | None) -> MotionReport:
+        return verify_motion(
+            box.surface(MESH, REGIONS),
+            export(),
+            toolpath=ops(),
+            fusion=ops(skip=fusion_skips, source="fusion"),
+            report=box_report(),
+            plan=_expecting(MINUS_Y),
+        )
+
+    assert MINUS_Y in {e.region for e in run(None).expected_unmachined}
+    assert kinds(run("-y"), "uncut") == [("fusion", "import", MINUS_Y)]
+    # Left as Toolpath leaves it (the bare bottom too): nothing for Fusion.
+    assert kinds(run(None), "uncut") == []
+
+
+def test_regions_both_leave_alike_give_fusion_no_finding() -> None:
+    r = verify_motion(
+        box.surface(MESH, REGIONS),
+        export(),
+        toolpath=ops(skip="-y"),
+        fusion=ops(skip="-y", source="fusion"),
+        report=box_report(),
+        plan=_expecting(MINUS_Y),
+    )
+    bottom = NAMES[(0, 0, -1)]
+    assert {MINUS_Y, bottom} <= {e.region for e in r.expected_unmachined}
+    assert [
+        f for f in r.findings if f.source == "fusion" and f.region is not None
+    ] == []
+
+
+def test_confidence_is_partial_without_fusion_or_holders() -> None:
+    alone = check(ops())
+    assert alone.not_checked == ()
+    assert alone.confidence.startswith("partial:")
+    assert "; Fusion's motion not checked" in alone.confidence
+    both = check(ops(), ops(source="fusion"))
+    assert both.not_checked == ()
+    assert both.confidence.startswith("partial:")
+    assert both.confidence.endswith("; holders not measured")
 
 
 def test_a_tool_with_no_holder_is_a_caveat() -> None:

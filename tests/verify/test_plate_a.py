@@ -70,6 +70,7 @@ def test_both_motions_are_checked(result: MotionReport) -> None:
     assert result.sources == ("toolpath", "fusion")
     assert [o.checked for o in result.operations] == [True] * 14
     assert result.not_checked == ()
+    assert result.confidence.startswith("high:")
     fusion = [o for o in result.operations if o.source == "fusion"]
     assert [o.action for o in fusion] == [0, 1, 2, 3, 4, 5, 6]
 

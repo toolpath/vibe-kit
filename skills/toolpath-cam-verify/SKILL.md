@@ -47,8 +47,8 @@ against the part's analysis mesh.
 
 - Each finding has a `severity` (`error`, `warning`, `info`), a `source` (`toolpath` or `fusion`)
   and an `origin`: `plan` when Toolpath's own motion shows it, `import` when only Fusion's does or
-  Fusion's is worse by more than the tolerance. A plan problem is the Engine's; an import problem is
-  the Fusion operation differing from the plan.
+  Fusion's is worse by more than the tolerance or over a clearly larger area. A plan problem is the
+  Engine's; an import problem is the Fusion operation differing from the plan.
 - Findings carry the region's Fusion faces and features (from the maps); use them to say where.
 - `expected unmachined` lists regions the plan itself leaves: `stated` (its issues, setups'
   `unmachined`, skipped regions, bare stock faces) or `inferred` (an issue's unattributed regions
