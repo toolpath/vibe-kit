@@ -14,7 +14,8 @@
 
 Every command takes --out DIR (default ./out). Results go to <out>/<part>/ and, per plan,
 <out>/<part>/run-N/. summary, diff and regions read those files and use no network. The key and
-URL come from the environment; see api.py.
+URL come from the environment; see api.py. Each command with a part appends its timing to
+<out>/<part>/timings.jsonl (journal.py).
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ import zipfile
 from typing import Any, List, Optional
 
 import api
+import journal
 import region_mesh
 from api import Json
 
@@ -666,8 +668,21 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
+def timings_path(args: argparse.Namespace) -> Optional[str]:
+    """Where a command notes its timing (`journal.timed`): `timings.jsonl` in the part's folder,
+    None for a command that has no part."""
+    name = getattr(args, "part", None)
+    if args.command == "analyze":
+        name = args.name or os.path.splitext(os.path.basename(args.step_file))[0]
+    return os.path.join(os.path.abspath(args.out), name, journal.TIMINGS) if name else None
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     args = parser().parse_args(argv)
+    return journal.timed(timings_path(args), args.command, lambda: command(args))
+
+
+def command(args: argparse.Namespace) -> int:
     out = os.path.abspath(args.out)
     part_dir = os.path.join(out, getattr(args, "part", "") or "")
 

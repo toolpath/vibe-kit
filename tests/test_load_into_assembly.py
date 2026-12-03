@@ -202,6 +202,8 @@ def setup_parameters(mode, refuse):
 
 
 class Operation:
+    isProtected = isSuppressed = False
+
     def __init__(self, name, strategy="manual", cam=None, made=False, holder=None):
         self.name, self.strategy, self.holder = name, strategy, holder
         self.attributes = Attributes(refuse=bool(cam and cam.refuse_marks))
@@ -214,6 +216,10 @@ class Operation:
             return False
         self.holder.remove(self)
         return True
+
+    @property
+    def parentSetup(self):
+        return self.holder.setup
 
 
 class OperationInput:
@@ -300,6 +306,14 @@ class Cam:
         self.refuse = {}
         self.refuse_marks = False
         self.refuse_deletes = False
+        self.generated = []
+
+    @property
+    def allOperations(self):
+        return Items(op for s in self.setups for op in s.allOperations)
+
+    def generateToolpath(self, operations):
+        self.generated.append([op.name for op in operations])
 
 
 def fake_adsk(app):
@@ -561,6 +575,79 @@ class PlainLoad(InFusion):
         self.assertEqual(written["error"], "The load stopped before it finished: RuntimeError: 3 : boom")
         self.assertEqual(written["document"], "Fixture plate v3")
         self.assertIn("partial", written)
+
+
+class Generation(InFusion):
+    """`start_generation`, all at once or one setup's operations."""
+
+    def setUp(self):
+        super().setUp()
+        for setup, names in (("Op1", ["1 Face", "2 Pocket"]), ("1 +Z", ["3 Drill"])):
+            for name in names:
+                op = self.setup(setup).operations.add(OperationInput("face"))
+                op.name = name
+        note = self.setup("Op1").operations.add(OperationInput("manual"))
+        note.name = "4 Chamfer (note)"
+        patch = mock.patch.object(self.fusion, "collection", list)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_with_no_setup_every_operation_starts_as_before(self):
+        self.assertEqual(loader.start_generation(), {"generating": ["1 Face", "2 Pocket", "3 Drill"]})
+        self.assertEqual(self.cam.generated, [["1 Face", "2 Pocket", "3 Drill"]])
+
+    def test_a_setup_starts_only_its_own_and_writes_its_result_where_asked(self):
+        path = os.path.join(os.path.dirname(self.result), "generate.json")
+        self.assertEqual(loader.start_generation("1 +Z", path), {"generating": ["3 Drill"], "started": 1})
+        self.assertEqual(self.cam.generated, [["3 Drill"]])
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"generating": ["3 Drill"], "started": 1})
+
+    def test_a_setup_with_nothing_to_generate_starts_nothing(self):
+        self.assertEqual(loader.start_generation("Op9"), {"generating": [], "started": 0})
+        self.assertEqual(self.cam.generated, [])
+
+    def test_a_setup_of_protected_operations_starts_none(self):
+        for op in self.setup("1 +Z").operations:
+            op.isProtected = True
+        self.assertEqual(loader.start_generation("1 +Z"), {"generating": [], "started": 0})
+        self.assertEqual(self.cam.generated, [])
+
+    def test_an_unknown_setup_is_refused_with_the_names(self):
+        self.assertEqual(loader.start_generation("Op7"),
+                         {"error": "no setup is named 'Op7'", "setups": ["Op1", "Op9", "1 +Z"]})
+        self.assertEqual(self.cam.generated, [])
+
+
+class Progress(InFusion):
+    def test_a_load_writes_its_progress_beside_its_result(self):
+        def populate(*args, progress, **kwargs):
+            progress(1, 2, "Drawing 1 +Z, 1 Face")
+            progress(2, 2, "Making 1 +Z, 1 Face")
+            return []
+        with mock.patch.object(self.fusion, "populate", populate):
+            self.load()
+        with open(os.path.join(os.path.dirname(self.result), "progress.json"), encoding="utf-8") as f:
+            written = json.load(f)
+        self.assertEqual((written["done"], written["total"], written["on"]), (2, 2, "Making 1 +Z, 1 Face"))
+
+    def test_an_earlier_loads_file_is_replaced_before_anything_else(self):
+        path = os.path.join(os.path.dirname(self.result), "progress.json")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"done": 9, "total": 9, "on": "the last load"}, f)
+        with mock.patch.object(self.fusion, "populate", side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                self.load()
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual({k: v for k, v in json.load(f).items() if k != "updated"},
+                             {"done": 0, "total": 0, "on": "Starting"})
+
+    def test_a_journal_that_will_not_import_costs_only_the_progress_file(self):
+        with mock.patch.dict(sys.modules, {"engine": None, "engine.journal": None}):
+            value = self.load()
+        self.assertNotIn("error", value)
+        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(self.result), "progress.json")))
 
 
 class StatedLoad(InFusion):
