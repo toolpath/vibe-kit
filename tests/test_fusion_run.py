@@ -422,5 +422,236 @@ class LoadCommand(Folder):
         self.assertEqual(waits, [900, 60])
 
 
+class Document:
+    """The operations of a document as `loader.status` and `loader.start_generation` see them:
+    `(setup, name, strategy)`. An operation started reads as idle for `late` status reads, then
+    as generating for `reads`; one of a setup in `stuck` generates for ever, and one in
+    `protected` is never started. The kit's calls in order are in `calls`."""
+
+    def __init__(self, ops, reads=2, late=0, stuck=(), warned=(), protected=()):
+        self.ops, self.reads, self.late = ops, reads, late
+        self.stuck, self.warned, self.protected = set(stuck), set(warned), set(protected)
+        self.left = {}
+        self.calls = []
+
+    def __call__(self, name, args, kwargs):
+        self.calls.append((name, args))
+        if name == "start_generation":
+            setup, path = args
+            started = [n for s, n, k in self.ops if s == setup and k != "manual" and n not in self.protected]
+            for op in started:
+                self.left[op] = [False] * self.late + [True] * (10 ** 6 if setup in self.stuck else self.reads)
+            write(path, {"generating": started, "started": len(started)})
+        elif name == "status":
+            rows = []
+            for setup, op, strategy in self.ops:
+                schedule = self.left.get(op)
+                busy = bool(schedule) and schedule.pop(0)
+                rows.append({"setup": setup, "name": op, "strategy": strategy, "isGenerating": busy,
+                             "hasToolpath": schedule == [], "hasWarning": op in self.warned})
+            write(args[0], {"operations": rows})
+
+    def started(self):
+        return [args[0] for name, args in self.calls if name == "start_generation"]
+
+
+OPS = [("Op2", "1 Face", "face"), ("Op2", "2 Pocket", "pocket"), ("Op2", "3 Drill", "drill"),
+       ("Op1", "4 Face", "face"), ("Op1", "5 Chamfer (note)", "manual"),
+       ("Op3", "6 Bore", "bore"), ("Op3", "7 Contour", "contour2d")]
+
+
+class Generating(Folder):
+    def setUp(self):
+        super().setUp()
+        self.poll = fusion_run.POLL_S
+        fusion_run.POLL_S = 0.01
+        self.addCleanup(setattr, fusion_run, "POLL_S", self.poll)
+        self.part = os.path.join(self.dir, "bracket")
+        self.run = os.path.join(self.part, "run-3")
+        self.fusion_dir = os.path.join(self.run, "fusion")
+        os.makedirs(self.fusion_dir)
+
+    def lines(self, argv, document):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            code = fusion_run.main(argv, FakeFusion(document))
+        return code, [json.loads(line) for line in out.getvalue().splitlines()]
+
+    def jsonl(self, path):
+        with open(path, encoding="utf-8") as f:
+            return [json.loads(line) for line in f]
+
+    def test_the_order_is_the_documents_notes_and_suppressed_aside(self):
+        rows = [{"setup": s, "name": n, "strategy": k} for s, n, k in OPS]
+        rows.append({"setup": "Op4", "name": "8 Off", "strategy": "face", "isSuppressed": True})
+        rows.append({"setup": "Op5", "name": "9 Note", "strategy": "manual"})
+        self.assertEqual(fusion_run.generation_order(rows), ["Op2", "Op1", "Op3"])
+
+    def test_generate_reports_each_setup_as_it_finishes_then_a_summary(self):
+        document = Document(OPS, warned={"7 Contour"})
+        code, lines = self.lines(["generate", self.run], document)
+        self.assertEqual(code, 0)
+        self.assertEqual(document.started(), ["Op2", "Op1", "Op3"])
+        self.assertEqual([(line["setup"], line["operations"], line["warnings"], line["noToolpath"])
+                          for line in lines[:3]], [("Op2", 3, 0, 0), ("Op1", 1, 0, 0), ("Op3", 2, 1, 0)])
+        self.assertTrue(all("started" not in line for line in lines))
+        self.assertTrue(all(isinstance(line["seconds"], float) for line in lines[:3]))
+        self.assertEqual({k: v for k, v in lines[3].items() if k != "seconds"},
+                         {"setups": 3, "operations": 6, "warnings": 1, "noToolpath": 0})
+        # The start of each setup is its own short call, after a status read showed the one before done.
+        names = [name for name, _ in document.calls]
+        self.assertEqual(names[:2], ["status", "start_generation"])
+        self.assertEqual(document.calls[1][1][1], os.path.join(self.fusion_dir, "generate.json"))
+        history = self.jsonl(os.path.join(self.fusion_dir, "status-history.jsonl"))
+        self.assertEqual(len(history), names.count("status"))
+        self.assertEqual({k: v for k, v in history[-1].items() if k != "at"},
+                         {"generating": 0, "warnings": 1, "noToolpath": 0, "operations": 6})
+        [timing] = self.jsonl(os.path.join(self.part, "timings.jsonl"))
+        self.assertEqual((timing["command"], timing["ok"]), ("generate", True))
+        self.assertEqual(set(timing), {"command", "started", "seconds", "ok"})
+
+    def test_a_setup_still_generating_at_the_timeout_stops_generate(self):
+        document = Document(OPS, stuck={"Op1"})
+        code, lines = self.lines(["generate", self.run, "--timeout", "0.2"], document)
+        self.assertEqual(code, 1)
+        self.assertEqual(document.started(), ["Op2", "Op1"])  # Op3 not started
+        self.assertEqual(lines[0]["setup"], "Op2")
+        self.assertRegex(lines[1]["error"], r"^time ran out: setup 'Op1' has been generating for \d+ s and is not finished$")
+        self.assertEqual((lines[1]["stillGenerating"], lines[1]["finished"], lines[1]["notStarted"]),
+                         (["Op1 / 4 Face"], ["Op2"], ["Op3"]))
+        self.assertEqual(self.jsonl(os.path.join(self.part, "timings.jsonl"))[0]["ok"], False)
+
+    def test_the_last_setup_running_out_of_time_has_nothing_not_started(self):
+        code, lines = self.lines(["generate", self.run, "--timeout", "0.2"], Document(OPS, stuck={"Op3"}))
+        self.assertEqual((code, lines[-1]["setup"], lines[-1]["notStarted"]), (1, "Op3", []))
+
+    def test_no_setup_is_started_once_the_time_is_up(self):
+        fusion_run.POLL_S = 0.06  # Op2 is done at its third read, 0.12 s in, past the 0.1 s
+        document = Document(OPS, reads=2)
+        code, lines = self.lines(["generate", self.run, "--timeout", "0.1"], document)
+        self.assertEqual(code, 1)
+        self.assertEqual(document.started(), ["Op2"])
+        self.assertEqual(lines[0]["setup"], "Op2")
+        self.assertEqual(lines[-1], {"error": "time ran out before 'Op1' was started", "finished": ["Op2"],
+                                     "notStarted": ["Op1", "Op3"]})
+
+    def test_a_setup_fusion_has_not_begun_is_not_taken_for_finished(self):
+        document = Document(OPS, late=1, reads=2)
+        code, lines = self.lines(["generate", self.run], document)
+        self.assertEqual(code, 0)
+        statuses = [name for name, _ in document.calls]
+        # After each start: idle, generating, generating, then idle.
+        self.assertEqual(statuses[:6], ["status", "start_generation", "status", "status", "status", "status"])
+        self.assertEqual([line["noToolpath"] for line in lines[:3]], [0, 0, 0])
+
+    def test_a_setup_seen_idle_twice_after_its_start_is_finished(self):
+        document = Document(OPS, reads=0)
+        code, lines = self.lines(["generate", self.run], document)
+        self.assertEqual(code, 0)
+        self.assertEqual([name for name, _ in document.calls][:4], ["status", "start_generation", "status", "status"])
+
+    def test_a_setup_where_nothing_could_be_started_is_not_waited_for(self):
+        document = Document(OPS, protected={"4 Face"})
+        code, lines = self.lines(["generate", self.run], document)
+        self.assertEqual(code, 0)
+        self.assertEqual((lines[1]["setup"], lines[1]["started"]), ("Op1", 0))
+        names = [name for name, _ in document.calls]
+        op1 = [i for i, (name, args) in enumerate(document.calls) if name == "start_generation" and args[0] == "Op1"][0]
+        self.assertEqual(names[op1 + 1], "start_generation")  # straight on to Op3
+
+    def test_a_setup_refused_is_printed_with_a_non_zero_exit(self):
+        def document(name, args, kwargs):
+            if name == "status":
+                write(args[0], {"operations": [{"setup": "Op1", "name": "1 Face", "strategy": "face"}]})
+            else:
+                write(args[1], {"error": "no setup is named 'Op1'", "setups": []})
+        code, lines = self.lines(["generate", self.run], document)
+        self.assertEqual((code, lines), (1, [{"error": "no setup is named 'Op1'", "setups": []}]))
+
+    def test_wait_returns_once_nothing_is_generating(self):
+        document = Document(OPS, reads=3)
+        document.left = {"1 Face": [True] * 3, "6 Bore": [True]}
+        code, [line] = self.lines(["wait", self.run], document)
+        self.assertEqual((code, line["generating"]), (0, 0))
+        self.assertEqual([name for name, _ in document.calls], ["status"] * 4)
+        self.assertEqual(len(self.jsonl(os.path.join(self.fusion_dir, "status-history.jsonl"))), 4)
+
+    def test_wait_says_what_is_still_generating_at_the_timeout(self):
+        document = Document(OPS)
+        document.left = {"1 Face": [True] * 10 ** 6}
+        code, [line] = self.lines(["wait", self.run, "--timeout", "0.1"], document)
+        self.assertEqual(code, 1)
+        self.assertEqual((line["generating"], line["stillGenerating"]), (1, ["Op2 / 1 Face"]))
+        self.assertIn("still generating after", line["error"])
+
+
+class Journal(Folder):
+    def test_check_notes_its_status_reads_and_its_timing(self):
+        folder = os.path.join(self.dir, "bracket", "run-1", "fusion")
+        write(os.path.join(folder, "import.json"), {"document": "bracket v3"})
+
+        def loader(name, args, kwargs):
+            if name == "status":
+                write(args[0], {"operations": [{"setup": "Op1", "name": "1 Face", "strategy": "face",
+                                                "hasToolpath": True}]})
+            elif name == "fix_warnings":
+                write(args[0], {"changed": []})
+        with contextlib.redirect_stdout(io.StringIO()):
+            fusion_run.main(["check", os.path.dirname(folder)], FakeFusion(loader))
+        with open(os.path.join(folder, "status-history.jsonl"), encoding="utf-8") as f:
+            [line] = [json.loads(x) for x in f]
+        self.assertEqual(set(line), {"at", "generating", "warnings", "noToolpath", "operations"})
+        with open(os.path.join(self.dir, "bracket", "timings.jsonl"), encoding="utf-8") as f:
+            self.assertEqual(json.loads(f.read())["command"], "check")
+
+    def test_a_run_given_as_dot_notes_its_timing_beside_the_parts_runs(self):
+        folder = os.path.join(self.dir, "bracket", "run-1", "fusion")
+        os.makedirs(folder)
+        os.chdir(os.path.dirname(folder))
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            fusion_run.main(["wait", ".", "--timeout", "0"],
+                            FakeFusion(lambda name, args, kwargs: write(args[0], {"operations": []})))
+        self.assertTrue(os.path.isfile(os.path.join(self.dir, "bracket", "timings.jsonl")))
+        self.assertTrue(os.path.isfile(os.path.join(folder, "status-history.jsonl")))
+
+    def test_a_command_with_no_run_notes_no_timing(self):
+        os.chdir(self.dir)
+        self.cli(["which"], FakeFusion())
+        self.assertEqual(os.listdir(self.dir), [])
+
+    def test_a_load_that_fails_says_how_far_it_got(self):
+        run = run_folder(self.dir)
+        progress = os.path.join(run, "fusion", "progress.json")
+        write(progress, {"done": 1, "total": 9, "on": "old load"})
+
+        def loader(name, args, kwargs):
+            write(progress, {"done": 40, "total": 90, "on": "Making 1 +Z, 7 Pocket"})
+        code, value = self.cli(["load", run], FakeFusion(loader, ft.Outcome(False, "boom", "autodesk")))
+        self.assertEqual(code, 1)
+        self.assertEqual(value["error"], 'boom The load\'s last progress: '
+                                         '{"done": 40, "total": 90, "on": "Making 1 +Z, 7 Pocket"}')
+        code, value = self.cli(["load", run], FakeFusion(outcome=ft.Outcome(False, "boom", "autodesk")))
+        self.assertEqual(value["error"], "boom")  # a progress file from before is not this load's
+
+    def test_appends_never_fail(self):
+        from engine import journal
+        journal.append(os.path.join(self.dir, "missing", "x.jsonl"), {"a": 1})
+        journal.append(self.dir, {"a": 1})  # a folder
+        journal.append(None, {"a": 1})
+        self.assertEqual(journal.timed(os.path.join(self.dir, "missing", "t.jsonl"), "x", lambda: 3), 3)
+        self.assertEqual(os.listdir(self.dir), [])
+
+    def test_a_command_that_raises_is_noted_as_failed(self):
+        from engine import journal
+        path = os.path.join(self.dir, "timings.jsonl")
+
+        def boom():
+            raise SystemExit("no runs")
+        with self.assertRaises(SystemExit):
+            journal.timed(path, "summary", boom)
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.loads(f.read())["ok"], False)
+
+
 if __name__ == "__main__":
     unittest.main()

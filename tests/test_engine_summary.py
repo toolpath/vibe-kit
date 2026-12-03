@@ -5,8 +5,12 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
+import json
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "engine"))
@@ -250,6 +254,26 @@ class Directions(unittest.TestCase):
         self.assertEqual(toolpath.unit([0, 2, 0]), {"x": 0.0, "y": 1.0, "z": 0.0})
         with self.assertRaises(SystemExit):
             toolpath.unit([0, 0, 0])
+
+
+class Timings(unittest.TestCase):
+    def test_a_command_with_a_part_notes_its_timing_in_the_parts_folder(self) -> None:
+        out = tempfile.mkdtemp()
+        part = os.path.join(out, "bracket")
+        os.makedirs(part)
+        with open(os.path.join(part, "part.json"), "w", encoding="utf-8") as f:
+            json.dump(PART, f)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(toolpath.main(["--out", out, "directions", "bracket"]), 0)
+            with self.assertRaises(SystemExit):
+                toolpath.main(["--out", out, "summary", "bracket"])  # no runs
+        with open(os.path.join(part, "timings.jsonl"), encoding="utf-8") as f:
+            lines = [json.loads(line) for line in f]
+        self.assertEqual([(t["command"], t["ok"]) for t in lines], [("directions", True), ("summary", False)])
+        self.assertEqual(toolpath.timings_path(toolpath.parser().parse_args(["--out", out, "library", "l.json"])),
+                         None)
+        self.assertEqual(toolpath.timings_path(toolpath.parser().parse_args(["--out", out, "analyze", "a/b.step"])),
+                         os.path.join(out, "b", "timings.jsonl"))
 
 
 if __name__ == "__main__":

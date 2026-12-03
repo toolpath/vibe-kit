@@ -8,7 +8,8 @@ timed-out call loses nothing.
     loader = importlib.util.module_from_spec(spec); spec.loader.exec_module(loader)
     loader.load("<run>/cam-export.zip", "cron run-11", "<run>/fusion/import.json")
     loader.load(..., part="Part:1/Rail", setups=[{"direction": [0, 0, 1], "name": "Op1", "stock": "Stock"}])
-    loader.start_generation()
+    # a load replaces <run>/fusion/progress.json as it goes (`progress_writer`)
+    loader.start_generation()                             # or start_generation("1 +Z"): that setup only
     loader.status("<run>/fusion/status.json")             # once per call: never poll in a loop
     loader.post_motion("<run>/fusion/nc", "<run>/fusion/post.json")
     loader.show_overlay(True)                             # the regions a load made, hidden; False hides them
@@ -50,6 +51,47 @@ def write(path: str, result: dict) -> dict:
     with open(path, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=1, ensure_ascii=False)
     return result
+
+
+# The most often, in seconds, a load rewrites its progress file.
+PROGRESS_S = 1.0
+
+
+def progress_record(done: int, total: int, on: str, now: float, last):
+    """What a load's progress file says after its step `done` of `total`, `on` what, at `now`
+    (seconds since the epoch); None where it was last written at `last`, under `PROGRESS_S` ago,
+    and this is not the last step."""
+    from engine import journal
+
+    if last is not None and now - last < PROGRESS_S and done < total:
+        return None
+    return {"done": done, "total": total, "on": on, "updated": journal.stamp(now)}
+
+
+def progress_writer(result_path: str):
+    """`fusion.populate`'s `progress` for a load whose result goes to `result_path`: `progress.json`
+    beside it, replaced whole as `progress_record` says, and written at once as "Starting", so an
+    earlier load's file is never read as this one's. Anything that fails, the import of
+    `engine.journal` included, costs only the file, never the load."""
+    path = os.path.join(os.path.dirname(os.path.abspath(result_path)), "progress.json")
+    last = [None]
+
+    def report(done, total, on):
+        now = time.time()
+        try:
+            record = progress_record(done, total, on, now, last[0])
+            if record is None:
+                return
+            last[0] = now
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(record, f, ensure_ascii=False)
+            os.replace(path + ".tmp", path)
+        except Exception:
+            pass
+
+    report(0, 0, "Starting")
+    return report
 
 
 def result_path_of(fn, args, kwargs):
@@ -197,6 +239,7 @@ def import_new(export_zip: str, name: str, result_path: str, holds: list | None 
     a `library` (`read_library`'s file), the plan's tools it holds are made as it states them
     (`library_tools_for`). The new document is left active, and the result names it. Where it
     raises, the result says so first (`failure_written`)."""
+    progress = progress_writer(result_path)
     import adsk.core
 
     from tp_import import fusion
@@ -206,7 +249,7 @@ def import_new(export_zip: str, name: str, result_path: str, holds: list | None 
         tools, matched = library_tools_for(export_zip, library)
         started = time.perf_counter()
         summary = fusion.materialize(export_zip, generate=False, name=name, holds=holds, library_tools=tools,
-                                     report=report)
+                                     progress=progress, report=report)
         document = adsk.core.Application.get().activeDocument.name
         return write(result_path, {
             "document": document,
@@ -244,6 +287,7 @@ def load(export_zip: str, name: str, result_path: str, holds: list | None = None
     changes; a setup whose stated WCS Fusion reads otherwise takes no operations, and stock or
     fixtures Fusion would not take are put back; the result's `error` says so. Where the load
     raises, the result says so first (`failure_written`)."""
+    progress = progress_writer(result_path)
     import adsk.core
 
     from tp_import import fusion, plan
@@ -272,7 +316,7 @@ def load(export_zip: str, name: str, result_path: str, holds: list | None = None
         started = time.perf_counter()
         summary = fusion.populate(target, job, generate=False, delete_made=True, holds=holds, library_tools=tools,
                                   stated=prepared["stated"], clear_stated=bool(prepared["stated"]),
-                                  report=partial)
+                                  progress=progress, report=partial)
         said = outcome(summary, partial, prepared["said"])
         return write(result_path, {
             "document": adsk.core.Application.get().activeDocument.name,
@@ -856,16 +900,26 @@ def feature_appearance(design, kind: str, rgb: tuple):
 
 
 @keeps_document
-def start_generation() -> dict:
-    """Start generating the active document's operations, at once, without waiting. As the importer
-    does (`fusion.populate`): Fusion refuses to generate a collection holding a protected operation,
-    and a suppressed one has nothing to generate; its notes (manual) are left out too."""
+def start_generation(setup: str | None = None, result_path: str | None = None) -> dict:
+    """Start generating the active document's operations, at once, without waiting; with `setup`,
+    only those of the setups of that name, and a name no setup has is refused (`{"error",
+    "setups"}`, nothing started). As the importer does (`fusion.populate`): Fusion refuses to
+    generate a collection holding a protected operation, and a suppressed one has nothing to
+    generate; its notes (manual) are left out too. With `setup`, `started` counts what it started.
+    Written to `result_path` where one is given."""
     from tp_import import fusion
 
-    ops = [op for op in operations() if not op.isProtected and not op.isSuppressed and op.strategy != "manual"]
+    if setup is not None:
+        names = [s.name for s in cam().setups]
+        if setup not in names:
+            result = {"error": f"no setup is named {setup!r}", "setups": names}
+            return write(result_path, result) if result_path else result
+    ops = [op for op in operations() if not op.isProtected and not op.isSuppressed and op.strategy != "manual"
+           and (setup is None or op.parentSetup.name == setup)]
     if ops:
         cam().generateToolpath(fusion.collection(ops))
-    return {"generating": [op.name for op in ops]}
+    result = {"generating": [op.name for op in ops], **({"started": len(ops)} if setup is not None else {})}
+    return write(result_path, result) if result_path else result
 
 
 def status(result_path: str) -> dict:

@@ -4,6 +4,8 @@ standard library only.
     python3 fusion_run.py load <run dir> [--name NAME] [--part PATH] [--local-copy [COMPONENT]]
                                [--setups FILE.json] [--library LIB.json] [--hold SETUPS:DIRECTION ...]
     python3 fusion_run.py check <run dir> [--timeout SECONDS]
+    python3 fusion_run.py generate <run dir> [--timeout SECONDS]
+    python3 fusion_run.py wait <run dir> [--timeout SECONDS]
     python3 fusion_run.py look [--out FILE]
     python3 fusion_run.py export-step OUT.step [--part "Occurrence:1/Body"]
     python3 fusion_run.py library "NAME or cloud://... URL" --out LIB.json
@@ -14,7 +16,11 @@ standard library only.
 (`loader.load`), waiting for its result file however long the import takes, and printing the
 summary, the setups and any error. `check` is the whole round after a load, in one command: wait for generation, apply the known fix
 to each operation Fusion flags (`tp_import/fixes.py`), wait again, put back any fix that did not
-help, and print what is clean, fixed and left. The waiting happens here, never inside Fusion.
+help, and print what is clean, fixed and left. `generate` generates one setup at a time, in the
+document's order, printing a line as each finishes; `wait` returns once nothing is
+generating. The waiting happens here, never inside Fusion. Every status read is appended to
+`<run>/fusion/status-history.jsonl`, and each command with a run its timing to `timings.jsonl`
+beside the part's runs (`engine/journal.py`).
 The other commands print one JSON object each, `{"error": ...}` with a non-zero exit on failure.
 """
 
@@ -28,17 +34,19 @@ import re
 import shlex
 import sys
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+from engine import journal  # noqa: E402
 from fusion_transport import Fusion  # noqa: E402
 from tp_import import fixes, plan, stated  # noqa: E402
 
 POLL_S = 5
 WAIT_S = 600  # a command's own timeout, across the transport's per-call one
 LOAD_S = 900  # a load's: a large plan takes minutes to import
+HISTORY = "status-history.jsonl"
 
 
 class Failed(Exception):
@@ -115,17 +123,94 @@ def read(path: str) -> Dict[str, Any]:
         return json.load(f)
 
 
-def wait(fusion: Fusion, status_path: str, deadline: float) -> List[Dict[str, Any]]:
-    """Each operation's state once nothing is generating, or as it stands at `deadline`."""
+def tally(rows: List[Dict[str, Any]]) -> Dict[str, int]:
+    """`loader.status` rows counted: the operations Fusion generates (notes and suppressed ones
+    aside), those generating, those it has a warning or error for, and those done with no toolpath."""
+    made = [r for r in rows if r.get("strategy") != "manual" and not r.get("isSuppressed")]
+    return {"generating": sum(1 for r in rows if r.get("isGenerating")),
+            "warnings": sum(1 for r in made if r.get("hasWarning") or r.get("hasError")),
+            "noToolpath": sum(1 for r in made if not r.get("isGenerating") and not r.get("hasToolpath")),
+            "operations": len(made)}
+
+
+def read_status(fusion: Fusion, status_path: str, deadline: float) -> List[Dict[str, Any]]:
+    """Each operation's state, read once, and its `tally` appended to `status-history.jsonl` beside it."""
+    loader_call(fusion, f"status({status_path!r})", read_only=True, result=status_path,
+                wait_s=max(0.0, deadline - time.monotonic()))
+    rows = read(status_path)["operations"]
+    journal.append(os.path.join(os.path.dirname(status_path), HISTORY), {"at": journal.stamp(), **tally(rows)})
+    return rows
+
+
+def wait(fusion: Fusion, status_path: str, deadline: float, setup: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Each operation's state once nothing is generating, or as it stands at `deadline`. With
+    `setup`, one just started: once none of its operations is generating and a read showed some
+    generating, or two reads in a row, `POLL_S` apart, showed none (Fusion may not have begun)."""
+    seen, idle = False, 0
     while True:
-        loader_call(fusion, f"status({status_path!r})", read_only=True, result=status_path,
-                    wait_s=max(0.0, deadline - time.monotonic()))
-        rows = read(status_path)["operations"]
-        busy = [r for r in rows if r.get("isGenerating")]
-        if not busy or time.monotonic() > deadline:
+        rows = read_status(fusion, status_path, deadline)
+        busy = [r for r in rows if r.get("isGenerating") and setup in (None, r.get("setup"))]
+        seen, idle = seen or bool(busy), 0 if busy else idle + 1
+        if (not busy and (setup is None or seen or idle >= 2)) or time.monotonic() > deadline:
             return rows
         print(f"{len(busy)} of {len(rows)} operations generating", file=sys.stderr)
         time.sleep(POLL_S)
+
+
+def generation_order(rows: List[Dict[str, Any]]) -> List[str]:
+    """The setups with operations to generate, in the document's order: each after the first cuts
+    from the stock the one before leaves, so a later toolpath generated first would be out of date."""
+    return list(dict.fromkeys(r["setup"] for r in rows if r.get("strategy") != "manual" and not r.get("isSuppressed")))
+
+
+def generate(run_dir: str, timeout: float, fusion: Fusion, emit: Callable[[Dict[str, Any]], None]) -> Dict[str, Any]:
+    """Generates one setup at a time, in `generation_order`: starts it (`loader.start_generation`),
+    `wait`s for its operations, and `emit`s `{setup, operations, seconds, warnings, noToolpath}`;
+    a setup where nothing could be started (all protected) is not waited for, and says
+    `"started": 0`. Returns the summary; once the time is up, an `error`, what `finished` and what
+    is `notStarted`, the setup generating then named, no setup started after the time is up."""
+    folder = os.path.join(os.path.abspath(run_dir), "fusion")
+    status_path, started_path = os.path.join(folder, "status.json"), os.path.join(folder, "generate.json")
+    began = time.monotonic()
+    deadline = began + timeout
+    rows = read_status(fusion, status_path, deadline)
+    order = generation_order(rows)
+    done: List[Dict[str, Any]] = []
+    for k, setup in enumerate(order):
+        finished = [line["setup"] for line in done]
+        start = time.monotonic()
+        if start > deadline:
+            return {"error": f"time ran out before {setup!r} was started", "finished": finished,
+                    "notStarted": order[k:]}
+        started = loader_result(fusion, f"start_generation({setup!r}, {started_path!r})", started_path, False,
+                                deadline - start)["started"]
+        if started:
+            rows = wait(fusion, status_path, deadline, setup)
+        mine = [r for r in rows if r.get("setup") == setup]
+        busy = [fixes.key(r) for r in mine if r.get("isGenerating")]
+        if busy:
+            return {"error": f"time ran out: setup {setup!r} has been generating for "
+                             f"{time.monotonic() - start:.0f} s and is not finished",
+                    "setup": setup, "stillGenerating": busy, "finished": finished, "notStarted": order[k + 1:]}
+        count = tally(mine)
+        line = {"setup": setup, "operations": count["operations"], "seconds": round(time.monotonic() - start, 1),
+                "warnings": count["warnings"], "noToolpath": count["noToolpath"], **({} if started else {"started": 0})}
+        done.append(line)
+        emit(line)
+    return {"setups": len(done), "operations": sum(line["operations"] for line in done),
+            "seconds": round(time.monotonic() - began, 1), "warnings": sum(line["warnings"] for line in done),
+            "noToolpath": sum(line["noToolpath"] for line in done)}
+
+
+def wait_idle(run_dir: str, timeout: float, fusion: Fusion) -> Dict[str, Any]:
+    """`{generating: 0, seconds}` once nothing is generating; at `timeout`, an `error` and what still is."""
+    status_path = os.path.join(os.path.abspath(run_dir), "fusion", "status.json")
+    began = time.monotonic()
+    rows = wait(fusion, status_path, began + timeout)
+    busy = [fixes.key(r) for r in rows if r.get("isGenerating")]
+    if busy:
+        return {"error": f"still generating after {timeout:.0f} s", "generating": len(busy), "stillGenerating": busy}
+    return {"generating": 0, "seconds": round(time.monotonic() - began, 1)}
 
 
 def check(run_dir: str, timeout: float, fusion: Optional[Fusion] = None) -> Dict[str, Any]:
@@ -265,9 +350,21 @@ def load(fusion: Fusion, run_dir: str, name: Optional[str] = None, part: Optiona
         plan.check_holds(held, job_setups)
     name = name or f"{os.path.basename(os.path.dirname(run_dir))} {os.path.basename(run_dir)}"
     result = os.path.join(run_dir, "fusion", "import.json")
+    progress = os.path.join(run_dir, "fusion", "progress.json")
     library = os.path.abspath(library) if library else None
-    loader_call(fusion, f"load({export!r}, {name!r}, {result!r}, holds={held!r}, library={library!r}, "
-                        f"part={part!r}, local_copy={local_copy!r}, setups={entries!r})", result=result, wait_s=wait_s)
+    before = state(progress)
+    try:
+        loader_call(fusion, f"load({export!r}, {name!r}, {result!r}, holds={held!r}, library={library!r}, "
+                            f"part={part!r}, local_copy={local_copy!r}, setups={entries!r})", result=result,
+                    wait_s=wait_s)
+    except Failed as e:
+        try:
+            last = read(progress) if rewritten(progress, before) else None
+        except (OSError, ValueError):
+            last = None
+        if last is None:
+            raise
+        raise Failed(f"{e} The load's last progress: {json.dumps(last, ensure_ascii=False)}") from e
     value = compact(read(result), result)
     if value.get("error"):
         raise Refused(value)
@@ -285,9 +382,14 @@ def script(fusion: Fusion, path: str, read_only: bool) -> Dict[str, Any]:
 def main(argv: Optional[List[str]] = None, fusion: Optional[Fusion] = None) -> int:
     parser = argparse.ArgumentParser(prog="fusion_run.py", description="Run the loader in Fusion from outside it.")
     sub = parser.add_subparsers(dest="command", required=True)
-    c = sub.add_parser("check", help="wait for generation, fix what Fusion flags, report")
-    c.add_argument("run_dir")
-    c.add_argument("--timeout", type=float, default=WAIT_S, help="seconds to wait for generation in all (default 600)")
+    for name, help in (("check", "wait for generation, fix what Fusion flags, report"),
+                       ("generate", "generate one setup at a time, in order, a line for each"),
+                       ("wait", "return once nothing is generating")):
+        c = sub.add_parser(name, help=help)
+        c.add_argument("run_dir")
+        c.add_argument("--timeout", type=float, default=WAIT_S,
+                       help="seconds to wait for generation in all (default 600)")
+
     def loader_command(name: str, help: str, timeout: float = WAIT_S) -> argparse.ArgumentParser:
         command = sub.add_parser(name, help=help)
         command.add_argument("--timeout", type=float, default=timeout,
@@ -318,8 +420,12 @@ def main(argv: Optional[List[str]] = None, fusion: Optional[Fusion] = None) -> i
     c.add_argument("file")
     c.add_argument("--read-only", action="store_true")
     args = parser.parse_args(argv)
-    fusion = fusion or Fusion()
+    run = getattr(args, "run_dir", None)
+    timings = os.path.join(os.path.dirname(os.path.abspath(run)), journal.TIMINGS) if run else None
+    return journal.timed(timings, args.command, lambda: command(args, fusion or Fusion()))
 
+
+def command(args: argparse.Namespace, fusion: Fusion) -> int:
     if args.command == "check":
         try:
             print(json.dumps(check(args.run_dir, args.timeout, fusion), ensure_ascii=False))
@@ -333,7 +439,12 @@ def main(argv: Optional[List[str]] = None, fusion: Optional[Fusion] = None) -> i
 
     failed = True
     try:
-        if args.command == "load":
+        if args.command == "generate":
+            value = generate(args.run_dir, args.timeout, fusion,
+                             lambda line: print(json.dumps(line, ensure_ascii=False, separators=(",", ":")), flush=True))
+        elif args.command == "wait":
+            value = wait_idle(args.run_dir, args.timeout, fusion)
+        elif args.command == "load":
             value = load(fusion, args.run_dir, args.name, args.part, args.local_copy, args.setups, args.library,
                          args.hold, args.timeout)
         elif args.command == "look":
@@ -346,7 +457,7 @@ def main(argv: Optional[List[str]] = None, fusion: Optional[Fusion] = None) -> i
             value = {"server": fusion.describe()}
         else:
             value = script(fusion, args.file, args.read_only)
-        failed = False
+        failed = "error" in value
     except Refused as e:
         value = e.result
     except (Failed, OSError, ValueError) as e:  # a NotConnected is an OSError
