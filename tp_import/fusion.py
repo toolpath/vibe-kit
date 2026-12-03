@@ -20,7 +20,7 @@ import adsk.cam
 import adsk.core
 import adsk.fusion
 
-from . import cld, operations, plan, step, turning
+from . import assembly, cld, operations, plan, step, turning
 
 CM_PER_MM = 0.1
 # How far from a face point its face may be found.
@@ -113,8 +113,9 @@ def populate(
     made beside them (`made_beside`).
 
     `library_tools` are the export's tools a shop's tool library holds, each its Fusion JSON
-    there by tool id: each is made as its library states it, its number too, and every other
-    tool from the export's geometry, numbered after them.
+    there by tool id: each is made as its library states it, its number too where that is a
+    positive number no library tool before it has, and every other tool from the export's
+    geometry, numbered after them (`plan.library_numbers`). Their JSON is not changed.
 
     `generate` starts Fusion generating the editable operations once all are made, their rows
     marked `generating`, and returns without waiting for it unless `wait`. `progress(done, total,
@@ -129,24 +130,21 @@ def populate(
     """
     check_modes(editable, cld)
     plan.check_holds(holds, job.job["setups"], stated=bool(stated), cld=cld == "on")
+    # The active document's design, which the part must be in: switching to CAM below creates the
+    # CAM product in the active document, and no other document is ever activated.
+    check_in_active_design(part)
     design = part_design(part)
     if is_part_design(design):
         raise ValueError("a part design takes no components, and the import adds some: make it hybrid first")
-    # Switching to CAM creates the CAM product, in the active document.
-    design.parentDocument.activate()
     library_tools = {k: v for k, v in (library_tools or {}).items() if k in job.job["tools"]}
     tools = {}
-    # Numbered as the library numbers them, where it does.
-    fixed = {}
-    for tool_id, tool in library_tools.items():
-        number = (tool.get("post-process") or {}).get("number")
-        if isinstance(number, int):
-            fixed[tool_id] = number
-    numbers = plan.tool_numbers(job.job, fixed)
+    # Numbered as the library numbers them, where it does once (`plan.library_numbers`).
+    numbers, _ = plan.library_numbers(job.job, library_tools)
     for tool_id, entry in job.job["tools"].items():
         make = turning.fusion_tool if entry["kind"] == "TurningTool" else operations.fusion_tool
         try:
-            made = library_tools[tool_id] if tool_id in library_tools else make(tool_id, entry, numbers[tool_id])
+            made = (plan.with_number(library_tools[tool_id], numbers[tool_id]) if tool_id in library_tools
+                    else make(tool_id, entry, numbers[tool_id]))
             tools[tool_id] = adsk.cam.Tool.createFromJson(json.dumps(made))
         except operations.Unmapped:
             pass
@@ -528,8 +526,23 @@ def part_bodies(part):
 
 
 def part_design(part):
+    """The design `part` is programmed in: the active document's. Never the design a body seen
+    through a linked occurrence belongs to, which is another document's (`check_in_active_design`)."""
+    return adsk.fusion.Design.cast(app.activeDocument.products.itemByProductType("DesignProductType"))
+
+
+def check_in_active_design(part):
+    """Refuse, with a ValueError saying what to do, a part whose body or component belongs to a
+    design other than the active document's: one seen through an external reference."""
     body = adsk.fusion.BRepBody.cast(part)
-    return body.parentComponent.parentDesign if body else part.component.parentDesign
+    occ = None if body else adsk.fusion.Occurrence.cast(part)
+    native = (body.parentComponent if body else occ.component).parentDesign.parentDocument
+    active = app.activeDocument
+    linked = (body or occ).assemblyContext is not None or (occ is not None and occ.isReferencedComponent)
+    why = assembly.foreign_design(
+        part.name, (active.creationId, active.name), (native.creationId, native.name), linked)
+    if why:
+        raise ValueError(why)
 
 
 def is_part_design(design):

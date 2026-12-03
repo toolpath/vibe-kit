@@ -1173,6 +1173,43 @@ class ToolNumbers(unittest.TestCase):
         self.assertEqual(plan.tool_numbers(job, {"aa": 12, "bb": 7}), {"aa": 12, "bb": 7, "cc": 13, "dd": 14})
 
 
+def library_tool(number=None):
+    return {"guid": "g", "post-process": {} if number is None else {"number": number, "comment": "c"}}
+
+
+class LibraryNumbers(unittest.TestCase):
+    JOB = {
+        "tools": {"aa": {"name": "A"}, "bb": {"name": "B"}, "cc": {"name": "C"}, "dd": {"name": "D"}},
+        "actions": [{"tool": "cc"}, {"tool": "aa"}, {"tool": "cc"}, {"tool": "bb"}],
+    }
+
+    def test_no_library(self):
+        self.assertEqual(plan.library_numbers(self.JOB, {}), ({"cc": 1, "aa": 2, "bb": 3, "dd": 4}, []))
+
+    def test_all_zeros_are_no_number(self):
+        tools = {"aa": library_tool(0), "bb": library_tool(0)}
+        self.assertEqual(plan.library_numbers(self.JOB, tools), ({"cc": 1, "aa": 2, "bb": 3, "dd": 4}, []))
+
+    def test_mixed(self):
+        # Only an int above 0 counts: not 0, a bool, a string, a negative or a missing one.
+        tools = {"aa": library_tool(12), "bb": library_tool(True), "cc": library_tool("7"), "dd": library_tool(-3)}
+        self.assertEqual(plan.library_numbers(self.JOB, tools), ({"aa": 12, "cc": 13, "bb": 14, "dd": 15}, []))
+        self.assertEqual(plan.library_numbers(self.JOB, {"bb": library_tool()})[0], {"cc": 1, "aa": 2, "bb": 3, "dd": 4})
+
+    def test_a_duplicate_keeps_its_number_first_in_action_order_only(self):
+        tools = {"aa": library_tool(5), "bb": library_tool(5), "cc": library_tool(5)}
+        numbers, renumbered = plan.library_numbers(self.JOB, tools)
+        self.assertEqual(numbers, {"cc": 5, "aa": 6, "bb": 7, "dd": 8})
+        self.assertEqual(renumbered, [{"tool": "A", "was": 5, "now": 6}, {"tool": "B", "was": 5, "now": 7}])
+
+    def test_the_number_goes_into_a_copy(self):
+        tool = library_tool(0)
+        made = plan.with_number(tool, 4)
+        self.assertEqual(made["post-process"], {"number": 4, "comment": "c"})
+        self.assertEqual(tool, library_tool(0))
+        self.assertEqual(plan.with_number({"guid": "g"}, 2), {"guid": "g", "post-process": {"number": 2}})
+
+
 def turned(wcs, deg, origin):
     """`wcs` turned `deg` about its z and moved to `origin`: another WCS along the same tool axis."""
     a = math.radians(deg)

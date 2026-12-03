@@ -10,6 +10,8 @@ occurrences the body sits in, hidden or not.
 import adsk.core
 import adsk.fusion
 
+from . import assembly
+
 app = adsk.core.Application.get()
 # A picture's side, in pixels: twice what the palette shows, for screens that scale.
 THUMBNAIL_PX = 128
@@ -18,11 +20,14 @@ THUMBNAIL_PX = 128
 def export_body(body, path, thumbnail=None):
     """Write `body` alone to the STEP file `path`, where the document shows it, and given a
     `thumbnail` path, a PNG picture of it alone there, where Fusion can draw one. Fusion has no
-    hidden document, so the scratch one shows until it is closed."""
+    hidden document, so the scratch one shows until it is closed; the original is made active
+    again whatever happens (`assembly.in_scratch_document`). Returns None, or why the original
+    is not active again, in words."""
     original = app.activeDocument
     copy = adsk.fusion.TemporaryBRepManager.get().copy(body)
     doc = app.documents.add(adsk.core.DocumentTypes.FusionDesignDocumentType)
-    try:
+
+    def write():
         design = adsk.fusion.Design.cast(doc.products.itemByProductType("DesignProductType"))
         design.designType = adsk.fusion.DesignTypes.DirectDesignType
         design.rootComponent.bRepBodies.add(copy)
@@ -35,9 +40,9 @@ def export_body(body, path, thumbnail=None):
             except RuntimeError:
                 # A picture is for show: a part without one is calculated all the same.
                 pass
-    finally:
-        doc.close(False)
-        original.activate()
+
+    _, error = assembly.in_scratch_document(original, doc, write)
+    return error
 
 
 def import_file(component, path):
