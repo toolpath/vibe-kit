@@ -84,6 +84,60 @@ def tag(t: str) -> str:
 
 direction = region_mesh.direction_name
 
+# Before a load: a setup's actions of one intent and tool past this many, or a plan's past this
+# many, make a Fusion import and its generation slow (one Fusion operation per action or more).
+MANY_GROUP_ACTIONS = 8
+MANY_PLAN_ACTIONS = 60
+# How many (intent, tool) groups `actionGroups` lists per setup.
+GROUPS_PER_SETUP = 8
+# An issue feature's cause where no tool in the crib could cut it.
+TOOLS_REFUSED = "ToolsRefused"
+
+
+def action_groups(actions: List[Any], directions: Json, calculated: bool) -> List[Json]:
+    """Per setup, its actions grouped by (intent, tool) with their count and, where calculated,
+    seconds: largest first, every group."""
+    groups: dict = {}
+    for s, a in actions:
+        g = groups.setdefault(s, {}).setdefault((a.get("intent"), a.get("toolName")), [0, 0.0])
+        g[0] += 1
+        g[1] += a.get("machiningTime") or 0
+    return [
+        {
+            "setup": s,
+            "direction": direction(directions.get(s)),
+            "groups": [
+                {"intent": intent, "tool": tool, "actions": n, **({"seconds": round(t, 1)} if calculated else {})}
+                for (intent, tool), (n, t) in sorted(by_group.items(), key=lambda kv: (-kv[1][0], -kv[1][1]))
+            ],
+        }
+        for s, by_group in groups.items()
+    ]
+
+
+def flags(groups: List[Json], action_count: int, issues: List[Json]) -> List[str]:
+    """What to look at before loading a plan into Fusion, as sentences: groups and plans with many
+    actions, and features no tool in the library could cut. Facts only: never an instruction to plan again."""
+    slow = "loading makes at least one Fusion operation per action, so the import and generation will be slow."
+    out = [
+        f"Setup {s['setup'] + 1} ({s['direction']}) has {g['actions']} {g['intent']} actions with tool {g['tool']}: {slow}"
+        for s in groups
+        for g in s["groups"]
+        if g["actions"] > MANY_GROUP_ACTIONS
+    ]
+    if action_count > MANY_PLAN_ACTIONS:
+        out.append(f"The plan has {action_count} actions: {slow}")
+    refused = [f for i in issues for f in i["features"] if f["cause"] == TOOLS_REFUSED]
+    if refused:
+        said = sorted({r for f in refused for r in f["rejections"]})
+        names = sorted({f"{f['type'] or f['featureTag']} {f['direction']}" for f in refused})
+        out.append(
+            f"No tool in the library can cut {len(refused)} feature(s): {', '.join(names)} "
+            f"({TOOLS_REFUSED}{': ' + ', '.join(said) if said else ''}). A plan-only run with fallbackTools: true "
+            "would name the tools the Engine needs; it is a billed plan, so offer it to the person rather than running it."
+        )
+    return out
+
 
 def summarize(part: Json, plan: Json, machining: Optional[Json]) -> Json:
     """One run in numbers, from part.json, plan.json and machining-time.json. A run planned without
@@ -131,12 +185,26 @@ def summarize(part: Json, plan: Json, machining: Optional[Json]) -> Json:
     ]
     resolved = (machining.get("stock") or plan.get("stock") or {}).get("resolved") or {}
     lower, upper = resolved.get("lower"), resolved.get("upper")
+    issues = [
+        {
+            "kind": i.get("kind"),
+            "area": round(i.get("area") or 0, 1),
+            "regionCount": i.get("regionCount"),
+            "features": [
+                dict(feature(f["featureTag"]), cause=f.get("cause"), rejections=f.get("rejections") or [])
+                for f in i.get("features") or []
+            ],
+        }
+        for i in plan.get("issues") or []
+    ]
+    groups = action_groups(actions, directions, calculated)
+    action_count = machining.get("actionCount", len(actions))
 
     return {
         "toolpaths": "calculated" if calculated else "not calculated: no times yet (run `toolpaths <part>`)",
         "machiningSeconds": round(machining.get("totalMachiningTimeSeconds") or 0, 1) if calculated else None,
         "setupCount": machining.get("setupCount", len(directions)),
-        "actionCount": machining.get("actionCount", len(actions)),
+        "actionCount": action_count,
         "refusedCount": machining.get("refusedCount", 0),
         "setups": [
             {
@@ -150,18 +218,7 @@ def summarize(part: Json, plan: Json, machining: Optional[Json]) -> Json:
         ],
         "tools": tools,
         "toolChanges": changes,
-        "issues": [
-            {
-                "kind": i.get("kind"),
-                "area": round(i.get("area") or 0, 1),
-                "regionCount": i.get("regionCount"),
-                "features": [
-                    dict(feature(f["featureTag"]), cause=f.get("cause"), rejections=f.get("rejections") or [])
-                    for f in i.get("features") or []
-                ],
-            }
-            for i in plan.get("issues") or []
-        ],
+        "issues": issues,
         "unmachined": [
             {
                 "setup": s["idx"],
@@ -185,6 +242,11 @@ def summarize(part: Json, plan: Json, machining: Optional[Json]) -> Json:
             {"setup": s, "idx": a.get("idx"), "intent": a.get("intent"), "tool": a.get("toolName"), "seconds": round(a.get("machiningTime") or 0, 1)}
             for s, a in sorted(actions, key=lambda sa: -(sa[1].get("machiningTime") or 0))[:5]
         ] if calculated else [],
+        "actionGroups": [
+            dict(s, groups=s["groups"][:GROUPS_PER_SETUP], groupsNotListed=max(0, len(s["groups"]) - GROUPS_PER_SETUP))
+            for s in groups
+        ],
+        "flags": flags(groups, action_count, issues),
     }
 
 
