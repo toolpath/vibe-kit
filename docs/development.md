@@ -78,7 +78,7 @@ session is used first; when both 27182 (Autodesk) and 37182 (Essentials) answer,
 used unless `TOOLPATH_FUSION=essentials` is set. Finding a server waits at most 1 s to connect
 and 5 s for each answer; a port that accepts and does not answer is passed over.
 
-Three things only a live run settles:
+What only a live run settles:
 
 - Where Autodesk's server puts what a script prints (the `output`, `result` or `message` of its
   reply; `Autodesk.read` takes the first that is set).
@@ -86,6 +86,15 @@ Three things only a live run settles:
   yet (`fusion_run.py` calls `run` without a `document`).
 - The coordinates of a body exported from inside a moved occurrence: `export-step` should write it
   in world coordinates.
+- Whether Fusion takes the kit's mark (an attribute) on operations, as it does on setups; where it
+  does not, a load says how many it left unmarked (`unmarked`).
+- The WCS a setup reads back straight after the kit sets it (`setup_frame` against
+  `stated.frame_mismatch`), on tilted directions, on 3+2 holds and in documents shown in inches.
+- The fixture and stock parameters a load with `setups` sets: `job_fixtureGroup`, `job_fixture`
+  (seen on 2707.1.23), and `job_stockSolid` selecting the person's body or occurrence.
+- Where `local_copy` puts the copy of a body from a linked design: at the position the document
+  shows it, also into a moved component (`Occurrence.transform2` on a nested occurrence), with its
+  mark found again through the copy's occurrence.
 
 To add a backend: subclass `Backend` (or `McpBackend`, for a plain MCP server over HTTP) with its
 `name`, `label` and `tool`, how to build the tool's arguments (`arguments`) and how to read its
