@@ -64,15 +64,16 @@ def run(_context):
 Step 1 can also be run outside Fusion, from the kit root, as `python3 fusion_run.py load RUN`
 (options below). It runs the same `loader.load`, waits for its result file however long the import
 takes (900 s by default, `--timeout`), and prints the summary, the setups and any error; a long
-import cannot be lost to the server's own time limit.
+import cannot be lost to the server's own time limit. While a load runs, `RUN/fusion/progress.json`
+shows how far it is (`done` of `total` steps, what it is `on`, when it was `updated`).
 
 Step 1 also builds the run's region overlay, hidden, when the part folder holds `mesh.stl`; the
 `toolpath-feature-planning` skill shows and uses it. Each step writes its result to the file given, so nothing is lost if the call times out on your
 side while Fusion keeps working. Read the file; do not rerun the step to see what happened.
 
 Steps 1 and 2 can share a call. Then wait before step 3: generation takes from seconds to several
-minutes. Wait with a timer outside Fusion and call `status` once; if operations are still
-generating, wait and call once more. Step 4 only after nothing is generating.
+minutes. Wait with `python3 fusion_run.py wait RUN`, outside Fusion: it reads `status` at intervals
+and returns once nothing is generating. Step 4 only after nothing is generating.
 
 
 ## Commands for what the steps do not cover
@@ -83,6 +84,8 @@ JSON, with `error` when it fails. Paths can be relative; the command makes them 
 | Command | What it does |
 | --- | --- |
 | `python3 fusion_run.py load RUN [--part PATH] [--local-copy [COMPONENT]] [--setups FILE] [--library LIB.json] [--hold SETUPS:DIRECTION]` | Step 1 as one command that waits for the import. `--library` is the file the `library` command wrote, so the plan's library tools are made as the library states them; `--hold 1,2,3,4:0,1,0` is a 3+2 hold (below). |
+| `python3 fusion_run.py generate RUN [--timeout S]` | Generates one setup at a time, in order (each setup cuts from the stock the one before leaves), and prints a line per setup as it finishes (`setup`, `operations`, `seconds`, `warnings`, `noToolpath`; `"started": 0` where nothing in it could be started), then a summary. When the time runs out (600 s in all by default) it names the setup still generating, lists `finished` and `notStarted`, and starts no other. `loader.start_generation()` starts every setup at once. |
+| `python3 fusion_run.py wait RUN [--timeout S]` | Returns once nothing is generating, reading `status` at intervals from outside Fusion: `{"generating": 0, "seconds": ...}`, or at the timeout (600 s by default) an `error` and what is still generating. |
 | `python3 fusion_run.py look` | One read of the open document: components, bodies, linked designs, setups, stock and fixture candidates. Use it when the open document is unfamiliar or is an assembly. |
 | `python3 fusion_run.py export-step part.step [--part "Part:1/Body"]` | The part as STEP in world coordinates, for `engine/toolpath.py analyze`, including a body inside an assembly or a linked design. Without `--part` it takes the document's one part, or lists the bodies to choose from. |
 | `python3 fusion_run.py library "NAME or cloud://..." --out lib.json` | A Fusion tool library as JSON, ready for `engine/toolpath.py library` (see the `toolpath-plan` skill). |
