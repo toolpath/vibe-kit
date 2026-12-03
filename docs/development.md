@@ -55,8 +55,14 @@ python3 -m verify.report out/part/run-1
 python3 fusion_run.py which                                  # the Fusion server the kit finds
 python3 fusion_run.py look | export-step part.step | library NAME --out lib.json
 python3 fusion_run.py check out/part/run-1
+python3 fusion_run.py generate out/part/run-1                # one setup at a time, in order
+python3 fusion_run.py wait out/part/run-1                    # until nothing is generating
 python3 fusion_run.py script some_script.py [--read-only]
 ```
+
+Each command with a part or run appends `{command, started, seconds, ok}` to `out/<part>/timings.jsonl`,
+and each status `fusion_run.py` reads goes to `run-N/fusion/status-history.jsonl` (`engine/journal.py`);
+a load replaces `run-N/fusion/progress.json` as it goes.
 
 Loading into Fusion goes through a Fusion server and `loader.py`; see
 `skills/toolpath-fusion/SKILL.md`.
