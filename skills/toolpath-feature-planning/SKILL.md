@@ -13,8 +13,9 @@ Toolpath's quoting app does.
 Toolpath divides a part's surface into **regions** and groups regions into **features** (a pocket,
 a hole, a face, a chamfer), each with the direction it is machined from. A plan machines features.
 
-The kit root is `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a plugin; in a plain clone it is
-two folders above this file (the folder holding `loader.py`). The part folder is
+The kit root is `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a Claude Code plugin; if that
+text shows here unexpanded (Codex, or a plain clone), it is two folders above this file (the folder
+holding `loader.py`). The part folder is
 `<out>/<part>/`, made by the `toolpath-plan` skill, and a run is `<out>/<part>/run-N/`. Scripts run
 in Fusion through its MCP server, one call at a time; the `toolpath-fusion` skill has the rules
 that keep Fusion alive, and they apply here.

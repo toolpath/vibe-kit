@@ -11,9 +11,9 @@ are fine for reading, but the import still goes through the loader. A careless s
 the others: **do not write Fusion CAM code. Call the kit's loader**, which wraps a maintained,
 tested importer. Fixing what Fusion flags is a kit command too (see "After generating").
 
-The kit root is `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a plugin; if that text shows
-here unexpanded, you are in a plain clone and the kit root is two folders above this file (the
-folder holding `loader.py`). Fusion needs it as an absolute path. A plan is a run folder made by
+The kit root is `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a Claude Code plugin; if that
+text shows here unexpanded (Codex, or a plain clone), the kit root is two folders above this file
+(the folder holding `loader.py`). Fusion needs it as an absolute path. A plan is a run folder made by
 the `toolpath-plan` skill: `<out>/<part>/run-N/`, holding `cam-export.zip`.
 
 ## Before the first call
