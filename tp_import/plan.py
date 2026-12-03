@@ -764,11 +764,42 @@ def tool_numbers(job, fixed=None):
     after them. tp-rs leaves numbering to the receiver."""
     numbers = dict(fixed or {})
     after = max(numbers.values(), default=0)
-    for tool_id in [action["tool"] for action in job["actions"]] + list(job["tools"]):
+    for tool_id in tool_order(job):
         if tool_id not in numbers:
             after += 1
             numbers[tool_id] = after
     return numbers
+
+
+def tool_order(job):
+    """The job's tool ids in the order it first uses them, its actions in the order they run; a
+    tool no action uses after them. Repeats are left in."""
+    return [action["tool"] for action in job["actions"]] + list(job["tools"])
+
+
+def library_numbers(job, library_tools):
+    """Each tool's number (`tool_numbers`) where `library_tools`, by tool id, are a shop's tool
+    library's Fusion JSON, and the library tools renumbered, `[{tool, was, now}]`. A library tool's
+    `post-process.number` is its number when it is an int above 0 that no library tool before it,
+    in `tool_order`, has; otherwise (0, missing, not an int, or taken) it is numbered as a tool
+    the library does not number."""
+    fixed, taken = {}, []
+    for tool_id in dict.fromkeys(t for t in tool_order(job) if t in library_tools):
+        number = (library_tools[tool_id].get("post-process") or {}).get("number")
+        if isinstance(number, bool) or not isinstance(number, int) or number <= 0:
+            continue
+        if number in fixed.values():
+            taken.append((tool_id, number))
+        else:
+            fixed[tool_id] = number
+    numbers = tool_numbers(job, fixed)
+    return numbers, [{"tool": (job["tools"].get(t) or {}).get("name") or t, "was": was, "now": numbers[t]}
+                     for t, was in taken]
+
+
+def with_number(tool, number):
+    """A copy of a library tool's Fusion JSON numbered `number`; `tool` is left as it is."""
+    return {**tool, "post-process": {**(tool.get("post-process") or {}), "number": number}}
 
 
 def is_milling(setup):

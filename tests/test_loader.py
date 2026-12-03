@@ -1,0 +1,121 @@
+"""The loader's checks around its steps, without Fusion: a step that ends in another document says
+so, a packaged tool writes its refusal instead of raising, and a library's tools are matched to a
+run's plan.
+
+    python3 -m unittest discover tests
+"""
+
+import json
+import os
+import tempfile
+import unittest
+import zipfile
+from unittest import mock
+
+import loader
+
+
+class Documents:
+    """The active document's name as each read finds it."""
+
+    def __init__(self, *names):
+        self.names = list(names)
+
+    def __call__(self):
+        return self.names.pop(0) if len(self.names) > 1 else self.names[0]
+
+
+class KeepsDocument(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.path = os.path.join(self.dir, "result.json")
+
+    def step(self, result):
+        @loader.keeps_document
+        def step(result_path):
+            return loader.write(result_path, dict(result))
+        return step
+
+    def test_a_step_ending_in_its_own_document_is_left_alone(self):
+        with mock.patch.object(loader, "active_document_name", Documents("Plate v2", "Plate v2")):
+            self.assertEqual(self.step({"done": 1})(self.path), {"done": 1})
+
+    def test_a_step_ending_in_another_document_says_so_in_its_result_and_file(self):
+        with mock.patch.object(loader, "active_document_name", Documents("Plate", "Frame")):
+            result = self.step({"done": 1})(result_path=self.path)
+        self.assertEqual(result["documentChanged"], {"from": "Plate", "to": "Frame"})
+        self.assertIn("Stop", result["error"])
+        with open(self.path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), result)
+
+    def test_a_new_document_made_on_purpose_is_no_change(self):
+        with mock.patch.object(loader, "active_document_name", Documents("Plate", "cron run-11")):
+            self.assertNotIn("error", self.step({"newDocument": "cron run-11"})(self.path))
+
+    def test_a_step_with_no_result_to_carry_it_raises(self):
+        @loader.keeps_document
+        def clear():
+            return 3
+        with mock.patch.object(loader, "active_document_name", Documents("Plate", "Frame")):
+            with self.assertRaises(loader.Refusal) as caught:
+                clear()
+        # The sentence a step with a result puts in its `error`, and what changed.
+        with mock.patch.object(loader, "active_document_name", Documents("Plate", "Frame")):
+            error = self.step({})(self.path)
+        self.assertEqual(str(caught.exception), error["error"])
+        self.assertEqual(caught.exception.details, {"documentChanged": {"from": "Plate", "to": "Frame"}})
+        with mock.patch.object(loader, "active_document_name", Documents("Plate", "Plate")):
+            self.assertEqual(clear(), 3)
+
+
+class Refusing(unittest.TestCase):
+    def test_a_refusal_is_written_with_its_details_and_not_raised(self):
+        path = os.path.join(tempfile.mkdtemp(), "out.json")
+
+        @loader.refusing
+        def tool(name, result_path):
+            raise loader.Refusal(f"no library named {name!r}", choices=["local://a"])
+
+        self.assertEqual(tool("x", path), {"error": "no library named 'x'", "choices": ["local://a"]})
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["choices"], ["local://a"])
+
+        @loader.refusing
+        def broken(result_path):
+            raise RuntimeError("3 : export failed")
+
+        self.assertEqual(broken(path), {"error": "RuntimeError: 3 : export failed"})
+
+
+class LibraryToolsFor(unittest.TestCase):
+    def test_a_library_file_is_matched_to_the_plan_beside_the_export(self):
+        run = tempfile.mkdtemp()
+        with open(os.path.join(run, "plan.json"), "w", encoding="utf-8") as f:
+            json.dump({"tools": {"k1": {"source": {"kind": "fusion", "guid": "G1"}},
+                                 "k2": {"source": {"kind": "synthesized"},
+                                        "assembly": {"tool": {"name": "FlatSynth d3"}}}}}, f)
+        library = os.path.join(run, "library.json")
+        with open(library, "w", encoding="utf-8") as f:
+            json.dump({"data": [{"guid": "g1", "type": "flat end mill"}]}, f)
+        tools, report = loader.library_tools_for(os.path.join(run, "cam-export.zip"), library)
+        self.assertEqual(tools, {"k1": {"guid": "g1", "type": "flat end mill"}})
+        self.assertEqual(report, {"matched": 1, "rebuilt": ["FlatSynth d3"]})
+        self.assertEqual(loader.library_tools_for("x.zip", None), (None, None))
+        with self.assertRaises(ValueError):
+            loader.library_tools_for(os.path.join(tempfile.mkdtemp(), "cam-export.zip"), library)
+
+    def test_the_report_lists_library_tools_renumbered(self):
+        export = os.path.join(tempfile.mkdtemp(), "cam-export.zip")
+        with zipfile.ZipFile(export, "w") as z:
+            z.writestr("manifest.json", json.dumps({"artifact": "cam_export", "format_version": 2}))
+            z.writestr("job.json", json.dumps({"tools": {"k1": {"name": "A"}, "k2": {"name": "B"}},
+                                               "actions": [{"tool": "k2"}, {"tool": "k1"}]}))
+        tools = {k: {"post-process": {"number": 3}} for k in ("k1", "k2")}
+        self.assertEqual(loader.library_report(export, tools, {"matched": 2, "rebuilt": []}),
+                         {"libraryTools": {"matched": 2, "rebuilt": [], "renumbered": [{"tool": "A", "was": 3, "now": 4}]}})
+        self.assertEqual(tools["k1"], {"post-process": {"number": 3}})
+        self.assertEqual(loader.library_report(export, None, None), {})
+
+
+if __name__ == "__main__":
+    unittest.main()
