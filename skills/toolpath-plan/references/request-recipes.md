@@ -180,8 +180,15 @@ For surface that is already at its final size, or that the person does not want 
 ## Real tools from a Fusion library
 
 Fusion keeps local libraries as JSON under
-`~/Library/Application Support/Autodesk/CAM360/libraries/Local/` (or export one with
-`ToolLibrary.toJson()`). Upload each:
+`~/Library/Application Support/Autodesk/CAM360/libraries/Local/`. For any library Fusion shows,
+cloud ones included, with Fusion open, write it out by name or address (it prints the tool count
+and the file):
+
+```sh
+python3 fusion_run.py library "Kennametal Milling (Metric)" --out "Kennametal Milling (Metric).json"
+```
+
+Upload each:
 
 ```sh
 python3 engine/toolpath.py library "Kennametal Milling (Metric).json"   # prints toolLibraryId

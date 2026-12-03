@@ -21,7 +21,7 @@ This is an early draft, used so far with Claude Code on a Mac. Read
 | --- | --- |
 | An AI agent that supports skills | [Claude Code](https://claude.com/claude-code) 2.1.275 or later is what this has been used with. [Other agents](#other-agents) are covered below. |
 | A Toolpath API key | From your organization's Toolpath Portal. Only an organization admin can create keys, and the key needs Core and Quoting access. API docs: <https://developers.toolpath.com> |
-| Autodesk Fusion | Only if you want plans loaded into Fusion. It needs the built-in MCP server (Preferences > General > API). |
+| Autodesk Fusion | Only if you want plans loaded into Fusion. It needs a server that runs scripts: the built-in MCP server (Preferences > General > API), or the Fusion-Essentials or Toolpath add-in. |
 | Python on your machine | The skills use it behind the scenes; you never run it yourself. macOS already has it. |
 | Access to this repository | It is private, so your `git` must be able to reach it: run `gh auth login`, then `gh auth setup-git`. |
 
@@ -102,6 +102,14 @@ Skip this step if you only want plans.
      claude mcp add --transport http fusion http://127.0.0.1:27182/mcp --scope user
      ```
    - **Other agents:** add an HTTP MCP server with that address in the agent's MCP settings.
+
+The Fusion-Essentials add-in (with "Allow AI scripts" on in its MCP Server settings) and the
+Toolpath add-in work too, in place of the built-in server; the kit finds whichever is running. To
+see what it found, run this in the kit's folder:
+
+```sh
+python3 fusion_run.py which
+```
 
 Before you let an agent work in Fusion:
 
@@ -188,6 +196,7 @@ Know before you rely on it:
 | The agent says there is no API key | Set `TOOLPATH_API_KEY` in the terminal and start the agent again. |
 | The install cannot reach the repository | Run `gh auth login`, then `gh auth setup-git`, and try again. |
 | `fusion` is not connected | Open Fusion, check the MCP server is on in Preferences, then reconnect from `/mcp`. |
+| "Tool not found: fusion_mcp_execute" | Fusion-Essentials is answering in place of the built-in server. The kit now handles it; update the kit. If it says the script tool is off, turn on "Allow AI scripts" in Fusion-Essentials settings > MCP Server and reload the add-in. |
 | The agent's Fusion steps hang or time out | Look at Fusion: dismiss any dialog. Then tell the agent to continue. |
 | Fusion closes unexpectedly | Reopen it and tell the agent. Unsaved documents are lost; the plans are not, and can be loaded again. |
 

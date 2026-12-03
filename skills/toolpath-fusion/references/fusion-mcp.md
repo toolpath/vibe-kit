@@ -1,34 +1,62 @@
-# Fusion's MCP server: setup, hazards and known messages
+# Fusion's MCP servers: setup, hazards and known messages
 
 Observed on Fusion 2706.1.14 on macOS, 2026-11-30. The importer was developed on Windows.
 
 ## Contents
 
 - Setup
-- What the server offers
+- What each server offers
 - Hazards, each with what happened
 - When Fusion crashes anyway
 - Known Fusion messages on imported operations
 
 ## Setup
 
-1. Open Fusion and enable the MCP server: Preferences > General > API. It listens on
-   `http://127.0.0.1:27182/mcp`, on this machine only, with no login, and only while Fusion is open.
-2. Register it with your harness. For Claude Code, from the directory your session runs in:
-   `claude mcp add --transport http fusion http://127.0.0.1:27182/mcp`
-   A server registered from another directory does not appear in the session.
-3. Reconnect or restart the session if its tools do not appear.
+The kit works with any of three servers that run scripts in Fusion. `fusion_run.py` finds the one
+that is running (`python3 fusion_run.py which` says which), in this order:
 
-## What the server offers
+1. `TOOLPATH_FUSION=autodesk`, `essentials` or `camkit` in the environment, if set, with
+   `TOOLPATH_FUSION_URL` for the address of the first two.
+2. The Toolpath add-in (CAM Kit bridge), when a session of it is running. Its address and token
+   are in a file the add-in writes; nothing to register.
+3. Whatever answers on `http://127.0.0.1:27182/mcp`, then `http://127.0.0.1:37182/mcp`, told apart
+   by its tools.
+
+Autodesk's server: enable it in Preferences > General > API. It listens on
+`http://127.0.0.1:27182/mcp`, on this machine only, with no login, and only while Fusion is open.
+Fusion-Essentials: its server listens on `http://127.0.0.1:37182/mcp` unless its settings say
+otherwise (some people have it on 27182), and its script tool exists only with Fusion-Essentials
+settings > MCP Server > Allow AI scripts on.
+
+To give your harness the server's tools as well (for one-off scripts), register its address. For
+Claude Code, from the directory your session runs in:
+`claude mcp add --transport http fusion http://127.0.0.1:27182/mcp`
+A server registered from another directory does not appear in the session. Reconnect or restart
+the session if its tools do not appear. With no Fusion tool in the session, run a script with
+`python3 fusion_run.py script FILE` from the kit root.
+
+## What each server offers
+
+Autodesk's:
 
 | Tool | Use |
 | --- | --- |
-| `fusion_mcp_execute` | Run a Python script (`featureType: "script"`, a `run(_context)` function); open, close or save a document. |
+| `fusion_mcp_execute` | Run a Python script (`{featureType: "script", object: {script, readOnly}}`, a `run(_context)` function); open, close or save a document. |
 | `fusion_mcp_read` | API documentation search, open documents, a screenshot of the view, the open command dialog. |
 | `fusion_mcp_update` | Undo and redo. |
 
-There are no CAM tools. A script's printed output is the tool's result; an exception is returned as
-an error with its traceback.
+Autodesk's server has no CAM tools. A script's printed output is the tool's result; an exception is
+returned as an error with its traceback.
+
+Fusion-Essentials:
+
+| Tool | Use |
+| --- | --- |
+| `sys_execute_script` | Run a Python script (`{script, read_only, expect_document}`). Only there with "Allow AI scripts" on. It accepts `def run(<name>):` exactly: a type annotation is refused. `expect_document` refuses the script if another document is active. |
+| `cam_get`, `cam_get_status`, other `cam_*` | Typed CAM tools. Fine for reading; still import with the loader. |
+
+The Toolpath add-in's `kit_python` is what `fusion_run.py` uses when that add-in is running; the
+agent does not call it directly.
 
 Facts about scripts that are easy to get wrong:
 
@@ -36,8 +64,8 @@ Facts about scripts that are easy to get wrong:
   `encoding='utf-8'`. Toolpath exports contain non-ASCII characters (a degree sign in a tool name).
 - Lengths in the Fusion API are centimetres. The loader and importer handle this.
 - A call that runs longer than about a minute times out on the client while Fusion carries on.
-- `readOnly: true` is enforced: such a script may run while a command dialog is open, and fails if
-  it tries to change the design.
+- `readOnly: true` (Autodesk) and `read_only: true` (Fusion-Essentials) are enforced: such a script
+  may run while a command dialog is open, and fails if it tries to change the design.
 
 ## Hazards, each with what happened
 

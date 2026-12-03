@@ -1,12 +1,13 @@
 ---
 name: toolpath-fusion
-description: Load a Toolpath machining plan into Autodesk Fusion as real setups, tools and operations, through Fusion's built-in MCP server, and report what Fusion made of it. Use this whenever someone wants a Toolpath plan in Fusion, wants a part "programmed in Fusion", asks to open, import or load a plan or CAM export into Fusion, or wants to see, generate, post or check Toolpath operations in a Fusion document. Use it for any scripting of Fusion's Manufacture workspace on a Toolpath plan, and read it before running any script in Fusion.
+description: Load a Toolpath machining plan into Autodesk Fusion as real setups, tools and operations, through Fusion's MCP server (Autodesk's, or the Fusion-Essentials or Toolpath add-in), and report what Fusion made of it. Use this whenever someone wants a Toolpath plan in Fusion, wants a part "programmed in Fusion", asks to open, import or load a plan or CAM export into Fusion, or wants to see, generate, post or check Toolpath operations in a Fusion document. Use it for any scripting of Fusion's Manufacture workspace on a Toolpath plan, and read it before running any script in Fusion.
 ---
 
 # Loading a Toolpath plan into Fusion
 
-Fusion's MCP server has no CAM tools. Its one way to act is to run a Python script inside Fusion.
-A careless script takes Fusion down along with any unsaved work, so this skill has one rule above
+Autodesk's MCP server for Fusion has no CAM tools, so its one way to act is to run a Python script
+inside Fusion. The Fusion-Essentials add-in has typed `cam_*` tools; `cam_get` and `cam_get_status`
+are fine for reading, but the import still goes through the loader. A careless script takes Fusion down along with any unsaved work, so this skill has one rule above
 the others: **do not write Fusion CAM code. Call the kit's loader**, which wraps a maintained,
 tested importer. Fixing what Fusion flags is a kit command too (see "After generating").
 
@@ -17,9 +18,10 @@ the `toolpath-plan` skill: `<out>/<part>/run-N/`, holding `cam-export.zip`.
 
 ## Before the first call
 
-1. Fusion is open, with its MCP server enabled (Preferences > General > API) and registered with
-   your harness at `http://127.0.0.1:27182/mcp`. Setup details and troubleshooting are in
-   `references/fusion-mcp.md`.
+1. Fusion is open with a server that runs scripts: its own MCP server (Preferences > General > API),
+   the Fusion-Essentials add-in with "Allow AI scripts" on, or the Toolpath add-in.
+   `python3 fusion_run.py which`, from the kit root, says which one the kit finds. Setup details
+   and troubleshooting are in `references/fusion-mcp.md`.
 2. No dialog is open in Fusion. A modal dialog blocks every call; a command dialog (an operation
    being edited) blocks any script that changes the document.
 3. The person knows the open document will get Toolpath's setups (or that a new document will be
@@ -27,8 +29,16 @@ the `toolpath-plan` skill: `<out>/<part>/run-N/`, holding `cam-export.zip`.
 
 ## The four steps
 
-Every step is one MCP `fusion_mcp_execute` call with `featureType: "script"`. Use this script and
-change only the last lines. `KIT` and `RUN` are absolute paths.
+Every step is one script run in Fusion, through whichever script tool the session has:
+
+| Server | How to run the script |
+| --- | --- |
+| Autodesk's | `fusion_mcp_execute` with `{featureType: "script", object: {script, readOnly}}` |
+| Fusion-Essentials | `sys_execute_script` with `{script, read_only, expect_document}` (`expect_document`: the active document's name, from the last read) |
+| Either, or no Fusion tool in the session | Save the script to a file and run `python3 fusion_run.py script FILE [--read-only]` from the kit root |
+
+Use this script and change only the last lines. Write `def run(_context):` with no type annotation;
+Fusion-Essentials refuses one. `KIT` and `RUN` are absolute paths.
 
 ```python
 import importlib.util
@@ -36,7 +46,7 @@ import importlib.util
 KIT = '/abs/path/to/vibe-kit'
 RUN = '/abs/path/to/out/<part>/run-N'
 
-def run(_context: str):
+def run(_context):
     spec = importlib.util.spec_from_file_location('loader', KIT + '/loader.py')
     loader = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(loader)
@@ -59,6 +69,17 @@ Steps 1 and 2 can share a call. Then wait before step 3: generation takes from s
 minutes. Wait with a timer outside Fusion and call `status` once; if operations are still
 generating, wait and call once more. Step 4 only after nothing is generating.
 
+
+## Commands for what the steps do not cover
+
+Run these from the kit root, outside Fusion, instead of writing a script. Each prints one line of
+JSON, with `error` when it fails. Paths can be relative; the command makes them absolute.
+
+| Command | What it does |
+| --- | --- |
+| `python3 fusion_run.py look` | One read of the open document: components, bodies, linked designs, setups, stock and fixture candidates. Use it when the open document is unfamiliar or is an assembly. |
+| `python3 fusion_run.py export-step part.step [--part "Part:1/Body"]` | The part as STEP in world coordinates, for `engine/toolpath.py analyze`, including a body inside an assembly or a linked design. Without `--part` it takes the document's one part, or lists the bodies to choose from. |
+| `python3 fusion_run.py library "NAME or cloud://..." --out lib.json` | A Fusion tool library as JSON, ready for `engine/toolpath.py library` (see the `toolpath-plan` skill). |
 
 ## Which document it loads into
 
@@ -105,7 +126,8 @@ These come from crashes and hangs, each of which cost a restart. The reasons are
 - **Check the active document's name** before any call that changes it. The person may have
   switched documents.
 - **Never save, close or delete a document** unless asked. They hold the person's work.
-- **Use a read-only script** (`"readOnly": true`) for anything that only inspects.
+- **Use a read-only script** (`readOnly: true`, or `read_only: true` on Fusion-Essentials) for
+  anything that only inspects.
 
 ## Reading what Fusion made
 

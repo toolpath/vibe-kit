@@ -40,6 +40,10 @@ python3 engine/toolpath.py toolpaths part                      # ...then its too
 python3 engine/toolpath.py diff part run-1 run-2        # what moved
 ```
 
+When the part is open in Fusion and there is no STEP file yet,
+`python3 fusion_run.py export-step part.step` writes one in Fusion's world coordinates (add
+`--part "Occurrence:1/Body"` to pick a body in an assembly; `python3 fusion_run.py look` lists them).
+
 Each plan is saved under `out/<part>/run-N/` with the request that produced it, so runs are the
 history. Planning again never re-uploads or re-analyzes. Every plan is billed.
 

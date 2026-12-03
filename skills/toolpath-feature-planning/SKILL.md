@@ -114,7 +114,7 @@ KIT = '/abs/path/to/vibe-kit'
 PART = '/abs/path/to/out/<part>'            # holds part.json and mesh.stl
 RUN = PART + '/run-N'
 
-def run(_context: str):
+def run(_context):
     spec = importlib.util.spec_from_file_location('loader', KIT + '/loader.py')
     loader = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(loader)
