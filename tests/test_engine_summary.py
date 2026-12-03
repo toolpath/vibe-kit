@@ -97,6 +97,54 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual([a["seconds"] for a in self.s["longestActions"]], [8.0, 5.0, 2.0, 1.0])
 
 
+class BeforeLoading(unittest.TestCase):
+    def test_actions_are_grouped_per_setup_by_intent_and_tool_largest_first(self):
+        self.assertEqual(self.summary()["actionGroups"], [
+            {"setup": 0, "direction": "+Z", "groups": [{"intent": "Rough", "tool": "T1", "actions": 2, "seconds": 6.0}],
+             "groupsNotListed": 0},
+            {"setup": 1, "direction": "-Z", "groups": [{"intent": "Rough", "tool": "T1", "actions": 1, "seconds": 8.0},
+                                                       {"intent": "Rough", "tool": "T2", "actions": 1, "seconds": 2.0}],
+             "groupsNotListed": 0},
+        ])
+
+    def summary(self, machining=MACHINING, plan=PLAN):
+        return toolpath.summarize(PART, plan, machining)
+
+    def many(self, walls: int, others: int) -> dict:
+        """A run whose +Z setup finishes `walls` walls with one tool, then `others` actions each its own."""
+        actions = [dict(action(i, "1/8 YG1", ["abc"], 1.0), intent="FinishWall") for i in range(walls)]
+        actions += [dict(action(walls + i, f"T{i}", ["abc"], 1.0), intent=f"Kind{i}") for i in range(others)]
+        return dict(MACHINING, actionCount=len(actions), setups=[{"idx": 0, "actions": actions}])
+
+    def test_a_large_group_and_a_large_plan_are_flagged_before_loading(self):
+        s = self.summary(self.many(36, 30), dict(PLAN, issues=[]))
+        [group, plan] = s["flags"]
+        self.assertEqual(group, "Setup 1 (+Z) has 36 FinishWall actions with tool 1/8 YG1: loading makes at least one "
+                                "Fusion operation per action, so the import and generation will be slow.")
+        self.assertEqual(plan, "The plan has 66 actions: loading makes at least one Fusion operation per action, so "
+                               "the import and generation will be slow.")
+        # Every group counts toward the flags; the listing is capped.
+        listed = s["actionGroups"][0]
+        self.assertEqual((len(listed["groups"]), listed["groupsNotListed"]), (toolpath.GROUPS_PER_SETUP, 23))
+        self.assertEqual(listed["groups"][0], {"intent": "FinishWall", "tool": "1/8 YG1", "actions": 36, "seconds": 36.0})
+
+    def test_a_group_at_the_limit_is_not_flagged(self):
+        s = self.summary(self.many(toolpath.MANY_GROUP_ACTIONS, 0), dict(PLAN, issues=[]))
+        self.assertEqual(s["flags"], [])
+
+    def test_features_no_tool_could_cut_offer_the_fallback_tools_probe(self):
+        # As plan.json states them: "ToolsRefused", with the reasons given or none.
+        refused = {"kind": "OutOfPlay", "area": 1.0, "regionCount": 1,
+                   "features": [{"featureTag": "1f", "cause": "ToolsRefused", "rejections": []}]}
+        [flag] = self.summary(plan=dict(PLAN, issues=[*PLAN["issues"], refused]))["flags"]
+        self.assertEqual(flag, "No tool in the library can cut 2 feature(s): through_hole -Z, wall +X "
+                               "(ToolsRefused: DiameterTooSmall). A plan-only run with fallbackTools: true would name "
+                               "the tools the Engine needs; it is a billed plan, so offer it to the person rather than "
+                               "running it.")
+        [flag] = self.summary(plan=dict(PLAN, issues=[refused]))["flags"]
+        self.assertIn("(ToolsRefused). A plan-only run", flag)
+
+
 class DiffTest(unittest.TestCase):
     def test_diff(self) -> None:
         a = toolpath.summarize(PART, PLAN, MACHINING)
