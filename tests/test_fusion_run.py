@@ -14,6 +14,7 @@ import tempfile
 import threading
 import time
 import unittest
+import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -286,6 +287,139 @@ class Check(Folder):
         with contextlib.redirect_stderr(err):
             code = fusion_run.main(["check", os.path.join(self.dir, "run-1")], fusion)
         self.assertEqual((code, err.getvalue()), (1, "error: Fusion did not run the step: boom\n"))
+
+
+def run_folder(root):
+    """`<root>/bracket/run-3` with an export of a top and a bottom setup."""
+    run = os.path.join(root, "bracket", "run-3")
+    os.makedirs(run)
+    wcs = {"origin": [0, 0, 0], "x_axis": [1, 0, 0], "z_axis": [0, 0, 1]}
+    setups = [{"process": "Milling", "direction": [0, 0, 1], "wcs": wcs},
+              {"process": "Milling", "direction": [0, 0, -1], "wcs": dict(wcs, x_axis=[-1, 0, 0], z_axis=[0, 0, -1])}]
+    with zipfile.ZipFile(os.path.join(run, "cam-export.zip"), "w") as z:
+        z.writestr("manifest.json", json.dumps({"artifact": "cam_export", "format_version": 2}))
+        z.writestr("job.json", json.dumps({"setups": setups, "tools": {}, "actions": []}))
+    return run
+
+
+SUMMARY = [{"setup": "1 +Z", "fusion_setup": "Op1", "hold": None, "passes": [
+    {"name": "1 Face", "kind": "face", "operations": [{"name": "1 Face", "strategy": "face"}]},
+    {"name": "2 Chamfer", "kind": "chamfer", "failed": "shaft", "operations": [
+        {"name": "2 Chamfer (note)", "strategy": "manual", "note": "x"}]}]}]
+
+
+class LoadCommand(Folder):
+    def setUp(self):
+        super().setUp()
+        self.run = run_folder(self.dir)
+        self.result = os.path.join(self.run, "fusion", "import.json")
+        self.calls = []
+
+    def fusion(self, result=None):
+        def loader(name, args, kwargs):
+            self.calls.append((name, args, kwargs))
+            write(args[2], result or {"document": "plate v2", "reused": True, "part": "Part:1/Rail",
+                                      "setups": [{"name": "Op1", "made": True}], "summary": SUMMARY,
+                                      "overlay": {"made": True, "regions": 9}})
+        return FakeFusion(loader)
+
+    def setups_file(self, value):
+        path = os.path.join(self.dir, f"setups-{len(os.listdir(self.dir))}.json")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(value if isinstance(value, str) else json.dumps(value))
+        return path
+
+    def test_a_load_sends_absolute_paths_and_prints_the_result_compactly(self):
+        os.chdir(self.dir)
+        entries = [{"direction": [0, 0, 1], "name": "Op1", "stock": "Stock", "fixtures": ["Vise:1"]}]
+        code, value = self.cli(["load", os.path.join("bracket", "run-3"), "--part", "Part:1/Rail",
+                                "--local-copy", "--setups", self.setups_file(entries), "--library", "lib.json"],
+                               self.fusion())
+        here = os.path.realpath(self.dir)
+        result = os.path.join(here, "bracket", "run-3", "fusion", "import.json")
+        self.assertEqual(code, 0)
+        name, args, kwargs = self.calls[0]
+        self.assertEqual((name, args), ("load", [os.path.join(here, "bracket", "run-3", "cam-export.zip"),
+                                                 "bracket run-3", result]))
+        self.assertEqual(kwargs, {"holds": None, "library": os.path.join(here, "lib.json"), "part": "Part:1/Rail",
+                                  "local_copy": True, "setups": entries})
+        self.assertEqual(value, {"document": "plate v2", "reused": True, "part": "Part:1/Rail",
+                                 "setups": [{"name": "Op1", "made": True}], "overlay": True, "result": result,
+                                 "summary": [{"setup": "1 +Z", "fusionSetup": "Op1", "passes": 2, "operations": 1,
+                                              "notes": 1, "failed": 1}]})
+
+    def test_by_default_it_is_todays_load_named_for_the_run(self):
+        code, _ = self.cli(["load", self.run, "--local-copy", "Fixtures:1", "--name", "mine"], self.fusion())
+        self.assertEqual(code, 0)
+        _, args, kwargs = self.calls[0]
+        self.assertEqual(args[1], "mine")
+        self.assertEqual(kwargs["local_copy"], "Fixtures:1")
+        self.cli(["load", self.run], self.fusion())
+        _, args, kwargs = self.calls[1]
+        self.assertEqual(args[1], "bracket run-3")
+        self.assertEqual(kwargs, {"holds": None, "library": None, "part": None, "local_copy": None, "setups": None})
+
+    def test_holds_are_parsed(self):
+        self.assertEqual(fusion_run.parse_hold("0,1:0,-1,0"), {"setups": [0, 1], "direction": [0.0, -1.0, 0.0]})
+        self.assertEqual(fusion_run.parse_hold("1"), {"setups": [1], "direction": None})
+        self.assertEqual(fusion_run.parse_hold("1:0,0,-5")["direction"], [0.0, 0.0, -1.0])
+        with self.assertRaisesRegex(ValueError, "the direction has no length"):
+            fusion_run.parse_hold("1:0,0,0")
+        for bad in ("a:0,0,1", "0,1:0,1", "", "0:x,y,z"):
+            with self.assertRaisesRegex(ValueError, "is not SETUPS:DIRECTION"):
+                fusion_run.parse_hold(bad)
+        self.cli(["load", self.run, "--hold", "0,1:0,0,1"], self.fusion())
+        self.assertEqual(self.calls[0][2]["holds"], [{"setups": [0, 1], "direction": [0.0, 0.0, 1.0]}])
+
+    def test_what_is_wrong_with_the_arguments_is_said_before_fusion_is_called(self):
+        missing = os.path.join(self.dir, "nowhere")
+        cases = [
+            (["load", missing], "no cam-export.zip in"),
+            (["load", self.run, "--hold", "0:1"], "is not SETUPS:DIRECTION"),
+            (["load", self.run, "--hold", "0,7"], "names setup 7"),
+            (["load", self.run, "--setups", os.path.join(self.dir, "none.json")], "--setups: "),
+            (["load", self.run, "--setups", self.setups_file("[{")], "is not JSON"),
+            (["load", self.run, "--setups", self.setups_file([{"direction": [0, 1, 0], "name": "x"}])],
+             "the plan has no setup in direction [0, 1, 0]"),
+            (["load", self.run, "--hold", "0,1", "--setups", self.setups_file([{"direction": [0, 0, 1], "name": "x"}])],
+             "holds cannot go into the setups you stated"),
+        ]
+        for argv, said in cases:
+            code, value = self.cli(argv, self.fusion())
+            self.assertEqual(code, 1, argv)
+            self.assertIn(said, value["error"])
+        self.assertEqual(self.calls, [])
+
+    def test_a_refusal_is_printed_compactly_with_a_non_zero_exit(self):
+        code, value = self.cli(["load", self.run], self.fusion({"error": "setup 'Op2': off", "summary": SUMMARY,
+                                                                "overlay": {"made": False}}))
+        self.assertEqual(code, 1)
+        self.assertEqual((value["error"], value["overlay"], value["summary"][0]["operations"]),
+                         ("setup 'Op2': off", False, 1))
+        code, value = self.cli(["load", self.run], self.fusion({"error": "Name the part.", "choices": ["A", "B"]}))
+        self.assertEqual((code, value), (1, {"error": "Name the part.", "choices": ["A", "B"], "result": self.result}))
+
+    def test_frame_notes_are_printed_and_an_error_exits_non_zero(self):
+        rows = [{"name": "2 −Z", "made": True, "frameNote": "setup '2 −Z': Fusion reads its WCS as ..."},
+                {"name": "1 +Z", "made": True}]
+        code, value = self.cli(["load", self.run], self.fusion({"document": "d", "setups": rows, "summary": []}))
+        self.assertEqual((code, value["frameNotes"]), (0, [rows[0]["frameNote"]]))
+        code, value = self.cli(["load", self.run], self.fusion({"document": "d", "setups": rows, "summary": [],
+                                                                "error": "setup 'Op1': its stock was not set"}))
+        self.assertEqual((code, value["error"]), (1, "setup 'Op1': its stock was not set"))
+
+    def test_it_waits_for_the_result_fifteen_minutes_unless_told(self):
+        waits = []
+        original = fusion_run.loader_call
+
+        def call(fusion, expression, read_only=False, result=None, wait_s=0):
+            waits.append(wait_s)
+            return original(fusion, expression, read_only, result, wait_s)
+        fusion_run.loader_call = call
+        self.addCleanup(setattr, fusion_run, "loader_call", original)
+        self.cli(["load", self.run], self.fusion())
+        self.cli(["load", self.run, "--timeout", "60"], self.fusion())
+        self.assertEqual(waits, [900, 60])
 
 
 if __name__ == "__main__":

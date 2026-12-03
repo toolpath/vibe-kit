@@ -22,7 +22,7 @@ class ForeignDesign(unittest.TestCase):
         why = assembly.foreign_design("Rail_Bottom", ACTIVE, LINKED, linked=True)
         self.assertEqual(why, "'Rail_Bottom' is in the linked design '11x11 frame', not in 'Fixture plate v3'. "
                               "Copy it into this design first (loader.export_step and loader.load do not write "
-                              "into a linked design).")
+                              "into a linked design): pass local_copy=True to copy it into this design.")
 
     def test_a_part_of_another_open_document_is_refused(self):
         why = assembly.foreign_design("Rail", ACTIVE, LINKED, linked=False)
@@ -100,6 +100,14 @@ class PartPath(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             self.resolve("Frame:1/Rail:1/Rail_Side")
         self.assertIn("no occurrence or solid body named 'Rail_Side'", str(caught.exception))
+
+    def test_an_occurrence_by_its_path_and_none_where_the_path_ends_elsewhere(self):
+        find = lambda text: assembly.find_occurrence(assembly.parse_part(text), ROOT, children)  # noqa: E731
+        self.assertIs(find("Frame:1/Rail:1"), RAIL)
+        self.assertIs(find("Vise:1/Jaw:1"), JAW)
+        self.assertIsNone(find("Frame:1/Rail:1/Rail_Top"))
+        self.assertIsNone(find("Stock"))
+        self.assertIsNone(find("Vise:2"))
 
     def test_two_bodies_of_one_name_are_refused(self):
         root = thing("root", bodies=[body("Body1"), body("Body1")])

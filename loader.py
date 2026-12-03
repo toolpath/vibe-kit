@@ -7,6 +7,7 @@ timed-out call loses nothing.
     spec = importlib.util.spec_from_file_location("loader", "<repo>/loader.py")
     loader = importlib.util.module_from_spec(spec); spec.loader.exec_module(loader)
     loader.load("<run>/cam-export.zip", "cron run-11", "<run>/fusion/import.json")
+    loader.load(..., part="Part:1/Rail", setups=[{"direction": [0, 0, 1], "name": "Op1", "stock": "Stock"}])
     loader.start_generation()
     loader.status("<run>/fusion/status.json")             # once per call: never poll in a loop
     loader.post_motion("<run>/fusion/nc", "<run>/fusion/post.json")
@@ -22,6 +23,7 @@ document is the same one when it ends (`keeps_document`); only `import_new` make
 a new one. `look`, `export_step` and `read_library` write a refusal as `{"error": ...}` and do not raise.
 """
 
+import contextlib
 import functools
 import glob
 import importlib
@@ -157,61 +159,334 @@ def library_report(export_zip: str, tools: dict | None, matched: dict | None) ->
     return {"libraryTools": {**matched, "renumbered": plan.library_numbers(plan.Plan(export_zip).job, tools or {})[1]}}
 
 
+@contextlib.contextmanager
+def failure_written(result_path: str, partial: dict):
+    """Runs a load's body so that it always leaves a result: where it raises, `{error, partial,
+    document}` is written, `partial` what the body made so far, and the exception raised again,
+    so that the caller still hears of the failure."""
+    try:
+        yield
+    except Exception as e:
+        write(result_path, {"error": f"The load stopped before it finished: {type(e).__name__}: {e}",
+                            "partial": partial, "document": active_document_name()})
+        raise
+
+
+def outcome(summary: list, report: dict, said: list) -> dict:
+    """What a load's result says of its setups beside the importer's summary: each setup made or
+    filled (`stated.described`), what it deleted from setups it did not make (`cleared`), the
+    operations Fusion would not take the kit's mark on (`unmarked`), and an `error` gathering
+    each stated frame Fusion reads otherwise and each stock or fixtures not set."""
+    from tp_import import stated
+
+    rows = stated.described(report.get("setups") or [], said)
+    errors = stated.row_errors(rows)
+    count = stated.unmarked(summary)
+    return {
+        "setups": rows,
+        **({"cleared": report["cleared"]} if report.get("cleared") else {}),
+        **({"unmarked": count, "unmarkedNote": stated.UNMARKED.format(count)} if count else {}),
+        **({"error": " ".join(errors)} if errors else {}),
+    }
+
+
 def import_new(export_zip: str, name: str, result_path: str, holds: list | None = None,
                library: str | None = None) -> dict:
     """A new document named `name` holding the export, its operations made but not generated,
     its setups held as `holds` says (`fusion.populate`); the importer's own summary with it. With
     a `library` (`read_library`'s file), the plan's tools it holds are made as it states them
-    (`library_tools_for`). The new document is left active, and the result names it."""
+    (`library_tools_for`). The new document is left active, and the result names it. Where it
+    raises, the result says so first (`failure_written`)."""
     import adsk.core
 
     from tp_import import fusion
 
-    tools, matched = library_tools_for(export_zip, library)
-    started = time.perf_counter()
-    summary = fusion.materialize(export_zip, generate=False, name=name, holds=holds, library_tools=tools)
-    document = adsk.core.Application.get().activeDocument.name
-    return write(result_path, {
-        "document": document,
-        "newDocument": document,
-        "seconds": round(time.perf_counter() - started, 1),
-        "holds": holds,
-        **library_report(export_zip, tools, matched),
-        "summary": summary,
-        "overlay": overlay_for(export_zip),
-    })
+    report: dict = {}
+    with failure_written(result_path, report):
+        tools, matched = library_tools_for(export_zip, library)
+        started = time.perf_counter()
+        summary = fusion.materialize(export_zip, generate=False, name=name, holds=holds, library_tools=tools,
+                                     report=report)
+        document = adsk.core.Application.get().activeDocument.name
+        return write(result_path, {
+            "document": document,
+            "newDocument": document,
+            "seconds": round(time.perf_counter() - started, 1),
+            "holds": holds,
+            **library_report(export_zip, tools, matched),
+            "summary": summary,
+            "overlay": overlay_for(export_zip),
+            **outcome(summary, report, []),
+        })
 
 
 @keeps_document
 def load(export_zip: str, name: str, result_path: str, holds: list | None = None,
-         library: str | None = None) -> dict:
+         library: str | None = None, *, part: str | None = None, local_copy: bool | str | None = None,
+         setups: list | None = None) -> dict:
     """The export in the document the person is working in: the active document when it holds
-    one part (`open_part`), its setups from earlier loads replaced and the person's own setups
-    left alone; otherwise a new document named `name` (`import_new`). The part must stand where
-    the export's does, as it does when the export was planned from this document's own STEP, and
-    be in this document's own design, not seen through a linked one (`fusion.populate` refuses
-    that). Either way the run's region overlay is made with it, hidden (`overlay_for`,
-    `show_overlay`). `library` is `import_new`'s."""
+    one part (`open_part`; the kit's copy of a linked part where there is one), its setups from
+    earlier loads replaced and the person's own setups left alone, but for what earlier loads made
+    in them, which the result lists (`cleared`); otherwise a new document named `name`
+    (`import_new`). The part must stand where the export's does, as it does when the export was
+    planned from this document's own STEP, and be in this document's own design, not seen
+    through a linked one (`fusion.populate` refuses that). Either way the run's region overlay is
+    made with it, hidden (`overlay_for`, `show_overlay`). `library` is `import_new`'s.
+
+    `part`, a part path as `look` prints it (`tp_import/assembly.py`), programs that body, or the
+    occurrence the path ends at, wherever it is in the open document; never a new document.
+    `local_copy` programs a part of a linked design as a copy of its body in this design, where
+    it stands: True, in a root component "Toolpath part"; a path, in that occurrence's component
+    (`copy_locally`). `setups` (`tp_import/stated.py`) puts the plan's setups into setups made
+    under the names, frames, stock and fixtures stated, or into the person's own named setups; a
+    later load with them replaces what earlier loads made there and leaves the person's own
+    operations. Every refusal of these is a result `{"error": ...}`, written before anything
+    changes; a setup whose stated WCS Fusion reads otherwise takes no operations, and stock or
+    fixtures Fusion would not take are put back; the result's `error` says so. Where the load
+    raises, the result says so first (`failure_written`)."""
     import adsk.core
 
     from tp_import import fusion, plan
 
-    part = open_part()
+    partial: dict = {}
+    if part is None and local_copy is None and setups is None:
+        with failure_written(result_path, partial):
+            library_tools_for(export_zip, library)
+            target = open_part()
+        if target is None:
+            return import_new(export_zip, name, result_path, holds, library)
+    with failure_written(result_path, partial):
+        tools, matched = library_tools_for(export_zip, library)
+        job = plan.Plan(export_zip)
+        if part is None and local_copy is None and setups is None:
+            prepared = {"part": target, "stated": None, "said": []}
+        else:
+            try:
+                prepared = prepare_load(job, part, local_copy, setups, holds)
+            except ValueError as e:
+                return write(result_path, {"error": str(e), **getattr(e, "details", {})})
+            allow_components(active_design())
+            target = prepared["part"]
+        if prepared.get("copy"):
+            target, partial["localCopy"] = copy_locally(*prepared["copy"])
+        started = time.perf_counter()
+        summary = fusion.populate(target, job, generate=False, delete_made=True, holds=holds, library_tools=tools,
+                                  stated=prepared["stated"], clear_stated=bool(prepared["stated"]),
+                                  report=partial)
+        said = outcome(summary, partial, prepared["said"])
+        return write(result_path, {
+            "document": adsk.core.Application.get().activeDocument.name,
+            "reused": True,
+            "seconds": round(time.perf_counter() - started, 1),
+            "holds": holds,
+            "part": path_of(target),
+            **({"localCopy": partial["localCopy"]} if partial.get("localCopy") else {}),
+            **library_report(export_zip, tools, matched),
+            "summary": summary,
+            "overlay": overlay_for(export_zip),
+            **said,
+        })
+
+
+# The root component `local_copy=True` copies a linked part into.
+LOCAL_COPY = "Toolpath part"
+
+
+def prepare_load(job, part: str | None, local_copy: bool | str | None, setups: list | None,
+                 holds: list | None) -> dict:
+    """What `load` with `part`, `local_copy` or `setups` works on, every name resolved in the open
+    document and nothing changed: `{part, copy, stated, said}`, the part to program, `(body,
+    path, target)` where it must first be copied (`copy_locally`), the entries for
+    `fusion.populate`'s `stated`, and `(planned, stock, fixtures)` as the result names them.
+    Raises a `Refusal` (a ValueError) with every problem it finds."""
+    from tp_import import assembly, fusion, stated
+
+    entries = stated.check(setups, job.job["setups"], holds) if setups else []
+    design = active_design()
+    if design is None:
+        raise ValueError("the active document holds no design")
+    root = design.rootComponent
+
+    def choices():
+        return assembly.capped([p for _, p in all_solids(root)], assembly.MAX_CHOICES)[0]
+
     if part is None:
-        return import_new(export_zip, name, result_path, holds, library)
-    tools, matched = library_tools_for(export_zip, library)
-    started = time.perf_counter()
-    summary = fusion.populate(part, plan.Plan(export_zip), generate=False, delete_made=True, holds=holds,
-                              library_tools=tools)
-    return write(result_path, {
-        "document": adsk.core.Application.get().activeDocument.name,
-        "reused": True,
-        "seconds": round(time.perf_counter() - started, 1),
-        "holds": holds,
-        **library_report(export_zip, tools, matched),
-        "summary": summary,
-        "overlay": overlay_for(export_zip),
-    })
+        candidates = part_candidates(design)
+        if len(candidates) != 1:
+            why = assembly.open_part_verdict([path_of(p) for p in candidates])["why"]
+            raise Refusal(f"Name the part: {why}. Pass part='<occurrence>/.../<body>', one of choices.",
+                          choices=choices())
+        target = candidates[0]
+        bodies = [b for b in fusion.part_bodies(target) if b.isSolid]
+        body = bodies[0] if len(bodies) == 1 else None
+    else:
+        segments = assembly.parse_part(part)
+        try:
+            body = assembly.resolve_part(segments, root, child_occurrences, solid_bodies)
+        except ValueError as e:
+            raise Refusal(f"{e}. Pass part= one of choices.", choices=choices()) from e
+        target = assembly.find_occurrence(segments, root, child_occurrences) or body
+    copy = None
+    why, linked = fusion.foreign_why(target)
+    if why:
+        if not (linked and local_copy):
+            raise ValueError(why)
+        if body is None:
+            raise Refusal(f"{path_of(target)} holds several solid bodies: name the one to copy with part=",
+                          choices=choices())
+        copy = (body, path_of(body), local_copy if local_copy is True else copy_target(design, local_copy))
+    resolved, said = resolve_setups(entries, design)
+    return {"part": target, "copy": copy, "stated": resolved or None, "said": said}
+
+
+def copy_target(design, path: str):
+    """The occurrence `local_copy` names, which must be of the open document's own design."""
+    from tp_import import assembly
+
+    root = design.rootComponent
+    occ = assembly.find_occurrence(assembly.parse_part(path), root, child_occurrences)
+    if occ is None:
+        raise Refusal(f"local_copy names no occurrence: {path!r}. Pass one of choices, or True for a new "
+                      f"component '{LOCAL_COPY}'.",
+                      choices=assembly.capped([path_of(o) for o in all_occurrences(root)], assembly.MAX_CHOICES)[0])
+    native = occ.component.parentDesign.parentDocument
+    if occ.isReferencedComponent or native.creationId != design.parentDocument.creationId:
+        raise ValueError(f"local_copy names {path}, which is in the linked design '{native.name}': name an "
+                         f"occurrence of this design, or pass True for a new component '{LOCAL_COPY}'")
+    return occ
+
+
+def all_occurrences(root) -> list:
+    return [root.allOccurrences.item(i) for i in range(root.allOccurrences.count)]
+
+
+def resolve_setups(entries: list, design) -> tuple:
+    """`stated.check`'s entries with what they name in the open document: the setup to fill (the
+    one of its name, a milling setup the person made, its WCS set by axes and facing the planned
+    direction, in the frame stated where one is), the stock to select (`stated.stock_selection`)
+    and the fixtures' occurrences; and `(planned, stock, fixtures)` as the result names them.
+    Raises a ValueError with every problem. Reads only: a setup refused here is left untouched."""
+    import adsk.cam
+
+    from tp_import import assembly, fusion, stated
+
+    root = design.rootComponent
+    cam = fusion.cam_of(design)
+    setups = list(cam.setups) if cam is not None else []
+    problems, resolved, said = [], [], []
+    for k, entry in enumerate(entries):
+        where = f"setups[{k}]"
+        entry = dict(entry)
+        if entry["setup"] is not None:
+            named = [s for s in setups if s.name == entry["setup"]]
+            if len(named) != 1:
+                count = f"{len(named)} setups" if named else "no setup"
+                problems.append(f"{where}: {count} named '{entry['setup']}' "
+                                f"(setups: {', '.join(s.name for s in setups) or 'none'})")
+            elif named[0].operationType != adsk.cam.OperationTypes.MillingOperation:
+                problems.append(f"{where}: '{entry['setup']}' is not a milling setup")
+            elif fusion.is_made(named[0]):
+                problems.append(f"{where}: '{entry['setup']}' was made by an earlier load, which this one replaces: "
+                                "state it by name alone, without setup")
+            else:
+                mode = named[0].parameters.itemByName("wcs_orientation_mode")
+                if not stated.trusted_wcs_mode(assembly.bare_value(mode.expression) if mode is not None else None):
+                    problems.append(f"{where}: '{entry['setup']}': {stated.UNTRUSTED_WCS}")
+                else:
+                    problems += named_setup_problems(where, entry, fusion.setup_frame(named[0]))
+                entry["setup"] = named[0]
+        stock_said = None
+        if entry["stock"] not in (None, stated.PREVIOUS):
+            try:
+                body = assembly.resolve_part(assembly.parse_part(entry["stock"]), root, child_occurrences,
+                                             solid_bodies)
+            except ValueError as e:
+                problems.append(f"{where}: stock: {e}")
+            else:
+                occ = body.assemblyContext
+                others = len(solid_bodies(occ, True)) - 1 if occ is not None else 0
+                how, note = stated.stock_selection(path_of(occ) if occ is not None else None, others)
+                entry["stock"] = occ if how == "occurrence" else body
+                stock_said = {"body": path_of(body), "selectedAs": how,
+                              **({"occurrence": path_of(occ)} if how == "occurrence" else {}),
+                              **({"note": note} if note else {})}
+        occurrences = []
+        for path in entry["fixtures"] or []:
+            occ = assembly.find_occurrence(assembly.parse_part(path), root, child_occurrences)
+            if occ is None:
+                problems.append(f"{where}: fixture '{path}' is no occurrence")
+            occurrences.append(occ)
+        if entry["fixtures"]:
+            entry["fixtures"] = occurrences
+        resolved.append(entry)
+        said.append((entry["planned"], stock_said, [path_of(o) for o in occurrences if o is not None]))
+    if problems:
+        raise ValueError(f"the setups stated name what is not there: {'; '.join(problems)}")
+    return resolved, said
+
+
+def named_setup_problems(where: str, entry: dict, frame: dict) -> list:
+    """What is wrong with filling the person's setup `entry` names, read as `frame`: it faces
+    another way than the plan's setup it is stated for, or reads otherwise than its stated
+    `check_wcs` (`stated.frame_mismatch`)."""
+    from tp_import import plan, stated
+
+    name, planned, z = entry["setup"], entry["planned"], frame["z_axis"]
+    if not plan.same_axis(z, planned):
+        return [f"{where}: setup '{name}' faces {plan.direction_name(z)} {[round(c, 6) for c in z]}, the plan's "
+                f"setup for it faces {plan.direction_name(planned)} {planned}; rename the entry or restate the setup"]
+    mismatch = stated.frame_mismatch(name, frame, entry["check_wcs"]) if entry["check_wcs"] else None
+    if mismatch:
+        return [f"{where}: {mismatch.split(', so no operations')[0]}; restate the setup or the wcs"]
+    return []
+
+
+def copy_locally(body, source: str, target) -> tuple:
+    """The part programmed in place of `body`, of a linked design: the kit's copy of it in the
+    open document's design, where the document shows `body`, as the root sees it; and the result's
+    `localCopy`. `target` is True, for a root component `LOCAL_COPY` (made at the origin where
+    there is none), or an occurrence, whose component takes the copy placed back through the
+    occurrence's transform (`stated.inverse_frame`). A copy of `source` there already, an earlier
+    load's, is taken again (`stated.copy_of`)."""
+    import adsk.core
+    import adsk.fusion
+
+    from tp_import import fusion, stated
+
+    root = active_design().rootComponent
+    occ = target
+    if target is True:
+        occ = next((o for o in root.occurrences if o.component.name == LOCAL_COPY and not o.isReferencedComponent),
+                   None)
+        if occ is None:
+            occ = root.occurrences.addNewComponent(adsk.core.Matrix3D.create())
+            occ.component.name = LOCAL_COPY
+    component = occ.component
+    copy = stated.copy_of(list(component.bRepBodies), source)
+    reused = copy is not None
+    if not reused:
+        manager = adsk.fusion.TemporaryBRepManager.get()
+        temp = manager.copy(body)
+        placed = [[v.x, v.y, v.z] for v in occ.transform2.getAsCoordinateSystem()]
+        origin, x, y, z = stated.inverse_frame(*placed)
+        back = adsk.core.Matrix3D.create()
+        back.setWithCoordinateSystem(adsk.core.Point3D.create(*origin), *(adsk.core.Vector3D.create(*a) for a in (x, y, z)))
+        manager.transform(temp, back)
+        copy = fusion.add_body(component, temp)
+        copy.name = body.name
+        copy.attributes.add(stated.ATTRIBUTES, stated.COPY_OF, source)
+    seen = copy.createForAssemblyContext(occ)
+    return seen, {"component": path_of(occ), "body": copy.name, "from": source, "reused": reused}
+
+
+def allow_components(design) -> None:
+    """Makes a part design hybrid: a part design takes no components, and an import adds some."""
+    import adsk.fusion
+
+    from tp_import import fusion
+
+    if design is not None and fusion.is_part_design(design):
+        design.designIntent = adsk.fusion.DesignIntentTypes.HybridDesignIntentType
 
 
 def active_design():
@@ -224,11 +499,15 @@ def active_design():
 
 
 def part_candidates(design) -> list:
-    """What `open_part` chooses among, read only: the root's solid bodies, and its occurrences that
-    hold a part and are not an import's helpers."""
-    from tp_import import fusion
+    """What `open_part` chooses among, read only: the kit's copy of a linked part, where there is
+    exactly one (`copy_locally`), which is the part from then on; else the root's solid bodies,
+    and its occurrences that hold a part and are not an import's helpers."""
+    from tp_import import fusion, stated
 
     root = design.rootComponent
+    copies = [b for b, _ in all_solids(root) if stated.attribute(b, stated.COPY_OF)]
+    if len(copies) == 1:
+        return copies
     helpers = (fusion.GEOMETRY_PREFIX, fusion.FACES_PREFIX, REGION_OVERLAY)
     parts = [b for b in root.bRepBodies if b.isSolid]
     return parts + [o for o in root.occurrences if not o.component.name.startswith(helpers) and fusion.part_bodies(o)]
@@ -237,18 +516,13 @@ def part_candidates(design) -> list:
 def open_part():
     """The one part in the active document, a root body or a root occurrence that is not an
     import's helper; None where there is no design, no part, or more than one to choose from."""
-    import adsk.fusion
-
-    from tp_import import fusion
-
     design = active_design()
     if design is None:
         return None
     parts = part_candidates(design)
     if len(parts) != 1:
         return None
-    if fusion.is_part_design(design):
-        design.designIntent = adsk.fusion.DesignIntentTypes.HybridDesignIntentType
+    allow_components(design)
     return parts[0]
 
 
