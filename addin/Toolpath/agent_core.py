@@ -12,7 +12,7 @@ import json
 import os
 import re
 import shlex
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 Line = dict[str, Any]
@@ -20,6 +20,7 @@ Message = dict[str, Any]
 
 FUSION_TOOL = "mcp__fusion__fusion_mcp_execute"
 MAX_SLEEP_S = 60
+MAX_PROGRESS = 200  # characters of a progress line
 USAGE_FIELDS = ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheWriteInputTokens")
 SESSION_ID = re.compile(r"[0-9a-f-]{8,64}")  # fullmatch: `$` would let a trailing newline in
 SLEEP = re.compile(r"\s*import\s+time\s*;\s*time\s*\.\s*sleep\s*\(\s*(\d+(?:\.\d*)?|\.\d+)\s*\)\s*;?\s*")
@@ -172,6 +173,27 @@ def stop_line(index: int) -> Line:
 
 def tool_result_line(tool_id: str) -> Line:
     return {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tool_id}]}}
+
+
+def progress_line(tool_id: str, text: str) -> Line:
+    """Not Claude Code's: the latest line a running kit command printed (`chat_core.StreamParser`)."""
+    return {"type": "toolpath_progress", "tool_use_id": tool_id, "text": text[:MAX_PROGRESS]}
+
+
+class Throttle:
+    """The lines a command prints, as the ones worth showing: non-empty, at most one every
+    `interval` seconds (by `clock`); the others are dropped."""
+
+    def __init__(self, interval: float, clock: Callable[[], float]) -> None:
+        self.interval, self.clock = interval, clock
+        self.last: float | None = None
+
+    def __call__(self, line: str) -> str | None:
+        line, now = line.strip(), self.clock()
+        if not line or (self.last is not None and now - self.last < self.interval):
+            return None
+        self.last = now
+        return line
 
 
 def result_line(subtype: str, text: str, session_id: str | None, duration_ms: int, steps: int,

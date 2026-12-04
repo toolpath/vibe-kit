@@ -18,6 +18,7 @@ import re
 import signal
 import subprocess
 import sys
+import threading
 import time
 import traceback
 import uuid
@@ -34,6 +35,10 @@ TRANSIENT = re.compile(r"internalserver|modelstreamerror|throttling|serviceunava
 MAX_TOKENS = 8000
 BASH_TIMEOUT_S = 900
 MAX_OUTPUT = 30_000
+# A running command's latest line goes to the palette at most this often.
+PROGRESS_S = 1.0
+# How long the rest of a command's output is waited for once it has ended.
+READER_JOIN_S = 5.0
 MAX_READ = 100_000
 MAX_LINES = 2000
 MAX_WRITE = 1_000_000
@@ -47,18 +52,9 @@ class Failure(Exception):
 
 
 def emit(line: agent_core.Line) -> None:
-    print(json.dumps(line), flush=True)
-
-
-def system_prompt(kit_root: str, workdir: str) -> str:
-    # replace, not format: the cheat sheet is full of JSON braces
-    return chat_core.PANEL_RULES.replace("{kit_root}", kit_root) + (
-        f"Skills are files: open {kit_root}/skills/<name>/SKILL.md, and the files under its references/, with "
-        "the Read tool. There is no Skill, Glob or Grep tool here.\n"
-        f"The working folder is {workdir}: commands and file tools run there, so `out/...` and `step/...` are "
-        "under it. A script in Fusion does not run there: give it absolute paths, such as "
-        f"{workdir}/step/<part>.step for a STEP export.\n"
-    )
+    # One write, so a progress line from a command's reader thread never splits another line.
+    sys.stdout.write(json.dumps(line) + "\n")
+    sys.stdout.flush()
 
 
 class Fusion:
@@ -114,6 +110,7 @@ class Agent:
         self.usage: dict[str, int] = {}
         self.denied: list[str] = []
         self.process: subprocess.Popen[str] | None = None
+        self.call_id = ""  # the tool call running now
         self.fusion: Fusion | None = None
         self.tools = {"Bash": self.bash, "Read": self.read, "Write": self.write, agent_core.FUSION_TOOL: self.execute}
 
@@ -133,7 +130,7 @@ class Agent:
         self.messages.append({"role": "user", "content": [{"text": message}]})
         self.save(self.messages)
         client = self.client()
-        system = [{"text": system_prompt(self.kit_root, self.workdir)}]
+        system = [{"text": chat_core.agent_instructions(self.kit_root, self.workdir)}]
         while self.steps < MAX_STEPS:
             step, called = self.step(client, system)
             if called:
@@ -265,6 +262,7 @@ class Agent:
             return f"The input to {call['name']} was not valid JSON. Send one JSON object.", False, False
         try:
             args = agent_core.check_input(call["name"], call["input"])
+            self.call_id = call["id"]
             text, ok = self.tools[call["name"]](args)
         except agent_core.Refused as e:
             self.denied.append(call["name"])
@@ -275,17 +273,47 @@ class Agent:
 
     def bash(self, args: dict[str, Any]) -> tuple[str, bool]:
         argv = agent_core.check_command(args["command"], self.kit_root, sys.executable)
-        self.process = subprocess.Popen(argv, cwd=self.workdir, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                        stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+        process = self.process = subprocess.Popen(
+            argv, cwd=self.workdir, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, encoding="utf-8", errors="replace")
+        # Read as it comes, so the palette shows the latest line ("3 of 30 operations generating").
+        # No progress line goes out once the command is over: `over` is set under `lock` first.
+        lines: list[str] = []
+        throttle, tool_id = agent_core.Throttle(PROGRESS_S, time.monotonic), self.call_id
+        lock, over = threading.Lock(), threading.Event()
+
+        def read() -> None:
+            try:
+                for line in process.stdout:
+                    lines.append(line)
+                    shown = throttle(line)
+                    if shown:
+                        with lock:
+                            if not over.is_set():
+                                emit(agent_core.progress_line(tool_id, shown))
+            except (OSError, ValueError):  # the pipe closed under it
+                pass
+
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        code = None
         try:
-            output, _ = self.process.communicate(timeout=BASH_TIMEOUT_S)
+            code = process.wait(timeout=BASH_TIMEOUT_S)
         except subprocess.TimeoutExpired:
-            self.process.kill()
-            output, _ = self.process.communicate()
+            pass
+        finally:  # on every way out, Stop's KeyboardInterrupt too
+            with lock:
+                over.set()
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            reader.join(timeout=READER_JOIN_S)
+            process.stdout.close()
             self.process = None
-            return agent_core.clip(output, MAX_OUTPUT) + f"\n(stopped after {BASH_TIMEOUT_S} s)", False
-        code, self.process = self.process.returncode, None
-        return agent_core.clip(output, MAX_OUTPUT) + (f"\n(exit code {code})" if code else ""), code == 0
+        output = agent_core.clip("".join(lines), MAX_OUTPUT)
+        if code is None:
+            return output + f"\n(stopped after {BASH_TIMEOUT_S} s)", False
+        return output + (f"\n(exit code {code})" if code else ""), code == 0
 
     def read(self, args: dict[str, Any]) -> tuple[str, bool]:
         path = agent_core.check_path(args["file_path"], [self.workdir, self.kit_root], self.workdir)

@@ -256,6 +256,103 @@ class Stream(unittest.TestCase):
             self.assertEqual((done["ok"], done["error"]), (ok, "Stopped."))
 
 
+
+class Progress(unittest.TestCase):
+    def test_throttle_keeps_one_line_a_second(self):
+        now = [0.0]
+        throttle = agent_core.Throttle(1.0, lambda: now[0])
+        shown = []
+        for t, line in [(0.0, "1 of 3\n"), (0.4, "2 of 3\n"), (0.9, "  \n"), (1.0, "\n"), (1.2, "3 of 3\n"),
+                        (1.5, "x"), (2.3, "y")]:
+            now[0] = t
+            shown.append(throttle(line))
+        self.assertEqual(shown, ["1 of 3", None, None, None, "3 of 3", None, "y"])
+
+    def test_a_progress_line_reaches_the_palette(self):
+        parser = chat_core.StreamParser()
+        parser.feed(json.dumps(agent_core.tool_start_line(0, "call_1", "Bash")))
+        events = parser.feed(json.dumps(agent_core.progress_line("call_1", "3 of 30 operations generating")))
+        self.assertEqual(events, [{"kind": "progress", "id": "call_1", "text": "3 of 30 operations generating"}])
+
+    def test_bash_reports_the_commands_lines_as_they_come(self):
+        """A stand-in kit whose command prints on stderr, run for real (python3 only)."""
+        with tempfile.TemporaryDirectory() as kit:
+            os.makedirs(os.path.join(kit, "engine"))
+            with open(os.path.join(kit, "engine", "toolpath.py"), "w", encoding="utf-8") as f:
+                f.write("import sys\nfor i in (1, 2):\n    print(f'{i} of 2 operations generating', file=sys.stderr)\n"
+                        "print('done')\nsys.exit(3)\n")
+            agent = bedrock_agent.Agent(bedrock_agent.parse(["--model", "m", "--kit-root", kit, "--workdir", kit]))
+            agent.call_id = "call_1"
+            lines = []
+            with mock.patch.object(bedrock_agent, "emit", lines.append), mock.patch.object(bedrock_agent, "PROGRESS_S", 0):
+                text, ok = agent.bash({"command": f"python3 {kit}/engine/toolpath.py plan part"})
+            self.assertFalse(ok)
+            self.assertEqual(text, "1 of 2 operations generating\n2 of 2 operations generating\ndone\n\n(exit code 3)")
+            self.assertEqual([line["text"] for line in lines],
+                             ["1 of 2 operations generating", "2 of 2 operations generating", "done"])
+            self.assertEqual({line["tool_use_id"] for line in lines}, {"call_1"})
+            self.assertIsNone(agent.process)
+
+class FakeProcess:
+    """A kit command that prints `first`, then, once killed, `late`; `wait` raises `error`."""
+
+    def __init__(self, error, first="1 of 30 operations generating\n", late="2 of 30 operations generating\n"):
+        import threading
+        self.error, self.killed, self.returncode = error, threading.Event(), None
+        self.first, self.late = first, late
+        self.stdout = self
+
+    def __iter__(self):
+        yield self.first
+        self.killed.wait(5)
+        yield self.late
+
+    def wait(self, timeout=None):
+        if self.returncode is None and timeout is not None:
+            raise self.error
+        return self.returncode
+
+    def poll(self):
+        return self.returncode
+
+    def kill(self):
+        self.returncode = -9
+        self.killed.set()
+
+    def close(self):
+        pass
+
+
+class BashEnds(unittest.TestCase):
+    def run_bash(self, error):
+        with tempfile.TemporaryDirectory() as kit:
+            agent = bedrock_agent.Agent(bedrock_agent.parse(["--model", "m", "--kit-root", kit, "--workdir", kit]))
+            agent.call_id = "call_1"
+            process, lines = FakeProcess(error), []
+            with mock.patch.object(bedrock_agent, "emit", lines.append), \
+                    mock.patch.object(bedrock_agent, "PROGRESS_S", 0), \
+                    mock.patch.object(bedrock_agent.subprocess, "Popen", return_value=process):
+                try:
+                    result = agent.bash({"command": f"python3 {kit}/engine/toolpath.py plan part"})
+                except KeyboardInterrupt:
+                    result = None
+            self.assertTrue(process.killed.is_set())
+            self.assertIsNone(agent.process)
+            # The line printed after the end never reaches the palette.
+            self.assertLessEqual([line["text"] for line in lines], ["1 of 30 operations generating"])
+            return result
+
+    def test_timeout(self):
+        text, ok = self.run_bash(bedrock_agent.subprocess.TimeoutExpired("x", 1))
+        self.assertFalse(ok)
+        self.assertIn(f"(stopped after {bedrock_agent.BASH_TIMEOUT_S} s)", text)
+
+    def test_stop(self):
+        self.assertIsNone(self.run_bash(KeyboardInterrupt()))
+
+    def test_a_progress_line_is_cut_to_200(self):
+        self.assertEqual(len(agent_core.progress_line("t", "x" * 500)["text"]), 200)
+
 class Fusion(unittest.TestCase):
     def test_scripts_go_through_the_kits_transport(self):
         """Told to use a CAM Kit server that is not running, so nothing is sent to any port: the turn
