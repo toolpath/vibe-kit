@@ -517,8 +517,11 @@ def floor(op, wcs):
     sheet's, where it states no outline (an annulus lapped on circles, or an outline tp-rs could
     not read).
 
-    Unbounded, Fusion's flat would cut every flat area in the cut window, and so it does within
-    an outline spanning several floors' heights: `floor_windows` keeps to their levels. Over
+    One flat for the pass, over its whole cut window, as the pass is one action in the plan.
+    Unbounded, Fusion's flat would cut every flat area in that window, and within an outline
+    spanning several floors' heights it cuts every flat area inside the outline between them: a
+    flat per level kept to the pass's own levels, at a level's worth of operations each (71 for
+    12 floor passes on one part). On trial as one operation. Over
     faces, the outline alone keeps the tool off another floor level with theirs, so the tool
     stays inside it, as tp-rs's own pass does: 'outside' swept a post 2 mm from the one the pass
     was over. tp-rs never puts a face in one floor pass with a pocket. Over pockets the tool
@@ -546,23 +549,8 @@ def floor(op, wcs):
     # Every flat, however small, as tp-rs sweeps it.
     params["minimumSilhouetteArea"] = {"expression": "0"}
     params["removeSmallSegments"] = False
-    return [
-        FusionOp(name, "flat", params, selection, bparams, optional=heights(bottom, top, op))
-        for name, bottom, top in floor_windows(op)
-    ]
-
-
-def floor_windows(op):
-    """A floor pass's cut windows, as `(name, bottom, top)`: one per level where its sheet states
-    several, highest first, each standing over its level as the pass's top does over its highest.
-    Its one window would take every other feature's flat between them."""
     bottom, top = op["z_range"]
-    levels = op.get("levels", [])
-    # A top not over its highest level leaves no window to stand a level in.
-    if len(levels) < 2 or top <= levels[0]:
-        return [(op["name"], bottom, top)]
-    margin = top - levels[0]
-    return [(f"{op['name']} ({k + 1}/{len(levels)})", z, z + margin) for k, z in enumerate(levels)]
+    return [FusionOp(op["name"], "flat", params, selection, bparams, optional=heights(bottom, top, op))]
 
 
 def surface(op, wcs):

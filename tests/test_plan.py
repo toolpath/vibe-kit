@@ -201,12 +201,10 @@ class PlannedJob(unittest.TestCase):
         [read] = planned.setups()[0]["passes"]
         self.assertEqual(plan.failure_note(read), f"tp-rs could not plan {read['name']}: refused")
         [read] = reader([p]).setups()[0]["passes"]
-        self.assertEqual(plan.failure_note(read), f"tp-rs did not calculate {read['name']}: refused")
-        spec = {"name": "1 Rough", "failed": "refused"}
-        self.assertEqual(
-            plan.failure_note(dict(spec, is_planned=True)),
-            "tp-rs did not calculate 1 Rough, and the operations after this note are unchecked: refused",
-        )
+        note = f"tp-rs did not calculate {read['name']}, so no operation was made for it: refused"
+        self.assertEqual(plan.failure_note(read), note)
+        # A pass planned far enough to rebuild says the same: it is not rebuilt.
+        self.assertEqual(plan.failure_note(dict(read, is_planned=True)), note)
 
 
 # The identity WCS: part coordinates as they are.
@@ -810,25 +808,16 @@ class Families(unittest.TestCase):
                 [fop] = operations.translate(p, WCS)
                 self.assertEqual(fop.after_selection["boundaryContainment"], {"expression": f"'{containment}'"})
 
-    def test_a_floor_over_several_heights_cuts_each_in_a_window_of_its_own(self):
+    def test_a_floor_over_several_heights_is_one_flat_over_its_whole_window(self):
         sheet = step_file(plane_face(100, -2.0), plane_face(120, -9.0, wrapped=True))
         p = read(self.FLOOR, "FinishFloor", band=(-1.975, -9.0), sheet_text=sheet)
         self.assertEqual(p["levels"], [-2.0, -9.0])
-        high, low = operations.translate(p, WCS)
-        self.assertEqual((high.name, low.name), (f"{p['name']} (1/2)", f"{p['name']} (2/2)"))
-        self.assertEqual((high.strategy, low.strategy), ("flat", "flat"))
-        # Each stands over its level by the margin the pass's top stands over its highest, so
-        # nothing between them falls in a window.
+        [fop] = operations.translate(p, WCS)
+        self.assertEqual((fop.name, fop.strategy), (p["name"], "flat"))
         self.assertEqual(
-            (high.optional["bottomHeight_offset"], high.optional["topHeight_offset"]),
-            ({"expression": "-2.000000 mm"}, {"expression": "-1.975000 mm"}),
+            (fop.optional["bottomHeight_offset"], fop.optional["topHeight_offset"]),
+            ({"expression": "-9.000000 mm"}, {"expression": "-1.975000 mm"}),
         )
-        self.assertEqual(
-            (low.optional["bottomHeight_offset"], low.optional["topHeight_offset"]),
-            ({"expression": "-9.000000 mm"}, {"expression": "-8.975000 mm"}),
-        )
-        # The one outline bounds both.
-        self.assertEqual(high.selection, low.selection)
 
     def test_a_floor_at_one_level_or_none_keeps_the_passs_window(self):
         one = read(self.FLOOR, "FinishFloor", band=(1.025, 1.0), sheet_text=step_file(plane_face(100, 1.0)))

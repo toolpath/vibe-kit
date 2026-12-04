@@ -68,6 +68,7 @@ class Occurrences(Items):
 class Component:
     def __init__(self, name, design):
         self.name, self.parentDesign = name, design
+        self.entityToken = f"component-{id(self)}"
         self.bRepBodies = Bodies()
         self.occurrences = Occurrences(design)
         self.customGraphicsGroups = Items()
@@ -360,6 +361,91 @@ class InFusion(unittest.TestCase):
         with open(self.result, encoding="utf-8") as f:
             return json.load(f)
 
+
+
+class FailedPasses(InFusion):
+    """A pass tp-rs failed or refused leaves its note and no operation, however far it was planned."""
+
+    def test_a_refused_pass_planned_far_enough_to_rebuild_is_not_drawn_or_made(self):
+        spec = {"name": "31 Finish", "failed": "refused_pass: shaft contacts material", "is_planned": True, "tool": "t"}
+        translate = mock.Mock(side_effect=AssertionError("a failed pass is not translated"))
+        self.assertEqual(self.fusion.prepare(spec, translate, {"t": object()}, "T", mock.Mock()), ([], None))
+        setup = mock.MagicMock()
+        row = {}
+        with mock.patch.object(self.fusion, "note") as note:
+            self.fusion.create_operations(setup, spec, ([], None), {"t": object()}, None, None, [], row)
+        note.assert_called_once()
+        self.assertIn("no operation was made for it", note.call_args.args[2])
+        setup.operations.createInput.assert_not_called()
+
+class SketchBatches(InFusion):
+    """Helper sketches go into one base feature per component while a batch is open."""
+
+    class Feature:
+        def __init__(self, log):
+            self.editing, self.log = False, log
+
+        def startEdit(self):
+            assert not any(f.editing for f in self.log), "two base features edited at once"
+            self.editing = True
+
+        def finishEdit(self):
+            self.editing = False
+
+    def component(self, design_type="parametric"):
+        features, added = [], []
+        design = SimpleNamespace(designType=design_type)
+
+        def base_feature():
+            features.append(self.Feature(features))
+            return features[-1]
+
+        def in_feature(plane, feature, include):
+            assert feature.editing, "a base feature takes a sketch only while it is edited"
+            added.append(("feature", features.index(feature)))
+            return object()
+
+        def plain(plane):
+            added.append(("plain", None))
+            return object()
+
+        component = SimpleNamespace(
+            parentDesign=design, entityToken=f"c{id(design)}", xYConstructionPlane=object(),
+            features=SimpleNamespace(baseFeatures=SimpleNamespace(add=base_feature)),
+            sketches=SimpleNamespace(add=plain, addToBaseOrFormFeature=in_feature),
+        )
+        return component, features, added
+
+    def test_a_parametric_design_gets_one_base_feature_per_component(self):
+        a, a_features, a_added = self.component()
+        b, b_features, b_added = self.component()
+        with self.fusion.SketchBatch():
+            self.fusion.new_sketch(a)
+            self.fusion.new_sketch(a)
+            self.fusion.new_sketch(b)
+            self.fusion.new_sketch(a)
+        self.assertEqual(a_added, [("feature", 0)] * 3)
+        self.assertEqual((len(a_features), len(b_features)), (1, 1))
+        self.assertFalse(a_features[0].editing or b_features[0].editing)
+        self.assertIsNone(self.fusion.SketchBatch.current)
+
+    def test_a_pause_closes_the_edit_and_the_next_sketch_reopens_it(self):
+        a, features, added = self.component()
+        with self.fusion.SketchBatch():
+            self.fusion.new_sketch(a)
+            self.fusion.pause_sketch_batch()
+            self.assertFalse(features[0].editing)
+            self.fusion.new_sketch(a)
+            self.assertTrue(features[0].editing)
+        self.assertEqual(len(features), 1)
+
+    def test_no_batch_or_a_direct_design_adds_the_sketch_plainly(self):
+        a, _, added = self.component()
+        self.fusion.new_sketch(a)
+        direct, _, direct_added = self.component("direct")
+        with self.fusion.SketchBatch():
+            self.fusion.new_sketch(direct)
+        self.assertEqual((added, direct_added), ([("plain", None)], [("plain", None)]))
 
 class Part(InFusion):
     def test_a_body_in_a_sub_component_is_programmed_where_it_stands(self):

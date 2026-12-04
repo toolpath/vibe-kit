@@ -163,7 +163,9 @@ class PartSide:
         nearest sample's plane puts it no deeper than `over`."""
         s = self.surface
         out, nearest = np.full(len(p), -np.inf), np.full(len(p), -1)
-        inside = np.flatnonzero(np.all((p > self.lower) & (p < self.upper), axis=1))
+        # A point outside the part by less than `-over` counts where `over` is negative.
+        pad = max(0.0, -over)
+        inside = np.flatnonzero(np.all((p > self.lower - pad) & (p < self.upper + pad), axis=1))
         if len(inside) == 0:
             return out, nearest
         reach, i = self.tree.query(p[inside], workers=-1)
@@ -262,9 +264,12 @@ def check(
             gouge[deeper], gouge_op[deeper], gouge_rapid[deeper] = depth[deeper], k, key == "rapid"
         fed, offsets = tool_points(m, shape, step)
         for lo in range(0, len(fed), CHUNK):
-            depth, at = side.depth((fed[lo : lo + CHUNK, None] + offsets).reshape(-1, 3), allowed + gouge_tol)
+            # A point `depth` inside the part is `depth + allowed` beyond what it may leave: with
+            # stock to leave it gouges before it reaches the surface, and within the tolerance of
+            # a finish it does not. Only points that far in are measured.
+            depth, at = side.depth((fed[lo : lo + CHUNK, None] + offsets).reshape(-1, 3), gouge_tol - allowed)
             hit = at >= 0
-            depth, at = depth[hit] - allowed, at[hit]
+            depth, at = depth[hit] + allowed, at[hit]
             deeper = depth > point[at]
             # The deepest at each sample last, so that it is the one written.
             order = np.argsort(depth[deeper])
