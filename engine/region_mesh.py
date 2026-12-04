@@ -72,14 +72,15 @@ def geometries(part: Json, triangles: Sequence[Triangle]) -> Dict[int, Json]:
 
 
 def direction_name(d: Optional[Mapping[str, float]]) -> Optional[str]:
-    """A direction as "+Z" when it lies on an axis, else "(x, y, z)"."""
+    """A direction as "+Z" or "−Z" (a true minus) when it lies on an axis, else "[x, y, z]": as
+    the importer names Fusion setups (`tp_import/plan.direction_name`)."""
     if not d:
         return None
     v = [d.get(a, 0) for a in "xyz"]
     for i, a in enumerate("XYZ"):
         if abs(abs(v[i]) - 1) < 1e-9 and all(abs(v[j]) < 1e-9 for j in range(3) if j != i):
-            return ("+" if v[i] > 0 else "-") + a
-    return "(" + ", ".join(f"{c:.3f}" for c in v) + ")"
+            return ("+" if v[i] > 0 else "−") + a
+    return "[" + ", ".join(f"{c:.3f}" for c in v) + "]"
 
 
 def regions_words(regions: Sequence[int], limit: int = 6) -> str:

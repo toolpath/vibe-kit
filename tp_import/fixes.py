@@ -39,10 +39,19 @@ def fixes_for(row: Mapping[str, Any]) -> Dict[str, str]:
     return fixes
 
 
+def generates(row: Mapping[str, Any]) -> bool:
+    """Whether Fusion generates the operation of a `loader.status` row (or of an import summary's
+    operation row) when the kit starts generation (`loader.start_generation`): every operation but
+    a note (a Manual NC, `strategy` "manual"), a suppressed one, which has nothing to generate, and
+    a protected one, which Fusion refuses to generate. Every count of operations the kit reports
+    counts these."""
+    return row.get("strategy") != "manual" and not row.get("isSuppressed") and not row.get("isProtected")
+
+
 def flagged(row: Mapping[str, Any]) -> bool:
-    """Whether Fusion has anything to say about a generated operation, or made no toolpath for it.
-    A note (a pass Toolpath itself refused) is not Fusion's to flag."""
-    if row.get("strategy") == "manual" or row.get("isSuppressed"):
+    """Whether Fusion has anything to say about an operation it generates (`generates`), or made
+    no toolpath for it. A note (a pass Toolpath itself refused) is not Fusion's to flag."""
+    if not generates(row):
         return False
     return bool(row.get("hasWarning") or row.get("hasError") or not row.get("hasToolpath"))
 
@@ -69,7 +78,7 @@ def report(rows: List[Mapping[str, Any]], kept: List[str], reverted: List[str],
         if flagged(row):
             text = " ".join(message(row).split()) or "no toolpath, and no message"
             remaining.setdefault(text, []).append(key(row))
-    made = [r for r in rows if r.get("strategy") != "manual" and not r.get("isSuppressed")]
+    made = [r for r in rows if generates(r)]
     out: Dict[str, Any] = {
         "operations": len(made),
         "clean": sum(1 for r in made if not flagged(r)),

@@ -65,5 +65,19 @@ class RegionMesh(unittest.TestCase):
         self.assertNotIn("centroid", toolpath.regions(PART)[0])
 
 
+
+class DirectionNames(unittest.TestCase):
+    def test_the_engine_names_a_direction_as_the_importer_names_fusion_setups(self):
+        sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        from tp_import import plan
+
+        for v in ([0.0, 0.0, 1.0], [0.0, 0.0, -1.0], [-1.0, 0.0, 0.0], [0.0, 0.6, 0.8]):
+            with self.subTest(v):
+                self.assertEqual(region_mesh.direction_name(dict(zip("xyz", v))), plan.direction_name(v))
+        self.assertEqual(region_mesh.direction_name({"x": 0, "y": -1, "z": 0}), "−Y")
+        self.assertEqual(region_mesh.direction_name({"x": 0, "y": 0.6, "z": 0.8}), "[0.000, 0.600, 0.800]")
+        self.assertIsNone(region_mesh.direction_name(None))
+
+
 if __name__ == "__main__":
     unittest.main()

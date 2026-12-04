@@ -125,8 +125,10 @@ def populate(
     and the report notes it (`frameNote`).
 
     `report`, a dict where given, gets `setups`, one entry per such setup as it is made
-    (`stated.setup_row`), and `cleared`, `{setup, operations}` for each setup the import did not
-    make that it deleted operations from (`clear_setups`, `delete_existing_setups`).
+    (`stated.setup_row`); `cleared`, `{setup, operations}` for each setup the import did not
+    make that it deleted operations from (`clear_setups`, `delete_existing_setups`); and
+    `removedOwn`, `{setup, operations}` for each setup an earlier import made that it deleted
+    whole with operations in it the kit did not make (`delete_setup`).
 
     `library_tools` are the export's tools a shop's tool library holds, each its Fusion JSON
     there by tool id: each is made as its library states it, its number too where that is a
@@ -177,14 +179,17 @@ def populate(
     report = {} if report is None else report
     report.setdefault("setups", [])
     cleared = report.setdefault("cleared", [])
+    removed = report.setdefault("removedOwn", [])
     # What imports made in the stated setups first: they select the helpers deleted below.
     if clear_stated:
         kept = [s["setup"] for s in stated or [] if s["setup"] is not None]
         cleared += clear_setups(design, kept)
         for setup in made_beside(part, kept):
-            delete_setup(design, setup)
+            removed += delete_setup(design, setup)
     if (delete_setups or delete_made) and cam is not None:
-        cleared += delete_existing_setups(design, cam, made_only=not delete_setups)
+        more_cleared, more_removed = delete_existing_setups(design, cam, made_only=not delete_setups)
+        cleared += more_cleared
+        removed += more_removed
 
     pass_count = sum(len(s["actions"]) for s in lathe) + sum(len(s["passes"]) for s in milling)
     step = Progress(progress, pass_count if editable == "off" else 2 * pass_count)
@@ -373,7 +378,7 @@ def populate(
     if editable == "suppressed":
         for op, op_row in editable_ops:
             op.isSuppressed = True
-            op_row["suppressed"] = True
+            op_row["isSuppressed"] = True
     elif generate and editable_ops:
         future = cam.generateToolpath(collection([op for op, _ in editable_ops]))
         for _, op_row in editable_ops:
@@ -459,33 +464,41 @@ def made_beside(part, kept):
     return list(found.values())
 
 
+def delete_previews(design, prefixes):
+    """Delete the previews whose ids start with `prefixes` (a string or a tuple of them)."""
+    for group in list(design.rootComponent.customGraphicsGroups):
+        if group.id.startswith(prefixes):
+            group.deleteMe()
+
+
 def delete_setup(design, setup):
-    """Delete a setup an import made, and its previews. Its helper occurrence stays, as
-    `clear_setups` leaves those."""
+    """Delete a setup and its previews; `[{setup, operations}]`, the operations in it the kit did
+    not make (`stated.own_operations`) where an import made it and it held some, else []. Its
+    helper occurrence stays, as `clear_setups` leaves those."""
     prefix = preview_prefix(setup)
     name = setup.name
+    own = statement.own_operations(setup) if is_made(setup) else []
     if not setup.deleteMe():
         raise RuntimeError(f"Fusion did not delete setup {name}")
-    for group in list(design.rootComponent.customGraphicsGroups):
-        if group.id.startswith(prefix):
-            group.deleteMe()
+    delete_previews(design, prefix)
+    return [{"setup": name, "operations": own}] if own else []
+
+
+def clear_made_in(setup):
+    """`stated.clear_made` of `setup`: `[{setup, operations}]` where it is one the user made and
+    lost some, else []."""
+    deleted = statement.clear_made(setup)
+    return [{"setup": setup.name, "operations": deleted}] if deleted and not is_made(setup) else []
 
 
 def clear_setups(design, setups):
     """Delete what imports made in `setups` (`stated.clear_made`), leaving what the user made
     there, with the previews imports made for them; `{setup, operations}` deleted, for each
-    setup an import did not make that lost some. The helper occurrences stay, hidden: a setup
-    an earlier import made takes its WCS and stock from its own, and deleting geometry a setup
-    selects takes Fusion down (2706.1.17)."""
-    cleared = []
-    for setup in setups:
-        deleted = statement.clear_made(setup)
-        if deleted and not is_made(setup):
-            cleared.append({"setup": setup.name, "operations": deleted})
-    prefixes = tuple(preview_prefix(setup) for setup in setups)
-    for group in list(design.rootComponent.customGraphicsGroups):
-        if group.id.startswith(prefixes):
-            group.deleteMe()
+    setup an import did not make that lost some (`clear_made_in`). The helper occurrences stay,
+    hidden: a setup an earlier import made takes its WCS and stock from its own, and deleting
+    geometry a setup selects takes Fusion down (2706.1.17)."""
+    cleared = [row for setup in setups for row in clear_made_in(setup)]
+    delete_previews(design, tuple(preview_prefix(setup) for setup in setups))
     return cleared
 
 
@@ -494,25 +507,22 @@ def delete_existing_setups(design, cam, made_only=False):
     imports made in the user's own (`stated.clear_made`), then the helper occurrences and
     previews imports made for them. Setups and operations first: deleting geometry a setup
     selects takes Fusion down. With `made_only`, nothing left selects the helpers: an import
-    selects them only in the setups and operations it makes. Answers `{setup, operations}` for
-    each of the user's setups it deleted operations from."""
-    cleared = []
+    selects them only in the setups and operations it makes. Answers `(cleared, removed)`:
+    `{setup, operations}` for each of the user's setups it deleted operations from
+    (`clear_made_in`), and for each setup an import made that held operations the kit did not
+    make (`delete_setup`)."""
+    cleared, removed = [], []
     for setup in list(cam.setups):
         if made_only and not is_made(setup):
-            deleted = statement.clear_made(setup)
-            if deleted:
-                cleared.append({"setup": setup.name, "operations": deleted})
-            continue
-        if not setup.deleteMe():
-            raise RuntimeError(f"Fusion did not delete setup {setup.name}")
+            cleared += clear_made_in(setup)
+        else:
+            removed += delete_setup(design, setup)
     root = design.rootComponent
     for occ in list(root.occurrences):
         if occ.component.name.startswith((GEOMETRY_PREFIX, FACES_PREFIX)):
             occ.deleteMe()
-    for group in list(root.customGraphicsGroups):
-        if group.id.startswith(PREVIEW_PREFIX):
-            group.deleteMe()
-    return cleared
+    delete_previews(design, PREVIEW_PREFIX)
+    return cleared, removed
 
 
 def check_modes(editable, cld):
@@ -910,27 +920,6 @@ def body_setups(body):
         and not setup.isSuppressed
         and any(holds(model, wanted, design) for model in items(setup.models))
     ]
-
-
-def setup_statement(setup):
-    """A setup as a calculation states it (`calculations.Calculations.start`): its id and name,
-    its direction, which is its WCS's z, and its WCS."""
-    wcs = setup_frame(setup)
-    return {"id": setup.operationId, "name": setup.name, "direction": wcs["z_axis"], "wcs": wcs}
-
-
-def find_setup(design, statement):
-    """The design's setup a calculation stated (`setup_statement`): the one of its id, or where
-    that is gone, the milling setup of its name, as the one an import made again in its place;
-    None where neither is there."""
-    cam = cam_of(design)
-    if cam is None:
-        return None
-    setups = list(cam.setups)
-    return next((s for s in setups if s.operationId == statement["id"]), None) or next(
-        (s for s in setups if s.operationType == adsk.cam.OperationTypes.MillingOperation and s.name == statement["name"]),
-        None,
-    )
 
 
 def body_key(body, design):
@@ -1373,7 +1362,7 @@ def import_cld(cam, setup, spec, wcs, tools, row, created):
     for param, expression in cld.feed_parameters(spec).items():
         op.parameters.itemByName(param).expression = expression
     op.isProtected = True
-    op_row = {"name": name, "strategy": op.strategy, **({} if marked else {"unmarked": True})}
+    op_row = {"name": name, "strategy": op.strategy, "isProtected": True, **({} if marked else {"unmarked": True})}
     _, varied = cld.feeds(spec)
     if varied:
         op_row["feeds"] = f"fastest kept where they vary: {', '.join(varied)}"
