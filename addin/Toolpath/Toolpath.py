@@ -339,9 +339,8 @@ def describe(entity) -> dict[str, Any]:
                 "body": face.body.name,
             }
         mesh = adsk.fusion.MeshBody.cast(entity)
-        if mesh:  # a body of Toolpath's overlay is named for the region, face or feature it stands for
-            overlay = mesh.parentComponent.name.startswith("Toolpath regions")
-            return {"type": "region" if overlay else "mesh body", "name": mesh.name}
+        if mesh:
+            return {"type": "mesh body", "name": mesh.name}
         operation = adsk.cam.Operation.cast(entity)
         if operation:
             return {"type": "operation", "name": operation.name, "strategy": operation.strategy}
