@@ -131,6 +131,10 @@ def timed_out(error: BaseException) -> bool:
     return isinstance(error, timeouts) or isinstance(getattr(error, "reason", None), timeouts)
 
 
+def refused(error: BaseException) -> bool:
+    return isinstance(error, ConnectionRefusedError) or isinstance(getattr(error, "reason", None), ConnectionRefusedError)
+
+
 def dropped(error: BaseException) -> bool:
     return isinstance(error, DROPS) or isinstance(getattr(error, "reason", None), DROPS)
 
@@ -574,7 +578,8 @@ class Camkit(Backend):
 
 class Fusion:
     """What the kit's commands use to run a script in Fusion. The server is found on the first call
-    and kept; after a connection failure the next call looks again. Calls are made one at a time."""
+    and kept; after a refused or dropped connection the next call looks again. Calls are made one
+    at a time."""
 
     def __init__(self, environ: Optional[Mapping[str, str]] = None, urls: Sequence[str] = URLS,
                  camkit_root: Optional[str] = None) -> None:
@@ -660,11 +665,35 @@ class Fusion:
         try:
             reply = backend.execute(script, read_only, document, timeout)
         except TRANSPORT_ERRORS as e:
-            self.backend = None  # the next call looks again; this one is never sent twice
-            # Unanswered only if the script went out: it may be running. A failure before is not.
-            unanswered = backend.sent and not isinstance(e, (NotConnected, urllib.error.HTTPError)) and silent(e)
-            return Outcome(False, worded(e, backend, timeout), backend.name, unanswered)
+            return self.failed(backend, e, timeout)
         return backend.outcome(reply)
+
+    def forward(self, method: str, params: Dict[str, Any], timeout: float = CALL_S) -> Dict[str, Any]:
+        """Autodesk's built-in server only (`connect()` found `autodesk`): one MCP request, such as
+        `tools/list` or `tools/call`, sent as it is and its JSON-RPC reply returned unchanged. A failure
+        to reach it or read it comes back as a tool-error reply worded as `run` words it; nothing is
+        sent twice. NotConnected when there is no server."""
+        backend = self.connect()
+        if not isinstance(backend, Autodesk):
+            raise TypeError(f"forward is for Fusion's built-in MCP server, not {backend.name}")
+        backend.sent = False
+        try:
+            backend.connect()
+            assert backend.rpc is not None
+            backend.sending()
+            return backend.rpc.call(method, params, timeout)
+        except TRANSPORT_ERRORS as e:
+            return mcp_reply(self.failed(backend, e, timeout).text, True)
+
+    def failed(self, backend: Backend, error: BaseException, timeout: float) -> Outcome:
+        """A call that did not go through, in words. The server found is kept after a timeout, so a
+        busy Fusion is not looked for again; the next call looks again only when the server refused
+        or dropped the connection, or is not there any more. Unanswered only if the script went
+        out: it may be running. A failure before is not."""
+        if isinstance(error, NotConnected) or refused(error) or dropped(error):
+            self.backend = None
+        unanswered = backend.sent and not isinstance(error, (NotConnected, urllib.error.HTTPError)) and silent(error)
+        return Outcome(False, worded(error, backend, timeout), backend.name, unanswered)
 
 
 def worded(error: BaseException, backend: Backend, timeout: float) -> str:

@@ -330,6 +330,27 @@ class NeverTwice(Case):
         self.assertEqual(fusion.run("x"), ft.Outcome(True, "ok", "essentials"))
         self.assertEqual(server.methods()[4:], ["initialize", "notifications/initialized", "tools/list", "tools/call"])
 
+    def test_after_a_timeout_the_server_found_is_kept(self):
+        def slow(body):
+            time.sleep(0.6 if "slow" in body["params"]["arguments"]["script"] else 0)
+            return text_result("ok")
+        server = self.server(ESSENTIALS_TOOLS, slow)
+        fusion = self.fusion(server.url)
+        self.assertTrue(fusion.run("slow", timeout=0.2).unanswered)
+        self.assertIsNotNone(fusion.backend)
+        self.assertEqual(fusion.run("x"), ft.Outcome(True, "ok", "essentials"))
+        self.assertEqual(server.methods(), ["initialize", "notifications/initialized", "tools/list",
+                                            "tools/call", "tools/call"])
+
+    def test_a_refused_connection_looks_again_on_the_next_call(self):
+        server = FakeServer(ESSENTIALS_TOOLS, essentials_call)
+        fusion = self.fusion(server.url)
+        self.assertTrue(fusion.run("x").ok)
+        server.close()
+        outcome = fusion.run("x")
+        self.assertEqual((outcome.ok, outcome.unanswered, fusion.backend), (False, False, None))
+        self.assertEqual(fusion.run("x"), ft.Outcome(False, ft.NOT_FOUND, ""))
+
     def test_a_handshake_that_times_out_is_not_unanswered(self):
         self.short_probes()
         fusion = self.fusion()
@@ -342,6 +363,31 @@ class NeverTwice(Case):
         self.assertEqual(ft.TIMED_OUT.format(ft.CALL_S),
                          "Fusion did not answer within 180 s. It may be busy or have a dialog open: ask the person "
                          "to check Fusion, and do not retry this call.")
+
+
+class Forward(Case):
+    def test_autodesks_requests_and_replies_pass_unchanged(self):
+        answer = {"content": [{"type": "text", "text": "anything"}], "isError": True, "more": [1]}
+        server = self.server(AUTODESK_TOOLS, lambda body: dict(answer))
+        fusion = self.fusion(server.url)
+        params = {"name": "fusion_mcp_execute",
+                  "arguments": {"featureType": "script", "object": {"script": "def run(_context: str):\n  pass\n"}}}
+        self.assertEqual(fusion.forward("tools/call", params)["result"], answer)
+        self.assertEqual(server.calls(), [params])  # the script as it was, no readOnly added
+        self.assertEqual(fusion.forward("tools/list", {})["result"]["tools"][0]["name"], "fusion_mcp_execute")
+
+    def test_a_failure_is_a_worded_tool_error_and_not_sent_again(self):
+        server = self.server(AUTODESK_TOOLS, lambda body: "drop")
+        fusion = self.fusion(server.url)
+        self.assertEqual(fusion.forward("tools/call", {"name": "fusion_mcp_execute", "arguments": {}}),
+                         ft.mcp_reply(ft.DROPPED, True))
+        self.assertEqual(len(server.calls()), 1)
+
+    def test_only_for_autodesk(self):
+        server = self.server(ESSENTIALS_TOOLS, essentials_call)
+        with self.assertRaises(TypeError):
+            self.fusion(server.url).forward("tools/list", {})
+        self.assertNotIn("tools/call", server.methods())
 
 
 class PlainRun(unittest.TestCase):
