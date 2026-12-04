@@ -61,8 +61,7 @@ def run(_context):
 | 3 | `loader.status(RUN + '/fusion/status.json')` | Reads every operation's state once. |
 | 4 | `loader.post_motion(RUN + '/fusion/nc', RUN + '/fusion/post.json')` | Posts each operation's motion to a file, for the `toolpath-verify` skill. |
 
-Step 1 also builds the run's region overlay, hidden, when the part folder holds `mesh.stl`; the
-`toolpath-feature-planning` skill shows and uses it. Each step writes its result to the file given, so nothing is lost if the call times out on your
+Each step writes its result to the file given, so nothing is lost if the call times out on your
 side while Fusion keeps working. Read the file; do not rerun the step to see what happened.
 
 Steps 1 and 2 can share a call. Then wait before step 3: generation takes from seconds to several
@@ -180,11 +179,6 @@ The fixes it knows, each found to clear its message on imported plans (`tp_impor
 - For a message it has no fix for, try a change of your own only when the person asks: read that
   operation's parameters with a read-only script, change one thing, and put it back if it does
   not help. If it works, say what it was so it can be added to `tp_import/fixes.py`.
-
-## Colouring the part by feature
-
-Colouring the part by the features Toolpath machines, and naming the feature under a face, is the
-`toolpath-feature-planning` skill.
 
 ## What to tell the person
 

@@ -497,7 +497,7 @@ def read_analysis(client: api.Client, part_dir: str, pid: str, directions: Optio
     write_json(os.path.join(part_dir, "features.json"), sheets)
     with open(os.path.join(part_dir, "thumbnail.png"), "wb") as f:
         f.write(client.thumbnail(pid, queued["jobId"]))
-    # The mesh the regions index: what places a region, colours the part and builds the overlay.
+    # The mesh the regions index: what places a region.
     if part.get("meshStlUrl"):
         api.download(part["meshStlUrl"], os.path.join(part_dir, "mesh.stl"))
     return part

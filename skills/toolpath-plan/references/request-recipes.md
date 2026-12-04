@@ -99,8 +99,7 @@ A statement the planner cannot honour fails the job.
   feature that holds one of them is planned as what is left of it (`trimmedFeatures` in the plan).
 - A plan serves its own completed spec (`planSpec` in `plan.json`), which is what to edit to
   change it. `python3 engine/toolpath.py spec <part>` shows it and makes the usual edits
-  (`--feature`, `--skip`, `--exclusive`, `--add-setup`), writing the overrides file; see the
-  `toolpath-feature-planning` skill.
+  (`--feature`, `--skip`, `--exclusive`, `--add-setup`), writing the overrides file.
 - `exclusiveRegions` on a setup means no other setup may machine those regions. It does not make
   this setup machine them. Use it only after a run has shown the feature is machined; otherwise a
   refused feature leaves those faces uncut everywhere and no issue is raised.
