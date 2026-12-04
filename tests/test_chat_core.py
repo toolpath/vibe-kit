@@ -181,6 +181,9 @@ class Environment(unittest.TestCase):
         self.assertIn("--plan-only", rules)
         self.assertIn("spec <part> --feature auto", rules)
         self.assertIn("directions <part> --add", rules)
+        self.assertIn(SETTINGS.kit_root + "/skills/toolpath-fusion/references/fusion-operations.md", rules)
+        self.assertIn("`sameToolRuns`", rules)
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, "skills/toolpath-fusion/references/fusion-operations.md")))
 
     def test_the_aws_settings(self):
         settings = dataclasses.replace(SETTINGS, backend="bedrock", aws_profile="stage-admin", aws_region="us-east-1")

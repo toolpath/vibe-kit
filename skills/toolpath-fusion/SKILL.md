@@ -8,8 +8,28 @@ description: Load a Toolpath machining plan into Autodesk Fusion as real setups,
 Autodesk's MCP server for Fusion has no CAM tools, so its one way to act is to run a Python script
 inside Fusion. The Fusion-Essentials add-in has typed `cam_*` tools; `cam_get` and `cam_get_status`
 are fine for reading, but the import still goes through the loader. A careless script takes Fusion down along with any unsaved work, so this skill has one rule above
-the others: **do not write Fusion CAM code. Call the kit's loader**, which wraps a maintained,
-tested importer. Fixing what Fusion flags is a kit command too (see "After generating").
+the others: **a Toolpath plan goes into Fusion through the kit's loader, never through CAM code of
+your own.** The loader wraps a maintained, tested importer. Fixing what Fusion flags is a kit
+command too (see "After generating").
+
+That rule is about loading plans. A script can do anything Fusion's API can, so when the person
+asks for something Toolpath's planner does not produce (operations or strategies of their own
+choosing, such as one 3D Adaptive and one Flat in place of many passes; another tool; changed
+parameters; another order), do it in Fusion; do not hand it back as steps. Before writing a script
+that creates operations, read `references/fusion-operations.md`.
+
+- **Work in place.** Add the new operations to the setup they belong to and delete the operations
+  they replace; do not duplicate setups or leave replaced operations suppressed. The Fusion
+  document does not have to keep Toolpath's plan, which can be loaded again from its run folder at
+  any time; say so in one line when you delete. Delete operations only, never a setup the person
+  made, a body, or the importer's helper occurrences ("tp-rs geometry: ...", "tp-rs faces: ..."):
+  deleting geometry that operations still select crashes Fusion.
+- **Check your own work before replying.** Start generation, read the result, and compare what
+  Fusion made with what was asked: each operation has a toolpath and no error, the tool and the
+  parameters you set read back as intended, the heights and stock to leave match the request. Fix
+  what is wrong, regenerate, and repeat until it is right or you have a specific obstacle to
+  report. Do not ask the person to check what you can read yourself. Then say what you made, what
+  you corrected on the way, what Fusion still flags, and that it is not simulated.
 
 The kit root is `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a plugin; if that text shows
 here unexpanded, you are in a plain clone and the kit root is two folders above this file (the
@@ -117,8 +137,8 @@ These come from crashes and hangs, each of which cost a restart. The reasons are
 
 - **One call at a time.** Never send a call while another is running or may still be running.
 - **Never wait inside a script** for generation, and never poll in a loop. Start, return, check later.
-- **Never rebuild in place yourself.** Deleting geometry that operations select crashes Fusion.
-  To load a changed plan, call `loader.load` again: it replaces the setups earlier loads made, in
+- **Never rebuild a loaded plan in place yourself.** Deleting geometry that operations select
+  crashes Fusion. To load a changed plan, call `loader.load` again: it replaces the setups earlier loads made, in
   the one order that is safe, and leaves the person's own setups alone.
 - **If calls time out while Fusion is idle, stop.** A dialog is open in Fusion. Ask the person to
   look at the window. Queued calls run when it closes, so sending more makes things worse.
@@ -172,8 +192,9 @@ The fixes it knows, each found to clear its message on imported plans (`tp_impor
 | "Lead-out is dropped due to linking constraint" (2D contour) | Lead-out off, as Fusion already cut it |
 | "Boundary Overlap is not allowed to use with shaft/holder" | Boundary overlap 0, shaft and holder check kept |
 
-- Do not wait, poll status or edit parameters yourself; the command does all three, and the old
-  values of everything it changed are in `run-N/fusion/fixes.json`.
+- Do not wait, poll status or edit the loaded operations' parameters to clear warnings yourself;
+  the command does all three, and the old values of everything it changed are in
+  `run-N/fusion/fixes.json`. Parameters the person asks to change are yours to change.
 - Report the result in a few lines: how many are clean, what was fixed, what is left and why.
   Say the fixed entries have not been simulated: short leads put the tool almost on the contour.
 - For a message it has no fix for, try a change of your own only when the person asks: read that
