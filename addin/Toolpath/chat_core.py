@@ -151,7 +151,7 @@ class Settings:
 
 
 # The paths `discover` fills in, written back to the file for editing.
-DISCOVERED = ("claude", "codex", "python", "kit_root")
+DISCOVERED = ("claude", "codex", "python", "kit_root", "toolpath_api_key_file")
 BOOL_FIELDS = {f.name for f in dataclasses.fields(Settings) if f.type == "bool"}
 
 
@@ -246,7 +246,24 @@ def discover(settings: Settings, home: str, addin_dir: str, path_env: str) -> Se
     # The one set, else the kit bundled beside the add-in, else the checkout the add-in sits in.
     candidates = (settings.kit_root, os.path.join(addin_dir, "kit"), os.path.dirname(os.path.dirname(addin_dir)))
     kit_root = next((k for k in candidates if k and is_kit(k)), None)
-    return dataclasses.replace(settings, claude=claude, codex=codex, python=python, kit_root=kit_root)
+    key_file = settings.toolpath_api_key_file or _first_file([os.path.join(home, ".toolpath", "api-key")])
+    return dataclasses.replace(settings, claude=claude, codex=codex, python=python, kit_root=kit_root,
+                               toolpath_api_key_file=key_file)
+
+
+def addin_version(addin_dir: str) -> str:
+    """The build's version, from the `VERSION` file `packaging/build_addin.py` writes beside the
+    add-in; "dev" for an add-in run from a checkout."""
+    try:
+        with open(os.path.join(addin_dir, "VERSION"), encoding="utf-8") as f:
+            return clean(f.read(), 80) or "dev"
+    except OSError:
+        return "dev"
+
+
+def build_line(version: str, kit_root: str | None) -> str:
+    """The settings screen's last line: this build and the kit it uses."""
+    return f"Toolpath add-in {version} · " + (f"kit at {kit_root}" if kit_root else "no kit found")
 
 
 def _existing(path: str | None) -> str | None:
@@ -319,13 +336,11 @@ def problems(settings: Settings, not_connected: str | None, asked_kit: str | Non
     if not_connected:
         found.append(not_connected)
     if not (settings.toolpath_api_key_file and os.path.isfile(os.path.expanduser(settings.toolpath_api_key_file))):
-        found.append(
-            "No Toolpath API key: planning will fail. Set `toolpath_api_key_file` in ~/.toolpath/chat.json "
-            "to a file holding the key."
-        )
+        found.append(NO_KEY)
     return found
 
 
+NO_KEY = "No Toolpath API key file. Put your key in ~/.toolpath/api-key, or set another file in Settings."
 NO_PYTHON = "No working `python3` was found. Install Python 3, or set `python` in ~/.toolpath/chat.json."
 
 

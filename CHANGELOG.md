@@ -16,6 +16,7 @@
 - The agent may create and change Fusion operations directly, in place, and checks its own work.
 - Plan summaries list long runs of back-to-back actions with one tool (`sameToolRuns`).
 - The Toolpath Chat add-in for Fusion, as a preview (see the README).
+- `packaging/build_addin.py` builds the add-in as a zip with the kit inside; Settings shows its version.
 
 ### Changed
 

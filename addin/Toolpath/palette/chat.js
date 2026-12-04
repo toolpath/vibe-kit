@@ -358,6 +358,7 @@ async function openSettings() {
   }
   const values = reply.values || {};
   for (const input of form.querySelectorAll("input[name]")) input.value = values[input.name] ?? "";
+  el("build").textContent = reply.build || "";
   settingsUi.camkitAvailable = Boolean(reply.capabilities?.camkit_server);
   // aria-disabled, not disabled: it stays focusable, so the note it is described by can be reached.
   el("f-camkit_server").setAttribute("aria-disabled", String(!settingsUi.camkitAvailable));

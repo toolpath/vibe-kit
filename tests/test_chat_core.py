@@ -430,7 +430,8 @@ class Problems(unittest.TestCase):
         self.assertIn("python3", lines[1])
         self.assertIn("vibe kit", lines[2])
         self.assertEqual(lines[3], NOT_CONNECTED)
-        self.assertIn("planning will fail", lines[4])
+        self.assertEqual(lines[4], "No Toolpath API key file. Put your key in ~/.toolpath/api-key, or set another "
+                                   "file in Settings.")
 
     def test_all_found(self):
         with tempfile.TemporaryDirectory() as home:

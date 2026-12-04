@@ -461,17 +461,18 @@ def chips(data):
 
 
 def settings_screen(data):
-    """The settings screen's values as the file has them, and what this build can do; the status
-    lines follow from a worker thread (`check`), as they read the disk and reach Fusion."""
+    """The settings screen's values as the file has them, what this build can do, and its version
+    and kit; the status lines follow from a worker thread (`check`), as they reach Fusion."""
     saved = chat_core.load(SETTINGS)
-    threading.Thread(target=check, args=(saved,), daemon=True).start()
-    return {"values": {k: getattr(saved, k) for k in chat_core.FORM_FIELDS},
-            "capabilities": chat_core.CAPABILITIES}
-
-
-def check(saved: chat_core.Settings) -> None:
-    """Worker thread: each agent's status line and the Fusion connection's, for the settings screen."""
     found = chat_core.discover(saved, HOME, HERE, os.environ.get("PATH", ""))
+    threading.Thread(target=check, args=(found,), daemon=True).start()
+    return {"values": {k: getattr(saved, k) for k in chat_core.FORM_FIELDS},
+            "capabilities": chat_core.CAPABILITIES,
+            "build": chat_core.build_line(chat_core.addin_version(HERE), found.kit_root)}
+
+
+def check(found: chat_core.Settings) -> None:
+    """Worker thread: each agent's status line and the Fusion connection's, for the settings screen."""
     agents = {name: chat_core.agent_status(found, name) for name in chat_core.BACKENDS}
     if found.kit_root:
         reachable, said = chat_core.mcp_probe(found.kit_root)

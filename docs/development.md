@@ -21,6 +21,7 @@ kit.
 | `verify/`, `verify_report.py` | Gouge and uncut-surface check of tool motion against the part; its entry, runnable from any folder |
 | `tp_import/` | The importer: CAM export to Fusion setups, tools and operations |
 | `addin/Toolpath/` | The Fusion add-in: the Toolpath Chat panel and its agents |
+| `packaging/build_addin.py` | Builds the add-in, with the kit inside it, as a zip for people without a checkout |
 | `tests/`, `tests/fusion_fakes.py` | Unit tests; the fakes of Fusion's API and transport they share |
 | `fusion_tests/` | Tests that run inside Fusion |
 | `devtools/` | Developer tools from the importer's origin: comparing Fusion's toolpaths with the export's (`compare.py`), driving Fusion on a Windows host (`fusion.py`) |
@@ -197,13 +198,30 @@ Each of these is defined once; everything else uses it.
 message (`claude -p`, `codex exec`, or `bedrock_agent.py` for Bedrock) with the kit's rules and skills.
 `chat_core.py` and `agent_core.py` are its pure side; `Toolpath.py` is the Fusion shell. Settings
 are in `~/.toolpath/chat.json`. The kit it uses is `kit_root` from there, else a `kit/` folder
-beside the add-in's files, else the checkout the add-in sits in; a copy of the add-in outside a
-checkout needs `kit_root`. Every agent reaches Fusion through `fusion_transport` (Claude Code and
-Codex through `fusion_mcp.py`).
+beside the add-in's files (a build's), else the checkout the add-in sits in; a copy of the add-in
+outside a checkout and without `kit/` needs `kit_root`. Every agent reaches Fusion through
+`fusion_transport` (Claude Code and Codex through `fusion_mcp.py`).
 
 ```sh
-python3 -m unittest tests.test_chat_core tests.test_agent_core tests.test_fusion_mcp
+python3 -m unittest tests.test_chat_core tests.test_agent_core tests.test_fusion_mcp tests.test_build_addin
 ```
+
+### Building the zip
+
+```sh
+python3 packaging/build_addin.py [--out DIR] [--version X]   # Python 3.9+; default out: build/
+```
+
+It makes `<out>/Toolpath/`, a copy of `addin/Toolpath/` with `VERSION` (one line: `--version`, else
+the manifest's `version` plus `+<short git sha>`) and `kit/`: `.claude-plugin/`, `skills/`,
+`engine/`, `tp_import/`, `verify/`, `loader.py`, `fusion_run.py`, `fusion_transport.py`,
+`fusion_mcp.py`, `kit_facts.py`, `verify_report.py`, `requirements.txt` and `CHANGELOG.md`, without
+`__pycache__`, `.pyc`, `.DS_Store` or tests. `.mcp.json` stays out: the add-in gives Claude Code its
+own `fusion` server (`--strict-mcp-config`), and `claude plugin validate` passes without it. Then it
+zips that folder into `<out>/Toolpath-<version>.zip`, one top-level `Toolpath/`, and checks that
+`kit/` is a kit the add-in can use (`chat_core.is_kit`). The build deletes and remakes only its own
+output folder: an `--out` that is not empty and holds no `.toolpath-addin-build` marker is refused.
+The settings screen's last line shows the version and the kit in use (`dev` from a checkout).
 
 ### Settings
 
@@ -223,7 +241,7 @@ conversation. Empty or missing means the default.
 | `aws_profile`, `aws_region` | For Bedrock. |
 | `camkit_server` | `true` to run the CAM Kit server in the add-in (a build without it shows the switch disabled). |
 | `toolpath_api_url` | Toolpath's server, `http(s)://`; empty for production. |
-| `toolpath_api_key_file` | The file holding the API key. The key itself is never stored here. |
+| `toolpath_api_key_file` | The file holding the API key; `~/.toolpath/api-key` when empty and that file exists, and written back. The key itself is never stored here. |
 | `workdir` | Where plans and results go (default `~/Toolpath Chat`); made on the first turn if missing. |
 | `python`, `kit_root` | The `python3` the kit runs on and the kit; found when empty. |
 

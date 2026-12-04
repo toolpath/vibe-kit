@@ -270,33 +270,39 @@ CLI, Cursor and VS Code Copilot can use them. This has not been tested.
 
 `addin/Toolpath` is a Fusion add-in with a chat panel, "Toolpath Chat", so you can work with the kit
 without leaving Fusion. Each message runs one turn of the agent you choose: Claude Code, Codex, or
-Amazon Bedrock. It is not packaged yet; today it runs from a clone of this repository.
+Amazon Bedrock. It comes as a zip, `Toolpath-<version>.zip`, with the kit inside it. It has been run
+on macOS; Windows is untested.
 
-1. Clone the repository: `git clone https://github.com/toolpath/vibe-kit.git`.
-2. Add the add-in to Fusion, one of two ways:
-   - In Fusion, **Utilities > Scripts and Add-Ins**, Add-Ins tab, **+**, and pick the clone's
-     `addin/Toolpath` folder. Run from there, it finds the kit in the clone.
-   - Or copy `addin/Toolpath` into Fusion's AddIns folder, on a Mac
-     `~/Library/Application Support/Autodesk/Autodesk Fusion 360/API/AddIns`. A copied add-in cannot
-     find the kit by itself yet: set `kit_root` in `~/.toolpath/chat.json` to the clone's path.
-3. Run the add-in. The **Toolpath Chat** button is on the Manufacture workspace's Milling tab and
-   the Design workspace's Solid tab.
-4. The gear opens Settings: the agent and its model, the API key file (`toolpath_api_key_file`; the
-   panel does not see the `TOOLPATH_API_KEY` of your terminal), and the working folder where
-   results go (default `~/Toolpath Chat`).
+What you need:
 
-Each agent needs its own program and login:
+- Fusion with its MCP server turned on (**Preferences > General > API**), or the Fusion-Essentials
+  add-in with its MCP server and **Allow AI scripts** on.
+- One agent: Claude Code (`claude`) installed and signed in, the default; or the Codex CLI
+  (`codex`) signed in; or Amazon Bedrock, which needs Python 3.11 or later with `boto3`
+  (`pip install boto3`), an AWS profile that can call Bedrock, and a Bedrock model (inference
+  profile) ID, set in Settings.
+- `python3`, 3.9 or later.
+- Your Toolpath API key in the file `~/.toolpath/api-key` (or another file you choose in Settings;
+  the panel does not see the `TOOLPATH_API_KEY` of your terminal).
 
-- **Claude Code:** `claude`, signed in.
-- **Codex:** `codex`, signed in.
-- **Amazon Bedrock:** Python 3.11 or later with `boto3` (`pip install boto3`), an AWS profile that
-  can call Bedrock, and a Bedrock model (inference profile) ID, set in Settings.
+To install:
+
+1. Unzip it somewhere permanent: Fusion runs the add-in from that folder, so it must stay where it is.
+2. In Fusion, **Utilities > Add-Ins > Scripts and Add-Ins**, Add-Ins tab, press **+** and choose the
+   unzipped `Toolpath` folder.
+3. Select Toolpath and press **Run** (tick **Run on Startup** if you want it every time).
+4. Open **Toolpath Chat** from the toolbar (the Manufacture workspace's Milling tab, the Design
+   workspace's Solid tab) and press the gear to check Settings: the agent and its model, the API
+   key file, and the working folder where results go (default `~/Toolpath Chat`). The last line
+   there shows the add-in's version and the kit it uses.
 
 **Stop** ends the running turn.
 
-> **Warning:** to take an add-in you added from a folder out of the way, use **Stop**, never
-> **Remove**. Fusion's Remove deletes the folder's files, which for an add-in added from your clone
-> means files in the clone.
+> **Warning:** to take the add-in out of the way, use **Stop**, never **Remove**, unless you want
+> Fusion to delete the folder: Fusion's Remove deletes the folder's files.
+
+To run the add-in from a clone instead, add the clone's `addin/Toolpath` folder the same way; it
+finds the kit in the clone. Building the zip: see [`docs/development.md`](docs/development.md).
 
 ## Working on the kit itself
 
