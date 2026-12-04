@@ -1139,7 +1139,9 @@ def prepare(spec, translate, tools, tool_name, geometry):
     """What `create_operations` makes of one pass or turning action, its geometry drawn into
     `geometry` before any operation exists (see `populate`): `(drawn, unmapped)`, each Fusion
     operation `translate()` makes of it with what it selects drawn, or why there is none."""
-    if "failed" in spec and not spec.get("is_planned"):
+    # A pass tp-rs failed or refused is not rebuilt, however far its plan got: what it refused
+    # for (a shaft into the part, stock it cannot clear) the rebuilt operation would do.
+    if "failed" in spec:
         return [], None
     if tools.get(spec["tool"]) is None:
         return [], f"no Fusion tool for {tool_name!r}"
@@ -1230,8 +1232,7 @@ def create_operations(setup, spec, prepared, tools, part, sheets, created, row, 
     row's note with whatever of it Fusion would not take."""
     if "failed" in spec:
         note_failed(setup, spec, row)
-        if not spec.get("is_planned"):
-            return
+        return
     drawn, unmapped = prepared
     if unmapped is not None:
         row["unmapped"] = unmapped
@@ -1396,8 +1397,7 @@ def refusal(error):
 
 
 def note_failed(setup, spec, row):
-    """The warning a failed pass leaves in the setup: before its operations, where it was planned
-    far enough to make them, or in their place."""
+    """The warning a failed pass leaves in the setup, in place of its operations."""
     note(setup, spec["name"], plan.failure_note(spec), row)
 
 

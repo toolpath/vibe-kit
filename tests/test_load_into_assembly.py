@@ -363,6 +363,21 @@ class InFusion(unittest.TestCase):
 
 
 
+class FailedPasses(InFusion):
+    """A pass tp-rs failed or refused leaves its note and no operation, however far it was planned."""
+
+    def test_a_refused_pass_planned_far_enough_to_rebuild_is_not_drawn_or_made(self):
+        spec = {"name": "31 Finish", "failed": "refused_pass: shaft contacts material", "is_planned": True, "tool": "t"}
+        translate = mock.Mock(side_effect=AssertionError("a failed pass is not translated"))
+        self.assertEqual(self.fusion.prepare(spec, translate, {"t": object()}, "T", mock.Mock()), ([], None))
+        setup = mock.MagicMock()
+        row = {}
+        with mock.patch.object(self.fusion, "note") as note:
+            self.fusion.create_operations(setup, spec, ([], None), {"t": object()}, None, None, [], row)
+        note.assert_called_once()
+        self.assertIn("no operation was made for it", note.call_args.args[2])
+        setup.operations.createInput.assert_not_called()
+
 class SketchBatches(InFusion):
     """Helper sketches go into one base feature per component while a batch is open."""
 
