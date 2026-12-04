@@ -31,9 +31,9 @@ that creates operations, read `references/fusion-operations.md`.
   report. Do not ask the person to check what you can read yourself. Then say what you made, what
   you corrected on the way, what Fusion still flags, and that it is not simulated.
 
-The kit root is `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a plugin; if that text shows
-here unexpanded, you are in a plain clone and the kit root is two folders above this file (the
-folder holding `loader.py`). Fusion needs it as an absolute path. A plan is a run folder made by
+The kit root is `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a Claude Code plugin; if that
+text shows here unexpanded (Codex, or a plain clone), the kit root is two folders above this file
+(the folder holding `loader.py`). Fusion needs it as an absolute path. A plan is a run folder made by
 the `toolpath-plan` skill: `<out>/<part>/run-N/`, holding `cam-export.zip`.
 
 ## Before the first call

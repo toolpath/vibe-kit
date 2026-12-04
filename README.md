@@ -59,14 +59,36 @@ To get the latest version later:
 claude plugin update vibe-kit@vibe-kit
 ```
 
+### Codex CLI
+
+In a terminal (Codex CLI 0.167 or later):
+
+```sh
+codex plugin marketplace add toolpath/vibe-kit && codex plugin add vibe-kit@vibe-kit
+```
+
+That installs the same three skills, listed as `vibe-kit:toolpath-plan` and so on, and registers
+Fusion's MCP server under the name `fusion`. The install has been checked; a full planning session
+in Codex has not been yet. Two things to know:
+
+- The kit's commands talk to Toolpath over the network and to Fusion on your own machine. If Codex's
+  sandbox blocks either, allow network access for the session.
+- Have Codex work in your project folder, so results land there.
+
+To get the latest version later:
+
+```sh
+codex plugin marketplace upgrade vibe-kit && codex plugin add vibe-kit@vibe-kit
+```
+
 ### Other agents
 
-The skills are standard [Agent Skills](https://agentskills.io) folders, so agents such as Codex
-CLI, Gemini CLI, Cursor and VS Code Copilot can use them. This has not been tested yet.
+The skills are standard [Agent Skills](https://agentskills.io) folders, so agents such as Gemini
+CLI, Cursor and VS Code Copilot can use them. This has not been tested yet.
 
 1. Clone this repository somewhere permanent.
 2. Tell your agent where the skills are: the `skills/` folder of the clone. Each agent has its own
-   place to register skills (for example `~/.agents/skills/` for Codex CLI, Gemini CLI and
+   place to register skills (for example `~/.agents/skills/` for Gemini CLI and
    Copilot, or `.cursor/skills/` for Cursor). Link the three folders there; don't copy them out of
    the clone, because the skills rely on the files beside them.
 3. Add Fusion's MCP server in your agent's MCP settings, as in Step 3.
