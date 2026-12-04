@@ -23,16 +23,19 @@ import re
 import shlex
 import sys
 import time
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from fusion_transport import Fusion  # noqa: E402
+from fusion_transport import Fusion, Outcome  # noqa: E402
 from tp_import import fixes  # noqa: E402
 
 POLL_S = 5
 WAIT_S = 600  # a command's own timeout, across the transport's per-call one
+SENDS = 3  # times a read-only call is sent when Fusion does not answer it
+NOTE_S = 30  # how often a wait for a write call's result says so on stderr
 
 
 class Failed(Exception):
@@ -68,23 +71,45 @@ def rewritten(path: str, before: Optional[Tuple[int, int]]) -> bool:
         return False  # still being written
 
 
-def written(path: str, before: Optional[Tuple[int, int]], wait_s: float) -> bool:
-    """Whether `path` is `rewritten` within `wait_s`. It watches the file, never Fusion."""
-    deadline = time.monotonic() + wait_s
+def written(path: str, before: Optional[Tuple[int, int]], wait_s: float, name: str) -> bool:
+    """Whether `path` is `rewritten` within `wait_s`, saying every NOTE_S on stderr that the loader's
+    `name` call is being waited for. It watches the file, never Fusion."""
+    start = time.monotonic()
+    said = 0
     while not rewritten(path, before):
-        if time.monotonic() >= deadline:
+        waited = time.monotonic() - start
+        if waited >= wait_s:
             return False
+        if waited >= said + NOTE_S:
+            said += NOTE_S
+            print(f"Fusion has not answered {name}; watching for its result ({said} s so far)", file=sys.stderr)
         time.sleep(POLL_S)
     return True
 
 
+def recorded(outcome: Outcome, name: str, read_only: bool, result: Optional[str]) -> None:
+    """Note a transport failure on stderr and in `transport-errors.jsonl` beside `result`; never raises."""
+    print(f"transport: {outcome.backend} {name} {outcome.error} (sent={outcome.unanswered})", file=sys.stderr)
+    if not result:
+        return
+    line = {"at": datetime.now().astimezone().isoformat(timespec="seconds"), "call": name,
+            "backend": outcome.backend, "error": outcome.error, "unanswered": outcome.unanswered,
+            "readOnly": read_only}
+    try:
+        with open(os.path.join(os.path.dirname(result), "transport-errors.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps(line) + "\n")
+    except Exception:  # noqa: BLE001 - the record must never stop the call
+        pass
+
+
 def loader_call(fusion: Fusion, expression: str, read_only: bool = False, result: Optional[str] = None,
                 wait_s: float = 0) -> None:
-    """Run `loader.<expression>` in Fusion, once. The loader writes its result to the path it is
+    """Run `loader.<expression>` in Fusion. The loader writes its result to the path it is
     given, which is read from disk; this only tells whether the call went through. A `result`
     file counts only if this call wrote it: one there before is left in place and not trusted.
-    When Fusion does not answer in time, the call is not sent again: the `result` file is watched
-    for up to `wait_s`."""
+    When Fusion does not answer, a write call is not sent again: the `result` file is watched for
+    up to `wait_s`. A read-only call is harmless to repeat: after one POLL_S without a result it is
+    sent again, up to SENDS times in all."""
     script = (
         "import importlib.util\n\n"
         "def run(_context):\n"
@@ -93,15 +118,26 @@ def loader_call(fusion: Fusion, expression: str, read_only: bool = False, result
         "    spec.loader.exec_module(loader)\n"
         f"    loader.{expression}\n"
     )
+    name = expression.split("(", 1)[0]
     before = state(result)
-    outcome = fusion.run(script, read_only)
-    if outcome.ok:
-        if result and not rewritten(result, before):
-            raise Failed(f"Fusion reported success but wrote no result; the output was: {outcome.text}"[:2000])
-        return
-    if outcome.unanswered and result and written(result, before, wait_s):
-        return
-    raise Failed(outcome.text[:2000])
+    for _ in range(SENDS if read_only else 1):
+        outcome = fusion.run(script, read_only)
+        if outcome.ok:
+            if result and not rewritten(result, before):
+                raise Failed(f"Fusion reported success but wrote no result; the output was: {outcome.text}"[:2000])
+            return
+        if outcome.error:
+            recorded(outcome, name, read_only, result)
+        if not outcome.unanswered:
+            raise Failed(outcome.text[:2000])
+        if not read_only:
+            if result and written(result, before, wait_s, name):
+                return
+            raise Failed(outcome.text[:2000])
+        time.sleep(POLL_S)
+        if result and rewritten(result, before):
+            return
+    raise Failed(f"{outcome.text[:2000]} (asked {SENDS} times)")
 
 
 def read(path: str) -> Dict[str, Any]:

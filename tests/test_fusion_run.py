@@ -35,7 +35,7 @@ def loader_args(script):
 
 class FakeFusion:
     """A transport that runs each loader call as `loader(name, args, kwargs)` would: it writes the
-    call's result file, then answers with `outcome` (ok by default)."""
+    call's result file, then answers with `outcome` (ok by default), or with the Outcome `loader` returns."""
 
     def __init__(self, loader=None, outcome=None):
         self.loader = loader or (lambda name, args, kwargs: None)
@@ -44,9 +44,8 @@ class FakeFusion:
 
     def run(self, script, read_only=False, document=None, timeout=ft.CALL_S):
         self.runs.append((script, read_only))
-        if CALL.search(script):
-            self.loader(*loader_args(script))
-        return self.outcome or ft.Outcome(True, "", "fake")
+        answer = self.loader(*loader_args(script)) if CALL.search(script) else None
+        return answer or self.outcome or ft.Outcome(True, "", "fake")
 
     def describe(self):
         return "fake: a test"
@@ -151,9 +150,97 @@ class WaitAfterATimeout(Folder):
         fusion = ft.Fusion({}, [], self.dir)
         fusion.run = functools.partial(fusion.run, timeout=0.2)
         start = time.monotonic()
-        with self.assertRaisesRegex(fusion_run.Failed, "did not answer"):
+        with self.assertRaisesRegex(fusion_run.Failed, "did not answer"), contextlib.redirect_stderr(io.StringIO()):
             fusion_run.loader_call(fusion, "load('/z', 'n', '/r')", result=self.result, wait_s=5)
         self.assertLess(time.monotonic() - start, 1)
+
+
+class Clock:
+    """Stands in for `fusion_run.time`: sleeping moves it on, at once."""
+
+    def __init__(self):
+        self.now = 0.0
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+DROPPED = ft.Outcome(False, ft.DROPPED, "camkit", True,
+                     "RemoteDisconnected('Remote end closed connection without response')")
+
+
+class UnansweredReadsAreAskedAgain(Folder):
+    def setUp(self):
+        super().setUp()
+        self.clock = Clock()
+        fusion_run.time, time_module = self.clock, fusion_run.time
+        self.addCleanup(setattr, fusion_run, "time", time_module)
+        self.result = os.path.join(self.dir, "status.json")
+        self.err = io.StringIO()
+        redirect = contextlib.redirect_stderr(self.err)
+        redirect.__enter__()
+        self.addCleanup(redirect.__exit__, None, None, None)
+
+    def answers(self, *outcomes):
+        """A transport whose calls answer with `outcomes` in turn, writing the result when ok."""
+        outcomes = iter(outcomes)
+
+        def loader(name, args, kwargs):
+            outcome = next(outcomes)
+            if outcome.ok:
+                write(args[0], {"n": 1})
+            return outcome
+        return FakeFusion(loader)
+
+    def test_a_dropped_read_is_sent_again(self):
+        fusion = self.answers(DROPPED, ft.Outcome(True, "", "camkit"))
+        fusion_run.loader_call(fusion, f"status({self.result!r})", True, self.result, wait_s=600)
+        self.assertEqual([r[1] for r in fusion.runs], [True, True])
+        self.assertEqual(self.clock.now, fusion_run.POLL_S)
+
+    def test_a_read_whose_result_comes_late_is_not_sent_again(self):
+        def loader(name, args, kwargs):
+            self.clock.sleep = lambda s: (Clock.sleep(self.clock, s), write(args[0], {"late": True}))
+            return DROPPED
+        fusion = FakeFusion(loader)
+        fusion_run.loader_call(fusion, f"status({self.result!r})", True, self.result, wait_s=600)
+        self.assertEqual(len(fusion.runs), 1)
+
+    def test_three_unanswered_reads_fail_fast(self):
+        fusion = self.answers(DROPPED, DROPPED, DROPPED)
+        with self.assertRaises(fusion_run.Failed) as caught:
+            fusion_run.loader_call(fusion, f"status({self.result!r})", True, self.result, wait_s=600)
+        self.assertEqual(str(caught.exception), ft.DROPPED + " (asked 3 times)")
+        self.assertEqual((len(fusion.runs), self.clock.now), (3, 3 * fusion_run.POLL_S))
+
+    def test_an_unanswered_write_is_watched_and_says_so(self):
+        fusion = self.answers(DROPPED)
+        with self.assertRaises(fusion_run.Failed) as caught:
+            fusion_run.loader_call(fusion, f"fix_warnings({self.result!r}, 'b')", False, self.result, wait_s=65)
+        self.assertEqual(str(caught.exception), ft.DROPPED)
+        self.assertEqual(len(fusion.runs), 1)
+        notes = [line for line in self.err.getvalue().splitlines() if line.startswith("Fusion has not")]
+        self.assertEqual(notes, ["Fusion has not answered fix_warnings; watching for its result (30 s so far)",
+                                 "Fusion has not answered fix_warnings; watching for its result (60 s so far)"])
+
+    def test_a_transport_failure_is_recorded(self):
+        fusion = self.answers(DROPPED, ft.Outcome(True, "", "camkit"))
+        fusion_run.loader_call(fusion, f"status({self.result!r})", True, self.result, wait_s=600)
+        self.assertEqual(self.err.getvalue(), f"transport: camkit status {DROPPED.error} (sent=True)\n")
+        with open(os.path.join(self.dir, "transport-errors.jsonl"), encoding="utf-8") as f:
+            [line] = [json.loads(line) for line in f]
+        self.assertEqual({k: v for k, v in line.items() if k != "at"},
+                         {"call": "status", "backend": "camkit", "error": DROPPED.error, "unanswered": True,
+                          "readOnly": True})
+        self.assertTrue(line["at"])
+
+    def test_a_record_that_cannot_be_written_does_not_stop_the_call(self):
+        os.makedirs(os.path.join(self.dir, "transport-errors.jsonl"))  # a folder: appending to it fails
+        fusion_run.recorded(DROPPED, "status", True, self.result)
+        self.assertIn("transport: camkit status", self.err.getvalue())
 
 
 class StaleResults(Folder):
@@ -286,6 +373,43 @@ class Check(Folder):
         with contextlib.redirect_stderr(err):
             code = fusion_run.main(["check", os.path.join(self.dir, "run-1")], fusion)
         self.assertEqual((code, err.getvalue()), (1, "error: Fusion did not run the step: boom\n"))
+
+    def run_check_with_post_fix_status(self, unanswered):
+        """`check` where the first `unanswered` status calls after the fix are dropped; its exit, stderr and time."""
+        folder = os.path.join(self.dir, "run-1", "fusion")
+        write(os.path.join(folder, "import.json"), {"document": "bracket v3"})
+        row = {"setup": "Setup1", "name": "1 Face", "hasToolpath": True, "isToolpathValid": True,
+               "isGenerating": False, "warning": ""}
+        clock = Clock()
+        fusion_run.time, time_module = clock, fusion_run.time
+        self.addCleanup(setattr, fusion_run, "time", time_module)
+        statuses = []
+
+        def loader(name, args, kwargs):
+            if name == "status":
+                statuses.append(1)
+                if 1 < len(statuses) <= 1 + unanswered:
+                    return DROPPED
+                write(args[0], {"operations": [row]})
+            elif name == "fix_warnings":
+                write(args[0], {"changed": ["Setup1/1 Face"]})
+            else:
+                write(args[0], {"kept": ["Setup1/1 Face"], "reverted": []})
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = fusion_run.main(["check", os.path.join(self.dir, "run-1")], FakeFusion(loader))
+        return code, out.getvalue(), err.getvalue(), clock.now
+
+    def test_check_after_one_dropped_status_carries_on(self):
+        code, out, _, _ = self.run_check_with_post_fix_status(1)
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["operations"], 1)
+
+    def test_check_after_three_dropped_statuses_fails_fast(self):
+        code, _, err, elapsed = self.run_check_with_post_fix_status(3)
+        self.assertEqual(code, 1)
+        self.assertTrue(err.endswith(f"error: Fusion did not run the step: {ft.DROPPED} (asked 3 times)\n"), err)
+        self.assertLess(elapsed, 60)  # the deadline is 600 s
 
 
 if __name__ == "__main__":
