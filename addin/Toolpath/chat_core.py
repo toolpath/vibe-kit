@@ -47,14 +47,13 @@ while Fusion generates. After the summary, in the same turn, clear Fusion's warn
 warnings) and add two or three lines on what you fixed and what is left. `load` works in the document the person has open: it replaces the setups earlier loads \
 made and leaves the person's own setups alone. Never delete setups, operations or geometry \
 yourself. The plans you do not load are one that failed, and one made with `--plan-only` \
-(feature planning, or "do not load toolpaths yet"): that one you show on the part instead, with \
-`loader.region_overlay`, and load only after `toolpaths` when the person says to go ahead.
+("do not load toolpaths yet"): load only after `toolpaths` when the person says to go ahead.
 - A plan summary says: holds or setups with their directions, machining time plus tool changes, \
 what is left uncut, and what you assumed (machine, stock, workholding, tools).
 - Keep replies short: the panel is narrow. Say in a few words what you are about to do before a \
 long step.
 - The cheat sheet below covers the common requests. Open a skill (toolpath-plan, toolpath-fusion, \
-toolpath-feature-planning, toolpath-verify) or one of its reference files only when you need something it does not cover.
+toolpath-verify) or one of its reference files only when you need something it does not cover.
 - The only shell commands allowed are the kit's own, written exactly as below. Anything else (ls, \
 find, cat, cd, pipes into other programs) is refused: look at files with Read, Glob and Grep, and \
 do not try it.
@@ -130,24 +129,7 @@ STEP has it (true when the STEP was exported from that document); otherwise it o
 document under the name given, and `r['reused']` says which. Later, `loader.status('<abs run dir>/fusion/status.json')` once per call. Do not write \
 other CAM code; the loader and the parameter fixes below are the only supported ways.
 
-Feature planning is the name for this, and the one to use with the person ("feature planning", \
-"show me the features / the plan", "do not load toolpaths yet", "let me pick a feature", pointing \
-at part of a face and saying how to machine it). It works on the plan alone:
-  1. `plan <part> --plan-only` (analyze first if the part has no out/<part>/part.json; never ask \
-the person for a plan, make one).
-  2. Show it in a loader script: `r = loader.region_overlay('<abs part dir>', \
-'<abs run dir>/fusion/overlay.json', '<abs run dir>')`, one pickable body per region, coloured by \
-feature (grey: uncut). Add `by='direction'` to colour by the setup and direction each is cut \
-from, or `by='type'`; add `unit='face'` (one body per face of the part, its split regions \
-together) or `unit='feature'` (one body per machined feature) when the person thinks in faces or \
-features, or says the regions look too broken up; the default is one body per region. Calling it \
-again replaces it. Showing a plan switches Fusion to the Design workspace, where a click picks \
-one body; in Manufacture a click takes the whole overlay. Report regions, uncut regions and, for \
-direction or type, `r['legend']`.
-  3. The person picks bodies and says what they want. A pick arrives in the Fusion context by \
-name: "region N <feature>", "face F regions 4, 6 ..." or "<feature> regions 0, 3". The regions \
-named are what it holds (where the name gives only a count, find the body in overlay.json); N is \
-the region index. Edit the plan's own spec as the quoting planner does, with `spec`, never by \
+Edit the plan's own spec as the quoting planner does, with `spec`, never by \
 looking for a part feature that matches the pick and never by hand-writing the JSON:
        spec <part> --feature auto R1 R2 ...    one feature of exactly those regions ("group these", "make this one feature"), in the setup that machines most of them; a setup number in place of auto puts it there ("from that side", "in setup 1")
        spec <part> --add-setup X Y Z           a setup from a new side (`directions --add` first if the part does not list it)
@@ -157,18 +139,6 @@ looking for a part feature that matches the pick and never by hand-writing the J
 --overrides <that file>`, show again, and say what the picked regions are now and what became of \
 the features they came from. A refusal ("refused_plan_spec ... reads as no feature") means those \
 regions do not make a feature from that side: say so, do not retry the same edit.
-  4. When they say go ahead: `toolpaths <part>`, then load as usual. Each load also builds the \
-overlay, hidden: `loader.show_overlay(True)` shows it, False hides it.
-
-Colouring the part by feature ("colour by feature", "show how Toolpath reads the part"): in a \
-script like the one above, `r = loader.color_features('<abs part dir>', '<abs run dir>', \
-'<abs run dir>/fusion/colors.json')`; run `mesh <part>` first if out/<part>/mesh.stl is missing. \
-Every machined feature gets its own colour, so two pockets differ; `by='type'` gives one colour \
-per feature type and `by='direction'` one per setup direction. A plan-only run is enough. Print and report `r['features_by_type']`, `r['colors']` and \
-`r['uncut_faces']`, never the whole legend. It can take a minute or two on a large part: if the \
-call times out, wait and read colors.json, do not call again. To name a feature ("pocket 3", \
-its tag, direction, setup and regions) search colors.json. `loader.clear_colors()` undoes it. Do \
-not match faces to regions or build colours yourself; the toolpath-feature-planning skill has the rest.
 
 Fixing warnings, after every load and without being asked, is one command:
   python3 {kit_root}/fusion_run.py check <abs run dir>
@@ -421,9 +391,8 @@ def _entity_line(entity: object) -> str:
             f"normal {_numbers(entity.get('normal'))}, centroid {_numbers(entity.get('centroid_mm'))} mm, "
             f"bounding box {_numbers(low)} to {_numbers(high)} mm{body}"
         )
-    if kind in ("region", "mesh body"):
-        picked = " (picked on Toolpath's overlay)" if kind == "region" else ""
-        return f"- {clean(entity.get('name'))}{picked}"
+    if kind == "mesh body":
+        return f"- {clean(entity.get('name'))}"
     if kind in ("operation", "setup"):
         strategy = f", strategy {clean(entity['strategy'])}" if entity.get("strategy") else ""
         return f"- {kind}: {clean(entity.get('name'))}{strategy}"

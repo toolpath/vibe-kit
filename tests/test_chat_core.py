@@ -177,12 +177,7 @@ class Environment(unittest.TestCase):
         self.assertIn('"additionalDirections"', rules)
         self.assertIn("Fixing warnings", rules)
         self.assertIn("fusion_run.py check", rules)
-        self.assertIn("color_features", rules)
-        self.assertIn("show_overlay(True)", rules)
-        self.assertIn("Feature planning is the name", rules)
         self.assertIn("--plan-only", rules)
-        self.assertIn("by='direction'", rules)
-        self.assertIn("unit='face'", rules)
         self.assertIn("spec <part> --feature auto", rules)
         self.assertIn("directions <part> --add", rules)
 
@@ -248,8 +243,6 @@ class Context(unittest.TestCase):
         text = chat_core.with_context("why?", {"document": "d", "workspace": "Manufacture", "units": "mm",
                                                "selection": [{"type": "operation", "name": "Face1", "strategy": "face"}]})
         self.assertIn("- operation: Face1, strategy face", text)
-        picked = chat_core._entity_line({"type": "region", "name": "region 212 pocket 3"})
-        self.assertEqual(picked, "- region 212 pocket 3 (picked on Toolpath's overlay)")
         self.assertEqual(chat_core._entity_line({"type": "mesh body", "name": "Scan"}), "- Scan")
 
     def test_nothing(self):
