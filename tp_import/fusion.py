@@ -207,41 +207,42 @@ def populate(
     # pass's geometry is drawn first, in the Design workspace, and the operations made after.
     app.userInterface.workspaces.itemById("FusionSolidEnvironment").activate()
     drawn_lathe = []
-    for setup_spec in lathe:
-        geometry = geometry_component(design, setup_spec["name"])
-        actions = [
-            drawn(
-                setup_spec, a, lambda: turning.translate(a, job.job, setup_spec),
-                job.job["tools"][a["tool"]]["name"], geometry,
-            )
-            for a in setup_spec["actions"]
-        ]
-        drawn_lathe.append((setup_spec, geometry, actions))
-    # Each Fusion milling setup, one hidden occurrence for it, and its export setups' passes drawn
-    # there, each in its export setup's WCS; with the lines of that WCS's tool orientation where
-    # it needs one, its heights then left WCS z (`orient`).
-    specs = dict(zip([i for i, s in enumerate(job.job["setups"]) if plan.is_milling(s)], milling))
     drawn_milling = []
-    for group in plan.fusion_setups(job.job["setups"], holds):
-        geometry = None
-        members = []
-        for index in group["members"]:
-            setup, setup_spec, elsewhere = place_setup(specs[index], stated or [])
-            if geometry is None:
-                geometry = geometry_component(design, group["name"] or setup_spec["name"])
-            oriented = index in group["oriented"] and editable != "off"
-            drawn_passes = [
+    with SketchBatch():
+        for setup_spec in lathe:
+            geometry = geometry_component(design, setup_spec["name"])
+            actions = [
                 drawn(
-                    setup_spec, dict(p, references={}) if oriented else p,
-                    lambda: operations.translate(p, setup_spec["wcs"]), p["tool_name"], geometry,
+                    setup_spec, a, lambda: turning.translate(a, job.job, setup_spec),
+                    job.job["tools"][a["tool"]]["name"], geometry,
                 )
-                for p in setup_spec["passes"]
+                for a in setup_spec["actions"]
             ]
-            lines = None
-            if oriented:
-                lines = axis_lines(geometry, setup_spec["wcs"], f"{setup_spec['name']} tool orientation")
-            members.append((index, setup_spec, elsewhere, drawn_passes, lines))
-        drawn_milling.append((setup, group, geometry, members))
+            drawn_lathe.append((setup_spec, geometry, actions))
+        # Each Fusion milling setup, one hidden occurrence for it, and its export setups' passes drawn
+        # there, each in its export setup's WCS; with the lines of that WCS's tool orientation where
+        # it needs one, its heights then left WCS z (`orient`).
+        specs = dict(zip([i for i, s in enumerate(job.job["setups"]) if plan.is_milling(s)], milling))
+        for group in plan.fusion_setups(job.job["setups"], holds):
+            geometry = None
+            members = []
+            for index in group["members"]:
+                setup, setup_spec, elsewhere = place_setup(specs[index], stated or [])
+                if geometry is None:
+                    geometry = geometry_component(design, group["name"] or setup_spec["name"])
+                oriented = index in group["oriented"] and editable != "off"
+                drawn_passes = [
+                    drawn(
+                        setup_spec, dict(p, references={}) if oriented else p,
+                        lambda: operations.translate(p, setup_spec["wcs"]), p["tool_name"], geometry,
+                    )
+                    for p in setup_spec["passes"]
+                ]
+                lines = None
+                if oriented:
+                    lines = axis_lines(geometry, setup_spec["wcs"], f"{setup_spec['name']} tool orientation")
+                members.append((index, setup_spec, elsewhere, drawn_passes, lines))
+            drawn_milling.append((setup, group, geometry, members))
 
     app.userInterface.workspaces.itemById("CAMEnvironment").activate()
     cam = cam_of(design)
@@ -642,12 +643,71 @@ def part_faces(part, p, tolerance=FACE_TOL_MM):
     return [f for f in found if f.body.entityToken in tokens]
 
 
+class SketchBatch:
+    """Helper sketches drawn into one base feature per component while a batch is open.
+
+    In a parametric design each sketch added the plain way is a timeline feature, and Fusion sorts
+    the timeline again for every one: 480 sketches of 20 lines took 43 s that way and 28 s inside
+    base features, and a 149-pass import halved (2706.1.14). A base feature takes sketches only
+    while it is being edited, and one edit at a time, so the batch keeps one open, moves it when
+    the component changes, and `pause` closes it for work that needs none open. A direct design
+    has no timeline: there the batch does nothing.
+    """
+
+    current = None  # the open batch, or None
+
+    def __init__(self):
+        self.features = {}  # component entity token -> its base feature
+        self.editing = None
+
+    def __enter__(self):
+        SketchBatch.current = self
+        return self
+
+    def __exit__(self, *_):
+        self.pause()
+        SketchBatch.current = None
+
+    def pause(self):
+        if self.editing is not None:
+            self.editing.finishEdit()
+            self.editing = None
+
+    def sketch(self, component):
+        """A new sketch on the component's XY plane, inside its base feature."""
+        token = component.entityToken
+        feature = self.features.get(token)
+        if feature is None or feature is not self.editing:
+            self.pause()
+            if feature is None:
+                feature = self.features[token] = component.features.baseFeatures.add()
+            feature.startEdit()
+            self.editing = feature
+        return component.sketches.addToBaseOrFormFeature(component.xYConstructionPlane, feature, False)
+
+
+def new_sketch(component):
+    """A sketch on the component's XY plane: in the open batch's base feature where the design has a
+    timeline, else added the plain way."""
+    batch = SketchBatch.current
+    if batch is not None and component.parentDesign.designType == adsk.fusion.DesignTypes.ParametricDesignType:
+        return batch.sketch(component)
+    return component.sketches.add(component.xYConstructionPlane)
+
+
+def pause_sketch_batch():
+    """Close the open batch's base feature edit, before work that needs none open."""
+    if SketchBatch.current is not None:
+        SketchBatch.current.pause()
+
+
 def geometry_component(design, setup_name):
     """A hidden occurrence holding one setup's helper geometry, in part coordinates.
 
     Its entities are selected through `in_context`, since a CAM selection wants
     them as the root assembly sees them.
     """
+    pause_sketch_batch()
     occ = design.rootComponent.occurrences.addNewComponent(adsk.core.Matrix3D.create())
     occ.component.name = f"{GEOMETRY_PREFIX}{setup_name}"
     occ.isLightBulbOn = False
@@ -666,7 +726,7 @@ class Sketcher:
     """
 
     def __init__(self, component, name):
-        self.sketch = component.sketches.add(component.xYConstructionPlane)
+        self.sketch = new_sketch(component)
         self.sketch.name = name
         self.sketch.isComputeDeferred = True
 
@@ -982,6 +1042,7 @@ def add_body(component, body):
     the feature's edit finishes."""
     if component.parentDesign.designType == adsk.fusion.DesignTypes.DirectDesignType:
         return component.bRepBodies.add(body)
+    pause_sketch_batch()
     feature = component.features.baseFeatures.add()
     feature.startEdit()
     try:
@@ -1090,18 +1151,27 @@ def prepare(spec, translate, tools, tool_name, geometry):
         return [], str(e)
     drawn = []
     sketches = geometry.component.sketches
+    # A pass's operations often select the one thing: a floor pass is a flat per level, each within
+    # the pass's one outline (`operations.floor_windows`). It is drawn once and each selects it:
+    # drawn per operation, a 21-level floor pass drew its 13 contours 273 times, and four such
+    # passes were 12,000 of an import's 15,000 sketch curves (2706.1.14).
+    shared = {}
     for fop in fusion_ops:
         restated = operations.restate_heights(fop.optional, spec.get("references", {}))
         before = sketches.count
+        key = id(fop.selection)
         try:
-            selection = draw(fop.selection, geometry, fop.name, spec.get("arc_fit_tolerance"))
+            selection = shared[key] if key in shared else draw(
+                fop.selection, geometry, fop.name, spec.get("arc_fit_tolerance")
+            )
             points = height_points(restated, geometry, fop.name)
         except Exception as e:
-            # What it drew goes with it.
+            # What it drew goes with it; what an earlier operation drew, and others select, stays.
             for i in reversed(range(before, sketches.count)):
                 sketches.item(i).deleteMe()
             drawn.append(Drawn(fop, restated, None, {}, refusal(e)))
             continue
+        shared[key] = selection
         drawn.append(Drawn(fop, restated, selection, points))
     return drawn, None
 
