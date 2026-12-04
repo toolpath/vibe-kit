@@ -42,7 +42,8 @@ def foreign_design(part_name, active, native, linked):
     if linked:
         return (
             f"'{part_name}' is in the linked design '{native[1]}', not in '{active[1]}'. Copy it into this "
-            "design first (loader.export_step and loader.load do not write into a linked design)."
+            "design first (loader.export_step and loader.load do not write into a linked design): pass "
+            "local_copy=True to copy it into this design."
         )
     return (
         f"'{part_name}' is in the document '{native[1]}', not in the active document '{active[1]}'. "
@@ -137,6 +138,17 @@ def resolve_part(segments, root, children, bodies):
         raise ValueError(f"{SEPARATOR.join(path)} holds {len(solids)} solid bodies: name one, as "
                          f"'{SEPARATOR.join(path)}/<body>' ({', '.join(b.name for b in solids[:MAX_CHOICES])})")
     return solids[0]
+
+
+def find_occurrence(segments, root, children):
+    """The occurrence a part path's `segments` name, every segment an occurrence, each a child of
+    the one before; None where the path does not end at one."""
+    node = root
+    for segment in segments:
+        node = next((c for c in children(node) if c.name == segment), None)
+        if node is None:
+            return None
+    return node
 
 
 def part_path(occurrence, body_name=None):

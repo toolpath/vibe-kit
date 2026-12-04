@@ -894,6 +894,7 @@ def fusion_setups(setups, holds):
 
 
 def direction_name(direction):
+    # A true minus: this names setups shown in Fusion; the engine's CLI JSON uses ASCII (`engine/region_mesh.direction_name`).
     axes = "XYZ"
     for i, c in enumerate(direction):
         if abs(abs(c) - 1.0) < 1e-9:

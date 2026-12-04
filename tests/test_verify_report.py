@@ -4,6 +4,8 @@ actions without a toolpath."""
 
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -138,6 +140,55 @@ class NoToolpath(unittest.TestCase):
                   "left_at_stock": [], "shank_hits": [], "not_checked": []}
         [f] = report.surface_findings(result, "toolpath", {}, {}, {7: ["0 Finish"]})
         self.assertEqual((f["check"], f["operation"]), ("unmachined", "0 Finish"))
+
+
+
+class FusionStatus(unittest.TestCase):
+    def test_every_operation_but_a_note_or_a_suppressed_one_is_held_to_its_toolpath(self):
+        ops = [{"name": n, "strategy": "face", **flags} for n, flags in (
+            ("1 Face", {}), ("2 (note)", {"strategy": "manual"}), ("3 Off", {"isSuppressed": True}),
+            ("4 (MW)", {"isProtected": True}),
+            ("5 (MW)", {"isProtected": True, "hasToolpath": True, "isToolpathValid": True, "hasError": True,
+                        "error": "bad"}))]
+        found = report.import_findings(None, {"operations": ops}, None)
+        self.assertEqual([(f["operation"], f["detail"]) for f in found],
+                         [("1 Face", "no valid toolpath"), ("4 (MW)", "no valid toolpath"), ("5 (MW)", "hasError; bad")])
+
+
+KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ENTRY = os.path.join(KIT, "verify_report.py")
+
+
+class FromAnyDirectory(unittest.TestCase):
+    """`verify_report.py` runs from the person's project, with no PYTHONPATH."""
+
+    def run_entry(self, *args, code=None):
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        command = [sys.executable, "-c", code, ENTRY, *args] if code else [sys.executable, ENTRY, *args]
+        return subprocess.run(command, cwd=tempfile.mkdtemp(), env=env, capture_output=True, text=True)
+
+    def test_it_runs_from_another_directory(self):
+        done = self.run_entry("--help")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("run_dir", done.stdout)
+
+    def test_a_missing_package_is_one_line_saying_how_to_install(self):
+        # As the script runs, its folder first on the path, but with trimesh not found.
+        hide = ("import importlib.util as u, os, runpy, sys; real = u.find_spec; "
+                "u.find_spec = lambda n, *a: None if n == 'trimesh' else real(n, *a); "
+                "sys.path.insert(0, os.path.dirname(sys.argv[1])); runpy.run_path(sys.argv[1], run_name='__main__')")
+        done = self.run_entry("x", code=hide)
+        self.assertEqual(done.returncode, 2)
+        self.assertEqual(done.stderr, f"verify needs trimesh, not installed for this Python: "
+                                      f"pip install -r {os.path.join(KIT, 'requirements.txt')}\n")
+        # the module's own entry says the same; importing the package does not stop
+        as_module = hide.replace("runpy.run_path(sys.argv[1], run_name='__main__')",
+                                 "runpy.run_module('verify.report', run_name='__main__')")
+        done = self.run_entry("x", code=as_module)
+        self.assertEqual((done.returncode, done.stderr.startswith("verify needs trimesh")), (2, True))
+        done = self.run_entry(code=hide.replace("runpy.run_path(sys.argv[1], run_name='__main__')",
+                                                "import verify; print('imported')"))
+        self.assertEqual((done.returncode, done.stdout), (0, "imported\n"), done.stderr)
 
 
 if __name__ == "__main__":

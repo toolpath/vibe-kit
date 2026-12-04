@@ -121,22 +121,14 @@ def operations_of(setup):
 
 
 class Statements(unittest.TestCase):
-    def test_a_setup_states_its_wcs_in_part_mm_and_its_z_as_its_direction(self):
+    def test_a_setup_reads_its_wcs_in_part_mm(self):
         design = new_design(self)
         body = box(design.rootComponent, *BLOCK_CM)
         wcs = {"origin": [10.0, 5.0, 20.0], "x_axis": [0.0, 1.0, 0.0], "z_axis": [0.0, 0.0, -1.0]}
-        setup = setup_on(design, [body], wcs, name="Op2 bottom")
-        stated = fusion.setup_statement(setup)
-        self.assertEqual((stated["id"], stated["name"]), (setup.operationId, "Op2 bottom"))
+        frame = fusion.setup_frame(setup_on(design, [body], wcs, name="Op2 bottom"))
         for key in ("origin", "x_axis", "z_axis"):
-            for a, e in zip(stated["wcs"][key], wcs[key]):
-                self.assertAlmostEqual(a, e, delta=TOL, msg=f"{key}: {stated['wcs'][key]} != {wcs[key]}")
-        self.assertEqual(stated["direction"], stated["wcs"]["z_axis"])
-        self.assertEqual(fusion.find_setup(design, stated).name, "Op2 bottom")
-        # Gone, the setup is found by its name, as one an import made again in its place is.
-        renamed = dict(stated, id=stated["id"] + 1000)
-        self.assertEqual(fusion.find_setup(design, renamed).operationId, setup.operationId)
-        self.assertIsNone(fusion.find_setup(design, dict(renamed, name="Op9")))
+            for a, e in zip(frame[key], wcs[key]):
+                self.assertAlmostEqual(a, e, delta=TOL, msg=f"{key}: {frame[key]} != {wcs[key]}")
 
     def test_a_body_states_its_milling_setups_in_browser_order(self):
         design = new_design(self)

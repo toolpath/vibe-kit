@@ -117,5 +117,75 @@ class LibraryToolsFor(unittest.TestCase):
         self.assertEqual(loader.library_report(export, None, None), {})
 
 
+class Progress(unittest.TestCase):
+    def test_at_most_once_a_second_and_always_the_last_step(self):
+        record = loader.progress_record(3, 10, "Making 1 +Z, 3 Pocket", 1000.0, None)
+        self.assertEqual({k: record[k] for k in ("done", "total", "on")}, {"done": 3, "total": 10, "on": "Making 1 +Z, 3 Pocket"})
+        self.assertRegex(record["updated"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$")
+        self.assertIsNone(loader.progress_record(4, 10, "x", 1000.5, 1000.0))
+        self.assertIsNotNone(loader.progress_record(5, 10, "x", 1001.0, 1000.0))
+        self.assertIsNotNone(loader.progress_record(10, 10, "x", 1000.1, 1000.0))
+
+    def test_the_file_is_replaced_whole_and_throttled(self):
+        folder = tempfile.mkdtemp()
+        report = loader.progress_writer(os.path.join(folder, "fusion", "import.json"))
+        path = os.path.join(folder, "fusion", "progress.json")
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["on"], "Starting")  # written as soon as it is made
+        for done in range(1, 4):
+            report(done, 5, f"step {done}")
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["on"], "Starting")  # the steps within the second
+        report(5, 5, "last")
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["on"], "last")
+        self.assertEqual(os.listdir(os.path.dirname(path)), ["progress.json"])
+
+    def test_every_result_is_written_whole_through_a_file_beside_it(self):
+        path = os.path.join(tempfile.mkdtemp(), "fusion", "status.json")
+        replaced = []
+        real = os.replace
+        with mock.patch.object(loader.os, "replace", lambda a, b: (replaced.append((a, b)), real(a, b))):
+            self.assertEqual(loader.write(path, {"operations": ["−Z"]}), {"operations": ["−Z"]})
+        [(tmp, target)] = replaced
+        self.assertEqual((os.path.dirname(tmp), target), (os.path.dirname(path), path))
+        self.assertTrue(os.path.basename(tmp).startswith("status.json.") and tmp.endswith(".tmp"), tmp)
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"operations": ["−Z"]})
+        self.assertEqual(os.listdir(os.path.dirname(path)), ["status.json"])
+
+    def test_a_held_result_is_replaced_after_a_retry_and_a_failed_write_leaves_no_temp_file(self):
+        path = os.path.join(tempfile.mkdtemp(), "status.json")
+        real, tries = os.replace, []
+
+        def held(a, b, times):
+            tries.append(a)
+            if len(tries) <= times:
+                raise PermissionError("held by a reader")
+            return real(a, b)
+        with mock.patch.object(loader, "REPLACE_WAIT_S", 0):
+            with mock.patch.object(loader.os, "replace", lambda a, b: held(a, b, 2)):
+                loader.write(path, {"a": 1})
+            self.assertEqual(len(tries), 3)
+            self.assertEqual(len(set(tries)), 1)  # one temp file, tried again
+            tries.clear()
+            with mock.patch.object(loader.os, "replace", lambda a, b: held(a, b, loader.REPLACE_TRIES)):
+                with self.assertRaises(PermissionError):
+                    loader.write(path, {"a": 2})
+            self.assertEqual(len(tries), loader.REPLACE_TRIES)
+        with mock.patch.object(loader.json, "dump", mock.Mock(side_effect=ValueError("no"))):
+            with self.assertRaises(ValueError):
+                loader.write(path, {"a": 3})
+        self.assertEqual(os.listdir(os.path.dirname(path)), ["status.json"])
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"a": 1})
+
+    def test_a_write_that_fails_does_not_stop_the_load(self):
+        folder = tempfile.mkdtemp()
+        with open(os.path.join(folder, "fusion"), "w") as f:
+            f.write("a file where the folder would be")
+        loader.progress_writer(os.path.join(folder, "fusion", "import.json"))(1, 1, "x")
+
+
 if __name__ == "__main__":
     unittest.main()

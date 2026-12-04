@@ -14,6 +14,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -53,9 +54,9 @@ def text_result(text, is_error=False):
 class FakeServer:
     """An MCP server on an ephemeral port. It records every request and answers `tools/list` with
     `tools` and `tools/call` with `call(body)`'s result; `call` may also sleep or return "drop" to
-    close the connection unanswered. `sse` answers as one server-sent event."""
+    close the connection unanswered. `sse` answers as one server-sent event. `port` 0 is any free one."""
 
-    def __init__(self, tools, call=None, sse=False, session="sid-1"):
+    def __init__(self, tools, call=None, sse=False, session="sid-1", port=0):
         self.tools, self.sse, self.session = tools, sse, session
         self.call = call or (lambda body: text_result("ok"))
         self.requests = []
@@ -100,7 +101,7 @@ class FakeServer:
                 except OSError:
                     pass  # the client gave up waiting
 
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
         self.server.handle_error = lambda *args: None  # a dropped connection is the point of some tests
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}/mcp"
         threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
@@ -317,7 +318,7 @@ class NeverTwice(Case):
             return text_result("late")
         server = self.server(ESSENTIALS_TOOLS, slow)
         outcome = self.fusion(server.url).run("x", timeout=0.2)
-        self.assertEqual(outcome, ft.Outcome(False, ft.TIMED_OUT.format(0.2), "essentials", True))
+        self.assertEqual(outcome._replace(error=""), ft.Outcome(False, ft.TIMED_OUT.format(0.2), "essentials", True))
         time.sleep(0.6)
         self.assertEqual(len(server.calls()), 1)
 
@@ -325,10 +326,33 @@ class NeverTwice(Case):
         answers = iter(["drop", text_result("ok")])
         server = self.server(ESSENTIALS_TOOLS, lambda body: next(answers))
         fusion = self.fusion(server.url)
-        self.assertEqual(fusion.run("x"), ft.Outcome(False, ft.DROPPED, "essentials", True))
+        outcome = fusion.run("x")
+        self.assertEqual(outcome._replace(error=""), ft.Outcome(False, ft.DROPPED, "essentials", True))
+        self.assertEqual(outcome.error, "RemoteDisconnected('Remote end closed connection without response')")
         self.assertEqual(server.methods(), ["initialize", "notifications/initialized", "tools/list", "tools/call"])
         self.assertEqual(fusion.run("x"), ft.Outcome(True, "ok", "essentials"))
         self.assertEqual(server.methods()[4:], ["initialize", "notifications/initialized", "tools/list", "tools/call"])
+
+    def test_after_a_timeout_the_server_found_is_kept(self):
+        def slow(body):
+            time.sleep(0.6 if "slow" in body["params"]["arguments"]["script"] else 0)
+            return text_result("ok")
+        server = self.server(ESSENTIALS_TOOLS, slow)
+        fusion = self.fusion(server.url)
+        self.assertTrue(fusion.run("slow", timeout=0.2).unanswered)
+        self.assertIsNotNone(fusion.backend)
+        self.assertEqual(fusion.run("x"), ft.Outcome(True, "ok", "essentials"))
+        self.assertEqual(server.methods(), ["initialize", "notifications/initialized", "tools/list",
+                                            "tools/call", "tools/call"])
+
+    def test_a_refused_connection_looks_again_on_the_next_call(self):
+        server = FakeServer(ESSENTIALS_TOOLS, essentials_call)
+        fusion = self.fusion(server.url)
+        self.assertTrue(fusion.run("x").ok)
+        server.close()
+        outcome = fusion.run("x")
+        self.assertEqual((outcome.ok, outcome.unanswered, fusion.backend), (False, False, None))
+        self.assertEqual(fusion.run("x"), ft.Outcome(False, ft.NOT_FOUND, ""))
 
     def test_a_handshake_that_times_out_is_not_unanswered(self):
         self.short_probes()
@@ -342,6 +366,67 @@ class NeverTwice(Case):
         self.assertEqual(ft.TIMED_OUT.format(ft.CALL_S),
                          "Fusion did not answer within 180 s. It may be busy or have a dialog open: ask the person "
                          "to check Fusion, and do not retry this call.")
+
+
+class AutodeskTools(Case):
+    def test_on_autodesks_server_calls_and_replies_pass_unchanged(self):
+        answer = {"content": [{"type": "text", "text": "anything"}], "isError": True, "more": [1]}
+        server = self.server(AUTODESK_TOOLS, lambda body: dict(answer))
+        fusion = self.fusion(server.url)
+        self.assertTrue(fusion.is_autodesk())
+        arguments = {"featureType": "script", "object": {"script": "def run(_context: str):\n  pass\n"}}
+        self.assertEqual(fusion.call_tool("fusion_mcp_execute", arguments), answer)
+        self.assertEqual(fusion.call_tool("fusion_mcp_update", {"undo": 1}), answer)
+        # the script as it was, no readOnly added
+        self.assertEqual(server.calls(), [{"name": "fusion_mcp_execute", "arguments": arguments},
+                                          {"name": "fusion_mcp_update", "arguments": {"undo": 1}}])
+        self.assertEqual(fusion.tools(), [{"name": n, "inputSchema": {}} for n in AUTODESK_TOOLS])
+
+    def test_a_failure_is_a_worded_tool_error_and_not_sent_again(self):
+        server = self.server(AUTODESK_TOOLS, lambda body: "drop")
+        fusion = self.fusion(server.url)
+        self.assertEqual(fusion.call_tool("fusion_mcp_execute", {}), ft.tool_result(ft.DROPPED, True))
+        self.assertEqual(len(server.calls()), 1)
+
+    def test_on_other_servers_they_are_emulated(self):
+        server = self.server(ESSENTIALS_TOOLS, essentials_call)
+        fusion = self.fusion(server.url)
+        self.assertFalse(fusion.is_autodesk())
+        self.assertEqual(fusion.tools(), ft.TOOLS)
+        self.assertEqual([t["name"] for t in ft.TOOLS], AUTODESK_TOOLS)
+        self.assertEqual(fusion.call_tool("fusion_mcp_execute", {"featureType": "script",
+                                                                 "object": {"script": "print(1)", "readOnly": True}}),
+                         ft.tool_result("ok\n", False))
+        self.assertEqual(fusion.call_tool("fusion_mcp_execute", {"featureType": "script", "object": {"script": "boom"}}),
+                         ft.tool_result("Traceback (most recent call last):\nValueError: boom", True))
+        self.assertEqual(server.calls(), [
+            {"name": "sys_execute_script", "arguments": {"script": "print(1)", "read_only": True}},
+            {"name": "sys_execute_script", "arguments": {"script": "boom", "read_only": False}}])
+        self.assertEqual(fusion.call_tool("fusion_mcp_update", {}), ft.tool_result(ft.NOT_AVAILABLE, True))
+        self.assertEqual(len(server.calls()), 2)
+
+    def test_with_no_server_a_call_says_so(self):
+        fusion = self.fusion(f"http://127.0.0.1:{free_port()}/mcp")
+        self.assertFalse(fusion.is_autodesk())
+        self.assertEqual(fusion.tools(), ft.TOOLS)
+        self.assertEqual(fusion.call_tool("fusion_mcp_read", {}), ft.tool_result(ft.NOT_FOUND, True))
+
+    def test_a_call_looks_for_fusion_once(self):
+        server = self.server(["something_else"])
+        fusion = self.fusion(server.url)
+        for name in ("fusion_mcp_execute", "fusion_mcp_read"):
+            arguments = {"featureType": "script", "object": {"script": "print(1)"}}
+            self.assertEqual(fusion.call_tool(name, arguments), ft.tool_result(ft.NOT_FOUND, True))
+        self.assertEqual(server.methods().count("initialize"), 2)  # one per call
+
+    def test_an_autodesk_reply_with_no_result_is_a_tool_error(self):
+        server = self.server(AUTODESK_TOOLS, lambda body: {})
+        fusion = self.fusion(server.url)
+        self.assertEqual(fusion.call_tool("fusion_mcp_execute", {}), ft.tool_result(ft.NO_RESULT, True))
+
+    def test_the_not_found_sentence_names_each_server(self):
+        for words in ("Preferences > General > API", "Fusion-Essentials add-in", "'Allow AI scripts'", "CAM Kit server"):
+            self.assertIn(words, ft.NOT_FOUND)
 
 
 class PlainRun(unittest.TestCase):
@@ -682,7 +767,7 @@ class AgainstAFakeBridge(unittest.TestCase):
     def test_a_timeout_is_not_sent_again(self):
         self.bridge.delay = 0.6
         outcome = self.fusion.run("print(1)", True, timeout=0.2)
-        self.assertEqual(outcome, ft.Outcome(False, ft.TIMED_OUT.format(0.2), "camkit", True))
+        self.assertEqual(outcome._replace(error=""), ft.Outcome(False, ft.TIMED_OUT.format(0.2), "camkit", True))
         time.sleep(0.6)
         self.assertEqual(len(self.bridge.calls()), 1)
 
@@ -690,7 +775,7 @@ class AgainstAFakeBridge(unittest.TestCase):
     def test_a_timeout_reading_the_document_is_not_unanswered(self):
         self.bridge.context_delay = 0.6
         outcome = self.fusion.run("print(1)", timeout=0.2)
-        self.assertEqual(outcome, ft.Outcome(False, ft.TIMED_OUT.format(0.2), "camkit", False))
+        self.assertEqual(outcome._replace(error=""), ft.Outcome(False, ft.TIMED_OUT.format(0.2), "camkit", False))
         self.assertEqual([c["params"]["name"] for c in self.bridge.calls()], ["kit_context"])
 
 
@@ -700,6 +785,14 @@ class BridgeServerError(unittest.TestCase):
         outcome = backend.outcome({"error": {"code": -1, "message": "no"}})
         self.assertEqual(outcome, ft.Outcome(False, 'The Toolpath add-in answered with an error: '
                                                     '{"code": -1, "message": "no"}', "camkit"))
+
+
+class FailureRecord(unittest.TestCase):
+    def test_the_exception_and_its_reason_trimmed(self):
+        refused = urllib.error.URLError(ConnectionRefusedError(61, "Connection refused"))
+        self.assertEqual(ft.failure(refused), "URLError(ConnectionRefusedError(61, 'Connection refused')) "
+                                              "reason=ConnectionRefusedError(61, 'Connection refused')")
+        self.assertEqual(len(ft.failure(OSError("x" * 500))), 300)
 
 
 if __name__ == "__main__":

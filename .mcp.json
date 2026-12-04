@@ -1,5 +1,5 @@
 {
   "mcpServers": {
-    "fusion": { "type": "http", "url": "http://127.0.0.1:27182/mcp" }
+    "fusion": { "command": "python3", "args": ["-B", "${CLAUDE_PLUGIN_ROOT}/fusion_mcp.py"] }
   }
 }
