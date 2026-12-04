@@ -70,6 +70,10 @@ plan as it stands. `summary` says which kind a run is (`toolpaths`).
    machining time even when the request states it, so add `toolChanges × seconds per change`
    yourself and say that you did.
 
+`sameToolRuns`, when present, lists long runs of back-to-back actions with one tool; such a run can
+often be one or two Fusion operations (a 3D Adaptive rough and a Flat or contour finish): use your
+judgement on whether to say so, offer it, or do it.
+
 ## Changing a plan
 
 An overrides file is a JSON object merged over `engine/defaults.json`. The full set of recipes,
