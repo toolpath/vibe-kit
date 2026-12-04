@@ -60,8 +60,6 @@ EXIT_GRACE_S = 5.0
 # After Stop's SIGINT, the turn gets this long to end before SIGTERM; SIGKILL follows SIGTERM after KILL_S.
 STOP_GRACE_S = 5.0
 KILL_S = 2.0
-# Whether this build can run the CAM Kit server; until it can, the settings screen shows the switch disabled.
-CAMKIT_SERVER = False
 STOP_FIRST = "Stop the running turn before changing settings."
 # On Windows there are no process groups: every signal is terminate, but the last kill.
 SIGNALS = {"int": signal.SIGINT, "term": signal.SIGTERM, "kill": getattr(signal, "SIGKILL", signal.SIGTERM)}
@@ -421,14 +419,20 @@ def send(data):
         return {"error": chat_core.unknown_agent(found)}
     if not found.kit_root:
         return {"error": "The vibe kit was not found. Set `kit_root` in ~/.toolpath/chat.json."}
+    try:
+        fusion_run = chat_core.kit_module(found.kit_root, "fusion_run")
+    except Exception as e:
+        return {"error": f"The vibe kit at {found.kit_root} could not be loaded: {e}"}
     if session_backend != found.backend:
         session_id, session_backend = None, found.backend
     message = chat_core.with_context(text, fusion_context())
     turn = Turn(
-        chat_core.command(found, session_id), chat_core.environment(found, os.environ),
+        chat_core.command(found, session_id, fusion_run), chat_core.environment(found, os.environ, fusion_run),
         os.path.expanduser(found.workdir), message, backend.parser(found),
     )
     threading.Thread(target=turn.run, daemon=True).start()
+    # The status dot follows the probe, not the agent: the kit's `fusion` server starts without Fusion.
+    threading.Thread(target=probe, args=(found,), daemon=True).start()
     # Set only now that nothing above can fail; the turn's `done` reaches Deliver after this
     # handler returns, both being on the main thread.
     current = turn
@@ -462,7 +466,7 @@ def settings_screen(data):
     saved = chat_core.load(SETTINGS)
     threading.Thread(target=check, args=(saved,), daemon=True).start()
     return {"values": {k: getattr(saved, k) for k in chat_core.FORM_FIELDS},
-            "capabilities": {"camkit_server": CAMKIT_SERVER}}
+            "capabilities": chat_core.CAPABILITIES}
 
 
 def check(saved: chat_core.Settings) -> None:
@@ -532,7 +536,7 @@ class Turn:
         post(batch)
 
     def failed(self, error: str) -> list[dict[str, Any]]:
-        return [{"kind": "done", "ok": False, "cost": None, "seconds": None, "turns": None, "error": error}]
+        return [chat_core.done_event(False, error)]
 
     def run(self) -> None:
         try:
@@ -553,7 +557,7 @@ class Turn:
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
             )
         except Exception as e:
-            self.end(self.failed(f"Could not start {self.parser.PROGRAM}: {e}"))
+            self.end(self.failed(f"Could not start {self.parser.program}: {e}"))
             return
         with self.lock:
             self.process = proc
@@ -573,7 +577,7 @@ class Turn:
             try:
                 batch = parser.feed(line)
             except Exception as e:
-                batch = [{"kind": "error", "message": f"Could not read a line of {parser.PROGRAM}'s output: {e}"}]
+                batch = [{"kind": "error", "message": f"Could not read a line of {parser.program}'s output: {e}"}]
             if not self.finished:
                 post([e for e in batch if e["kind"] != "done"])
             done = [e for e in batch if e["kind"] == "done"]

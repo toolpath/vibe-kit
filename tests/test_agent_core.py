@@ -67,8 +67,11 @@ class Command(unittest.TestCase):
         self.assertEqual(self.check(f'python {self.script} library "/a b/lib.json"'),
                          [PY, self.script, "library", "/a b/lib.json"])
         self.assertEqual(self.check("python3 -m verify.report out/p/run-2"), [PY, "-P", "-m", "verify.report", "out/p/run-2"])
+        report = os.path.join(self.kit, "verify_report.py")
+        self.assertEqual(self.check(f"python3 {report} out/p/run-2"), [PY, report, "out/p/run-2"])
         check = os.path.join(self.kit, "fusion_run.py")
         self.assertEqual(self.check(f"python3 {check} check /w/out/p/run-2"), [PY, check, "check", "/w/out/p/run-2"])
+        self.assertEqual(self.check(f"python3 {check} load /w/out/p/run-2")[2], "load")
         # the same file through another spelling of its path
         other_spelling = f"{self.kit}/engine/../engine/toolpath.py"
         self.assertEqual(self.check(f"python3 {other_spelling} summary p")[1], other_spelling)
@@ -94,26 +97,40 @@ class Command(unittest.TestCase):
             f"python3 {self.script} plan p ; rm -rf out", f"python3 {self.script} plan p && ls",
             f"python3 {self.script} plan p > out.txt", f"python3 {self.script} plan p 2>&1",
             f"python3 {self.script} plan p;ls", f"python3 {self.script} plan p ';'",
-            "python3 engine/toolpath.py plan p", f"python3 -u {self.script} plan p", 'python3 -m "verify.report',
+            "python3 loader.py", "python3 ../kit/loader.py", f"python3 -u {self.script} plan p",
+            'python3 -m "verify.report',
         ):
             with self.assertRaises(Refused, msg=command):
                 self.check(command)
 
-    def test_a_relative_script_is_refused_even_from_the_kit(self):
+    def test_a_script_relative_to_the_kit_root_runs_by_its_absolute_path(self):
+        """As the skills write them, wherever the command runs from; a planted file of the same
+        name in the working folder is never what runs."""
+        run = os.path.join(self.kit, "fusion_run.py")
         cwd = os.getcwd()
         try:
-            os.chdir(self.kit)
-            with self.assertRaises(Refused):
-                self.check("python3 engine/toolpath.py plan p")
+            os.chdir(self.tmp.name)
+            self.assertEqual(self.check("python3 fusion_run.py wait /w/out/p/run-2"), [PY, run, "wait", "/w/out/p/run-2"])
+            self.assertEqual(self.check("python3 engine/toolpath.py plan p"), [PY, self.script, "plan", "p"])
+            self.assertEqual(self.check("python3 ./engine/../engine/toolpath.py summary p")[1],
+                             os.path.join(self.kit, "./engine/../engine/toolpath.py"))
         finally:
             os.chdir(cwd)
 
-    def test_the_refusal_says_what_is_allowed(self):
+    def test_the_refusal_and_the_tool_say_what_is_allowed(self):
         with self.assertRaises(Refused) as caught:
             self.check("ls")
-        self.assertIn(f"python3 {self.script}", str(caught.exception))
-        self.assertIn("verify.report", str(caught.exception))
-        self.assertIn("time.sleep(N)", str(caught.exception))
+        said = str(caught.exception)
+        self.assertEqual(said, agent_core.allowed(self.kit))
+        for line in agent_core.command_lines(self.kit):
+            self.assertIn(line, said)
+        for script in agent_core.KIT_SCRIPTS:
+            self.assertIn(f"python3 {self.kit}/{script} ", said)
+        self.assertIn(f"N at most {agent_core.MAX_SLEEP_S}", said)
+        self.assertEqual(agent_core.KIT_SCRIPTS, ("engine/toolpath.py", "fusion_run.py", "verify_report.py"))
+        bash = agent_core.TOOLS[0]["toolSpec"]
+        self.assertEqual(bash["name"], "Bash")
+        self.assertIn(agent_core.allowed("<kit>"), bash["description"])
 
 
 class Path(unittest.TestCase):
@@ -204,7 +221,7 @@ class Stream(unittest.TestCase):
         parser = chat_core.StreamParser()
         events = [e for line in lines for e in parser.feed(json.dumps(line))]
         self.assertEqual(events, [
-            {"kind": "session", "id": "abc-123-def", "model": "us.openai.gpt-6.2-astra", "mcp": "connected"},
+            {"kind": "session", "id": "abc-123-def", "model": "us.openai.gpt-6.2-astra"},
             {"kind": "text", "delta": "Planning "},
             {"kind": "text", "delta": "now."},
             {"kind": "tool", "id": "call_1", "name": "Bash", "label": "Running the kit", "state": "start"},
@@ -282,7 +299,7 @@ class Progress(unittest.TestCase):
                 f.write("import sys\nfor i in (1, 2):\n    print(f'{i} of 2 operations generating', file=sys.stderr)\n"
                         "print('done')\nsys.exit(3)\n")
             agent = bedrock_agent.Agent(bedrock_agent.parse(["--model", "m", "--kit-root", kit, "--workdir", kit]))
-            agent.call_id = "call_1"
+            agent.call_id, agent.timeout_s = "call_1", 30
             lines = []
             with mock.patch.object(bedrock_agent, "emit", lines.append), mock.patch.object(bedrock_agent, "PROGRESS_S", 0):
                 text, ok = agent.bash({"command": f"python3 {kit}/engine/toolpath.py plan part"})
@@ -327,7 +344,7 @@ class BashEnds(unittest.TestCase):
     def run_bash(self, error):
         with tempfile.TemporaryDirectory() as kit:
             agent = bedrock_agent.Agent(bedrock_agent.parse(["--model", "m", "--kit-root", kit, "--workdir", kit]))
-            agent.call_id = "call_1"
+            agent.call_id, agent.timeout_s = "call_1", 960
             process, lines = FakeProcess(error), []
             with mock.patch.object(bedrock_agent, "emit", lines.append), \
                     mock.patch.object(bedrock_agent, "PROGRESS_S", 0), \
@@ -345,7 +362,12 @@ class BashEnds(unittest.TestCase):
     def test_timeout(self):
         text, ok = self.run_bash(bedrock_agent.subprocess.TimeoutExpired("x", 1))
         self.assertFalse(ok)
-        self.assertIn(f"(stopped after {bedrock_agent.BASH_TIMEOUT_S} s)", text)
+        self.assertIn("(stopped after 960 s)", text)
+
+    def test_a_command_outlasts_the_kits_longest_limit(self):
+        fusion_run = chat_core.kit_module(ROOT, "fusion_run")
+        self.assertEqual(chat_core.command_limit_s(fusion_run), fusion_run.LOAD_S + 60)
+        self.assertGreater(chat_core.command_limit_s(fusion_run), max(fusion_run.LOAD_S, fusion_run.WAIT_S))
 
     def test_stop(self):
         self.assertIsNone(self.run_bash(KeyboardInterrupt()))
@@ -364,6 +386,14 @@ class Fusion(unittest.TestCase):
             self.assertEqual(fusion.execute("def run(_context):\n    pass\n", None),
                              (fusion_transport.NOT_RUNNING, False))
 
+
+    def test_on_autodesks_server_an_error_is_in_the_transports_words(self):
+        server = FakeServer(AUTODESK_TOOLS, lambda body: {"error": {"code": -32602, "message": "Tool not found"}})
+        self.addCleanup(server.close)
+        with mock.patch.dict(os.environ, {"TOOLPATH_FUSION": "autodesk", "TOOLPATH_FUSION_URL": server.url}):
+            text, ok = bedrock_agent.Fusion(ROOT).execute("def run(_context):\n    pass\n", None)
+        self.assertEqual((text, ok), ("Fusion's built-in MCP server answered with an error: "
+                                      '{"code": -32602, "message": "Tool not found"}', False))
 
     def test_on_autodesks_server_the_model_gets_its_reply_as_it_is(self):
         """As on chat-original: the script as given, readOnly only when the model set it, Autodesk's
