@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Toolpath Chat</title>
+  <link rel="stylesheet" href="chat.css">
+</head>
+<body>
+  <header>
+    <h1>Toolpath Chat</h1>
+    <span id="dot" class="dot" role="img" aria-label="Fusion connection: not checked yet" title="Fusion connection: not checked yet"></span>
+  </header>
+  <section id="problems" class="problems" aria-live="polite" hidden></section>
+  <main id="messages" class="messages" aria-live="polite"></main>
+  <footer>
+    <div id="chips" class="chips" aria-label="Sent with your message"></div>
+    <label for="input" class="visually-hidden">Message</label>
+    <textarea id="input" rows="3" placeholder="Ask about this part, plan it, load it into Fusion…"></textarea>
+    <div class="row">
+      <button id="new" type="button">New conversation</button>
+      <span class="spacer"></span>
+      <button id="stop" type="button" hidden>Stop</button>
+      <button id="send" type="button" class="primary">Send</button>
+    </div>
+  </footer>
+  <script src="chat.js"></script>
+</body>
+</html>

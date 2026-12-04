@@ -1,0 +1,138 @@
+/* Toolpath Chat in a Fusion palette: the tokens of the Toolpath add-in's palette, light, or dark
+   where Fusion is (html.dark). Muted, danger and warning text are a step darker in light so every
+   text colour reads at 4.5:1 or better. */
+
+@font-face { font-family: "Open Sans"; font-weight: 400; src: url("fonts/open-sans-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Open Sans"; font-weight: 600; src: url("fonts/open-sans-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Open Sans"; font-weight: 700; src: url("fonts/open-sans-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: Nunito; font-weight: 700; src: url("fonts/nunito-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: Nunito; font-weight: 800; src: url("fonts/nunito-latin-800-normal.woff2") format("woff2"); }
+
+:root {
+  --primary: #e07a48;
+  --on-primary: #1f1f1f;
+  --success: #68b688;
+  --danger: #ba5b4b;
+  --danger-text: #a84c3d;
+  --warning-text: #7a5a00;
+  --info: #6bb0b3;
+
+  --page: #f3f4f6;
+  --card: #ffffff;
+  --line: #dcdee5;
+  --text: #2b2e3a;
+  --muted: #666a80;
+  --control: #ffffff;
+  --mine: #fbe6da;
+  --code: #eceef2;
+}
+
+html.dark {
+  --danger-text: #e8907f;
+  --warning-text: #e0b44a;
+  --page: #282828;
+  --card: #2f2f2f;
+  --line: #4b4b4b;
+  --text: #eeeeee;
+  --muted: #aeaeae;
+  --control: #3d3d3d;
+  --mine: #4a3a31;
+  --code: #3d3d3d;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--page);
+  color: var(--text);
+  font: 400 13px/1.45 "Open Sans", "Segoe UI", system-ui, sans-serif;
+}
+
+body { display: flex; flex-direction: column; }
+
+header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+header h1 { margin: 0; flex: 1; font: 800 16px/1 Nunito, "Segoe UI", system-ui, sans-serif; letter-spacing: 0.01em; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.dot.on { background: var(--success); }
+.dot.off { background: var(--danger); }
+
+.problems { margin: 10px 12px 0; padding: 10px 12px; border: 1px solid var(--danger); border-radius: 8px; background: var(--card); }
+.problems h2 { margin: 0 0 6px; font: 700 12px/1.2 Nunito, "Segoe UI", system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.06em; color: var(--danger-text); }
+.problems ul { margin: 0; padding-left: 18px; }
+.problems li + li { margin-top: 4px; }
+
+.messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.empty { color: var(--muted); text-align: center; margin: auto 0; }
+
+.mine {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 7px 10px;
+  border-radius: 10px 10px 2px 10px;
+  background: var(--mine);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.agent { display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.agent p { margin: 0 0 6px; }
+.agent ul, .agent ol { margin: 0 0 6px; padding-left: 20px; }
+.agent code { font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; background: var(--code); border-radius: 3px; padding: 0 3px; }
+.agent pre { margin: 0 0 6px; padding: 8px; background: var(--code); border-radius: 6px; overflow-x: auto; }
+.agent pre code { padding: 0; background: none; white-space: pre; }
+.agent .table { overflow-x: auto; margin: 0 0 6px; }
+.agent table { border-collapse: collapse; font-size: 12px; }
+.agent th, .agent td { border: 1px solid var(--line); padding: 3px 6px; text-align: left; vertical-align: top; }
+.agent th { background: var(--card); font-weight: 600; }
+
+.step { display: flex; gap: 6px; align-items: baseline; color: var(--muted); font-size: 12px; }
+.step .mark { flex: none; width: 12px; text-align: center; }
+.step.running .mark::before { content: "\25CF"; animation: pulse 1.2s ease-in-out infinite; }
+.step.done .mark::before { content: "\2713"; color: var(--text); }
+.step .detail { font-family: ui-monospace, Menlo, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+@keyframes pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .step.running .mark::before { animation: none; } }
+
+.denied { color: var(--warning-text); font-size: 12px; }
+.error { color: var(--danger-text); font-size: 12px; white-space: pre-wrap; }
+.meta { color: var(--muted); font-size: 11px; }
+
+footer { padding: 8px 12px 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chips:empty { display: none; }
+.chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+textarea {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+  color: var(--text);
+  background: var(--control);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+textarea::placeholder { color: var(--muted); }
+
+.row { display: flex; gap: 8px; align-items: center; }
+.spacer { flex: 1; }
+
+button {
+  font: 600 13px/1 "Open Sans", "Segoe UI", system-ui, sans-serif;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--control);
+  color: var(--text);
+  padding: 7px 12px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--primary); }
+button:disabled { opacity: 0.45; cursor: default; }
+button.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+button.primary:hover:not(:disabled) { border-color: var(--on-primary); }
+button:focus-visible, textarea:focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
+[hidden] { display: none !important; }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

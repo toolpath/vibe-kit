@@ -1,0 +1,13 @@
+{
+  "autodeskProduct": "Fusion360",
+  "type": "addin",
+  "id": "8e708f1d-32e4-4872-b10f-ad466daf0c9c",
+  "author": "Toolpath",
+  "description": {
+    "": "A chat palette that runs the Toolpath vibe kit through Claude Code"
+  },
+  "version": "0.1.0",
+  "runOnStartup": false,
+  "supportedOS": "windows|mac",
+  "editEnabled": true
+}

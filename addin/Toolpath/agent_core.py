@@ -1,0 +1,291 @@
+"""The Bedrock agent's pure side, no I/O: the tools it offers the model and the checks that keep
+them to the kit, the stream-json lines `chat_core.StreamParser` already reads, the turning of
+Converse stream events into those lines and the stored message, and the history kept between turns.
+
+`bedrock_agent.py` is the shell that calls Bedrock, runs the tools and keeps the session files.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import re
+import shlex
+from collections.abc import Iterable, Mapping
+from typing import Any
+
+Line = dict[str, Any]
+Message = dict[str, Any]
+
+FUSION_TOOL = "mcp__fusion__fusion_mcp_execute"
+MAX_SLEEP_S = 60
+USAGE_FIELDS = ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheWriteInputTokens")
+SESSION_ID = re.compile(r"[0-9a-f-]{8,64}")  # fullmatch: `$` would let a trailing newline in
+SLEEP = re.compile(r"\s*import\s+time\s*;\s*time\s*\.\s*sleep\s*\(\s*(\d+(?:\.\d*)?|\.\d+)\s*\)\s*;?\s*")
+# A token the shell would have read as an operator; with no shell it would only confuse the command.
+OPERATOR = re.compile(r"[|&;<>()]+")
+# Put in history after a turn that was stopped, so a new message from the person can follow it.
+STOPPED = {"role": "assistant", "content": [{"text": "(The turn was stopped here.)"}]}
+
+
+class Refused(Exception):
+    """A tool call outside what this panel allows; the message tells the model what is allowed."""
+
+
+def _tool(name: str, description: str, properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
+    schema = {"type": "object", "properties": properties, "required": required}
+    return {"toolSpec": {"name": name, "description": description, "inputSchema": {"json": schema}}}
+
+
+TOOLS = [
+    _tool("Bash", "Run one of the vibe kit's commands, written exactly as in the cheat sheet. There is no shell: "
+          "only `python3 <kit>/engine/toolpath.py ...`, `python3 -m verify.report ...` and "
+          "`python3 -c \"import time; time.sleep(N)\"` (N at most 60) run; no cd, pipes, && or other programs.",
+          {"command": {"type": "string"}}, ["command"]),
+    _tool("Read", "Read a text file under the working folder or the kit. offset is the first line (1-based), "
+          "limit the number of lines (2000 at most).",
+          {"file_path": {"type": "string"}, "offset": {"type": "integer"}, "limit": {"type": "integer"}},
+          ["file_path"]),
+    _tool("Write", "Write a text file (1 MB at most) under the working folder, replacing it if it exists.",
+          {"file_path": {"type": "string"}, "content": {"type": "string"}}, ["file_path", "content"]),
+    _tool(FUSION_TOOL, "Run a Python script inside Fusion. The script must define "
+          "`run(_context)`; set readOnly when it changes nothing. One call at a time, never waiting inside it.",
+          {"script": {"type": "string"}, "readOnly": {"type": "boolean"}}, ["script"]),
+]
+TOOL_CONFIG = {"tools": TOOLS}
+_TYPES = {"string": str, "integer": int, "boolean": bool}
+
+
+def check_input(name: str, args: object) -> dict[str, Any]:
+    """`args` when it fits tool `name`'s schema; `Refused` for a tool this panel lacks, ValueError
+    for input that does not fit."""
+    spec = next((t["toolSpec"] for t in TOOLS if t["toolSpec"]["name"] == name), None)
+    if spec is None:
+        names = ", ".join(t["toolSpec"]["name"] for t in TOOLS)
+        raise Refused(f"There is no tool {name!r} here. The tools are: {names}.")
+    schema = spec["inputSchema"]["json"]
+    if not isinstance(args, dict):
+        raise ValueError(f"{name} takes a JSON object.")
+    for key in schema["required"]:
+        if key not in args:
+            raise ValueError(f"{name} needs {key!r}.")
+    for key, value in args.items():
+        kind = _TYPES.get(schema["properties"].get(key, {}).get("type", ""))
+        if kind is None:
+            raise ValueError(f"{name} takes no {key!r}.")
+        if not isinstance(value, kind) or (kind is int and isinstance(value, bool)):
+            raise ValueError(f"{name}'s {key!r} must be a {schema['properties'][key]['type']}.")
+    return args
+
+
+def check_command(command: str, kit_root: str, python: str) -> list[str]:
+    """The argv to run for `command`, with `python` for its python3, when it is one of the kit's own
+    commands; `Refused` otherwise. Nothing goes through a shell, so nothing but these forms can run."""
+    script = os.path.join(kit_root, "engine", "toolpath.py")
+    allowed = (f"Only these run (no shell, no cd, pipes, && or redirection): `python3 {script} ...`, `python3 {kit_root}/fusion_run.py check <run dir>`, "
+               f"`python3 -m verify.report ...`, `python3 -c \"import time; time.sleep(N)\"` with N at most "
+               f"{MAX_SLEEP_S}. Read files with the Read tool.")
+    try:
+        argv = shlex.split(command)
+        operators = [t for t in shlex.shlex(command, posix=True, punctuation_chars=True) if OPERATOR.fullmatch(t)]
+    except ValueError:
+        raise Refused(f"The command could not be read. {allowed}") from None
+    if len(argv) < 2 or argv[0] not in ("python3", "python") or operators:
+        raise Refused(allowed)
+    first = argv[1]
+    if first == "-m":
+        ok = argv[2:3] == ["verify.report"]
+    elif first == "-c":
+        match = SLEEP.fullmatch(argv[2]) if len(argv) == 3 else None
+        ok = bool(match) and float(match.group(1)) <= MAX_SLEEP_S
+    else:
+        scripts = (script, os.path.join(kit_root, "fusion_run.py"))
+        ok = os.path.isabs(first) and os.path.realpath(first) in map(os.path.realpath, scripts)
+    if not ok:
+        raise Refused(allowed)
+    # -P for -m: without it Python looks for the module in the current folder first, which is the
+    # working folder the model can write to, so a planted verify/report.py would run as code.
+    return [python, *(["-P"] if first == "-m" else []), *argv[1:]]
+
+
+def check_path(path: str, roots: Iterable[str], workdir: str) -> str:
+    """`path`, relative to `workdir` when not absolute, resolved through any symlinks, when it lies
+    inside one of `roots`; `Refused` otherwise."""
+    real = os.path.realpath(os.path.join(workdir, os.path.expanduser(path)))
+    roots = [os.path.realpath(r) for r in roots]
+    for root in roots:
+        try:
+            if os.path.commonpath([real, root]) == root:
+                return real
+        except ValueError:  # different drives
+            continue
+    raise Refused(f"{path} is outside the folders this tool may use: {', '.join(roots)}.")
+
+
+def session_id_ok(session_id: str) -> bool:
+    return bool(SESSION_ID.fullmatch(session_id))
+
+
+def clip(text: str, limit: int) -> str:
+    """`text` cut to about `limit` characters, keeping its head and its tail, where errors usually are."""
+    if len(text) <= limit:
+        return text
+    half = limit // 2
+    return f"{text[:half]}\n… {len(text) - 2 * half} characters omitted …\n{text[-half:]}"
+
+
+def add_usage(totals: Mapping[str, int], usage: Mapping[str, Any]) -> dict[str, int]:
+    """`totals` plus one step's Converse `usage`."""
+    return {k: totals.get(k, 0) + (usage.get(k) if isinstance(usage.get(k), int) else 0) for k in USAGE_FIELDS}
+
+
+# --- the stream-json lines the add-in reads ----------------------------------------------------
+
+
+def init_line(session_id: str, model: str, fusion_connected: bool) -> Line:
+    return {"type": "system", "subtype": "init", "session_id": session_id, "model": model,
+            "mcp_servers": [{"name": "fusion", "status": "connected" if fusion_connected else "failed"}]}
+
+
+def _block(event: dict[str, Any]) -> Line:
+    return {"type": "stream_event", "event": event}
+
+
+def text_line(index: int, text: str) -> Line:
+    return _block({"type": "content_block_delta", "index": index, "delta": {"type": "text_delta", "text": text}})
+
+
+def tool_start_line(index: int, tool_id: str, name: str) -> Line:
+    return _block({"type": "content_block_start", "index": index,
+                   "content_block": {"type": "tool_use", "id": tool_id, "name": name}})
+
+
+def tool_input_line(index: int, partial: str) -> Line:
+    return _block({"type": "content_block_delta", "index": index,
+                   "delta": {"type": "input_json_delta", "partial_json": partial}})
+
+
+def stop_line(index: int) -> Line:
+    return _block({"type": "content_block_stop", "index": index})
+
+
+def tool_result_line(tool_id: str) -> Line:
+    return {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tool_id}]}}
+
+
+def result_line(subtype: str, text: str, session_id: str | None, duration_ms: int, steps: int,
+                usage: Mapping[str, int], denied: Iterable[str]) -> Line:
+    return {"type": "result", "subtype": subtype, "is_error": subtype == "error", "result": text,
+            "session_id": session_id, "duration_ms": duration_ms, "num_turns": steps, "total_cost_usd": None,
+            "usage": dict(usage), "permission_denials": [{"tool_name": name} for name in denied]}
+
+
+# --- one model step ----------------------------------------------------------------------------
+
+
+class Step:
+    """Turns one `converse_stream`'s events into stream-json lines as they come, and keeps what the
+    step said: its text, its tool calls, why it stopped and what it used."""
+
+    def __init__(self) -> None:
+        self.blocks: dict[int, dict[str, Any]] = {}  # by contentBlockIndex: {text} or {id, name, json}
+        self.stop_reason: str | None = None
+        self.usage: dict[str, Any] = {}
+        self.latency_ms: int | None = None
+
+    def feed(self, event: Mapping[str, Any]) -> list[Line]:
+        if "contentBlockStart" in event:
+            body = event["contentBlockStart"]
+            use = body.get("start", {}).get("toolUse")
+            if not use:
+                return []
+            index = body.get("contentBlockIndex", 0)
+            self.blocks[index] = {"id": use.get("toolUseId", ""), "name": use.get("name", ""), "json": ""}
+            return [tool_start_line(index, self.blocks[index]["id"], self.blocks[index]["name"])]
+        if "contentBlockDelta" in event:
+            body = event["contentBlockDelta"]
+            index, delta = body.get("contentBlockIndex", 0), body.get("delta", {})
+            if isinstance(delta.get("text"), str):
+                self.blocks.setdefault(index, {"text": ""})["text"] += delta["text"]
+                return [text_line(index, delta["text"])] if delta["text"] else []
+            partial = delta.get("toolUse", {}).get("input")
+            if isinstance(partial, str) and "json" in self.blocks.get(index, {}):
+                self.blocks[index]["json"] += partial
+                return [tool_input_line(index, partial)] if partial else []
+            return []  # reasoning and other kinds are not shown
+        if "contentBlockStop" in event:
+            return [stop_line(event["contentBlockStop"].get("contentBlockIndex", 0))]
+        if "messageStop" in event:
+            self.stop_reason = event["messageStop"].get("stopReason")
+        elif "metadata" in event:
+            self.usage = event["metadata"].get("usage", {})
+            self.latency_ms = event["metadata"].get("metrics", {}).get("latencyMs")
+        return []
+
+    def text(self) -> str:
+        return "".join(b.get("text", "") for _, b in sorted(self.blocks.items()))
+
+    def tool_calls(self) -> list[dict[str, Any]]:
+        """{id, name, input, valid}: input is {} and valid False where its JSON did not parse to an object."""
+        calls = []
+        for _, block in sorted(self.blocks.items()):
+            if "json" in block:
+                try:
+                    args = json.loads(block["json"] or "{}")
+                except ValueError:
+                    args = None
+                valid = isinstance(args, dict)
+                calls.append({"id": block["id"], "name": block["name"], "input": args if valid else {}, "valid": valid})
+        return calls
+
+    def message(self) -> Message:
+        """The assistant message to keep, in Converse's shape; empty text blocks are left out."""
+        calls = iter(self.tool_calls())
+        content = []
+        for _, block in sorted(self.blocks.items()):
+            if "json" in block:
+                call = next(calls)
+                content.append({"toolUse": {"toolUseId": call["id"], "name": call["name"], "input": call["input"]}})
+            elif block["text"]:
+                content.append({"text": block["text"]})
+        return {"role": "assistant", "content": content}
+
+
+# --- history -----------------------------------------------------------------------------------
+
+
+def _ids(message: Mapping[str, Any], key: str) -> set[str]:
+    return {b[key]["toolUseId"] for b in message.get("content", []) if key in b}
+
+
+def repair(messages: list[Message]) -> list[Message]:
+    """History Converse accepts, ending where a new user message may follow: cut at the first
+    assistant message whose tool calls the next message does not answer exactly, and close a
+    history that ends on the user's side (a stopped or failed turn) with a short assistant note."""
+    kept = []
+    for i, message in enumerate(messages):
+        if not kept and message.get("role") != "user":
+            continue  # Converse starts with the user
+        if kept and message.get("role") == kept[-1].get("role"):
+            break
+        uses = _ids(message, "toolUse") if message.get("role") == "assistant" else set()
+        following = messages[i + 1] if i + 1 < len(messages) else {}
+        if uses and (following.get("role") != "user" or _ids(following, "toolResult") != uses):
+            break
+        kept.append(message)
+    if kept and kept[-1].get("role") == "user":
+        kept.append(copy.deepcopy(STOPPED))
+    return kept
+
+
+def with_cache_points(model: str, system: list[dict[str, Any]], messages: list[Message]
+                      ) -> tuple[list[dict[str, Any]], list[Message]]:
+    """For Anthropic models, `system` and `messages` with a cache point after each, so the repeated
+    prefix is billed as cached; unchanged for others, whose providers cache on their own. Copies,
+    never what is stored."""
+    if "anthropic." not in model or not messages:
+        return system, messages
+    point = {"cachePoint": {"type": "default"}}
+    last = {**messages[-1], "content": [*messages[-1]["content"], point]}
+    return [*system, point], [*messages[:-1], last]

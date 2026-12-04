@@ -12,6 +12,8 @@ kit.
 | `engine/` | Command-line runner for the Engine API (Python 3.9+, standard library only) |
 | `loader.py` | The one module a script run inside Fusion imports |
 | `fusion_transport.py`, `fusion_run.py` | Running a script in Fusion from outside it, on any of its servers; the kit commands built on that |
+| `fusion_mcp.py` | The `fusion` MCP server (stdio) the chat gives Claude Code: `fusion_mcp_execute` through `fusion_transport` |
+| `addin/Toolpath/` | The Fusion add-in: the Toolpath Chat panel and its agents |
 | `tp_import/` | The importer: CAM export to Fusion setups, tools and operations |
 | `verify/` | Gouge and uncut-surface check of tool motion against the part |
 | `tests/`, `fusion_tests/` | Unit tests; tests that run inside Fusion |
@@ -92,6 +94,23 @@ To add a backend: subclass `Backend` (or `McpBackend`, for a plain MCP server ov
 reply (`read`); then teach `Fusion._detect` when to pick it, and add a fake server for it to
 `tests/test_fusion_transport.py`. Scripts reach every backend with `def run(_context):` already
 normalised (`plain_run`); a backend must never send a script twice.
+
+## The add-in
+
+`addin/Toolpath/` is a Fusion add-in: the Toolpath Chat panel, which runs one agent turn per
+message (`claude -p`, or `bedrock_agent.py` for Bedrock) with the kit's rules and skills.
+`chat_core.py` and `agent_core.py` are its pure side; `Toolpath.py` is the Fusion shell. Settings
+are in `~/.toolpath/chat.json`. The kit it uses is `kit_root` from there, else a `kit/` folder
+beside the add-in's files, else the checkout the add-in sits in. Every agent reaches Fusion through
+`fusion_transport` (Claude Code through `fusion_mcp.py`), and the add-in calls `fusion_transport`
+only from worker threads.
+
+```sh
+python3 -m unittest tests.test_chat_core tests.test_agent_core tests.test_fusion_mcp
+```
+
+Fusion installs an add-in by copying its folder into its own AddIns folder. To take it
+out of the way, use Stop: Fusion's Remove deletes the add-in's files.
 
 ## Where the importer came from
 
