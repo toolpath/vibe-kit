@@ -12,11 +12,12 @@ plan again with one thing changed and compare, not to reason about what the plan
 Everything here goes through one command-line tool, `engine/toolpath.py`, in the kit root. It
 needs Python 3.9+ and nothing else.
 
-**The kit root** is `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a plugin. If that text
-shows here unexpanded, you are in a plain clone, and the kit root is two folders above this file
-(the folder that holds `loader.py`). The commands below are written relative to the kit root, so
-either `cd` there or prefix the path. Results go to `./out` in the directory you run from; pass
-`--out <dir>` to keep them with the person's project and not inside the kit.
+**The kit root** is `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a Claude Code plugin. If
+that text shows here unexpanded (Codex, or a plain clone), the kit root is two folders above this
+file (the folder that holds `loader.py`). The commands below are written relative to the kit root,
+so prefix them with its absolute path. Results go to `./out` in the directory you run from, so run
+from the person's project, or pass `--out <dir>`; an installed kit's own folder is a cache and not
+a place for results.
 
 ## Setup
 
