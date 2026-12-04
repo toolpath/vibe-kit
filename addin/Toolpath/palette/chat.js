@@ -1,6 +1,7 @@
 "use strict";
 // The Toolpath Chat palette's page. It asks Python (Toolpath.py) for its state with `ready`,
 // sends `send`, `stop`, `new` and `context`, and draws the turn events Python pushes as `events`.
+// The settings screen asks for `settings` and sends `save_settings`; its status lines come as events.
 // The agent's text is drawn with textContent only, through a small Markdown subset.
 
 const el = (id) => document.getElementById(id);
@@ -146,7 +147,7 @@ function apply(event) {
       startTurn(event.text);
       break;
     case "session":
-      drawDot(event.mcp === "connected", `Fusion connection: ${event.mcp}`);
+      if (event.mcp) drawDot(event.mcp === "connected", `Fusion connection: ${event.mcp}`);
       break;
     case "text":
       if (!ui.segment || ui.segment.raw.length > MAX_SEGMENT) ui.segment = turn().appendChild(Object.assign(node("div", "text"), { raw: "" }));
@@ -164,9 +165,20 @@ function apply(event) {
       }
       if (!step) break;
       if (event.detail) step.querySelector(".detail").textContent = event.detail;
-      if (event.state === "done") step.className = "step done";
+      if (event.state === "done") endStep(step);
       break;
     }
+    case "progress": {
+      // The latest line of a running kit command, under its step, replaced by the next.
+      const step = ui.steps.get(event.id);
+      if (!step || !step.classList.contains("running")) break;
+      if (!step.progress) step.progress = step.insertAdjacentElement("afterend", node("div", "step-progress"));
+      step.progress.textContent = event.text;
+      break;
+    }
+    case "settings_status":
+      drawStatus(event);
+      break;
     case "denied":
       turn().append(node("div", "denied", `Not allowed here: ${event.tools.join(", ")}`));
       break;
@@ -201,7 +213,7 @@ function flush() {
 
 function finish(event) {
   const t = turn();
-  for (const step of ui.steps.values()) step.className = "step done";
+  for (const step of ui.steps.values()) endStep(step);
   if (!event.ok) t.append(node("div", "error", [event.error, event.stderr].filter(Boolean).join("\n")));
   const meta = [
     event.seconds != null && `${Math.round(event.seconds)} s`,
@@ -211,6 +223,12 @@ function finish(event) {
   ui.turn = null;
   ui.segment = null;
   setRunning(false);
+}
+
+function endStep(step) {
+  step.className = "step done";
+  step.progress?.remove();
+  step.progress = null;
 }
 
 function setRunning(running) {
@@ -278,6 +296,123 @@ input.addEventListener("keydown", (e) => {
   }
 });
 
+// --- the settings screen: the form holds the values; Python checks them on Save
+
+const form = el("settings");
+const CAMKIT_HELP = {
+  false: "Off. The chat uses Fusion's own MCP server, or Fusion-Essentials, whichever is running.",
+  true: "On. The add-in runs the Toolpath CAM Kit server inside Fusion, and the chat uses it.",
+};
+const settingsUi = { backend: null, camkitAvailable: false };
+
+function field(name) {
+  return form.elements.namedItem(name) || el(`f-${name}`);
+}
+
+// Each field's error line is part of its description.
+for (const input of form.querySelectorAll("[id^='f-']")) {
+  const name = input.id.slice(2);
+  input.setAttribute("aria-describedby", [input.getAttribute("aria-describedby"), `e-${name}`].filter(Boolean).join(" "));
+}
+
+function chooseAgent(name) {
+  settingsUi.backend = name;
+  for (const b of form.querySelectorAll("[data-agent]")) b.setAttribute("aria-pressed", String(b.dataset.agent === name));
+  for (const part of form.querySelectorAll("[data-for]")) part.hidden = part.dataset.for !== name;
+}
+
+function setSwitch(on) {
+  const sw = el("f-camkit_server");
+  sw.setAttribute("aria-checked", String(on));
+  el("h-camkit_server").textContent = settingsUi.camkitAvailable ? CAMKIT_HELP[on] : `${CAMKIT_HELP[on]} Not included in this build.`;
+}
+
+function drawLine(id, status) {
+  const line = el(id);
+  line.textContent = status ? status.text : "Checking…";
+  line.className = `status${status ? (status.ok ? " ok" : " bad") : ""}`;
+}
+
+function drawStatus(event) {
+  for (const name of ["claude", "codex", "bedrock"]) drawLine(`status-${name}`, event.agents[name]);
+  drawLine("status-fusion", event.fusion);
+}
+
+function showErrors(errors) {
+  let first = null;
+  for (const line of form.querySelectorAll(".field-error")) {
+    const name = line.id.slice(2);
+    const text = errors[name] || "";
+    line.textContent = text;
+    line.hidden = !text;
+    const input = field(name);
+    if (text) input?.setAttribute("aria-invalid", "true");
+    else input?.removeAttribute("aria-invalid");
+    if (text && !first) first = name === "backend" ? form.querySelector("[data-agent]") : input;
+  }
+  first?.focus();
+}
+
+async function openSettings() {
+  const reply = await send("settings");
+  if (reply.error) {
+    drawProblems([reply.error]);
+    return;
+  }
+  const values = reply.values || {};
+  for (const input of form.querySelectorAll("input[name]")) input.value = values[input.name] ?? "";
+  settingsUi.camkitAvailable = Boolean(reply.capabilities?.camkit_server);
+  // aria-disabled, not disabled: it stays focusable, so the note it is described by can be reached.
+  el("f-camkit_server").setAttribute("aria-disabled", String(!settingsUi.camkitAvailable));
+  setSwitch(values.camkit_server === true);
+  chooseAgent(values.backend);
+  for (const id of ["status-claude", "status-codex", "status-bedrock", "status-fusion"]) drawLine(id, null);
+  showErrors({});
+  document.body.classList.add("settings-open");
+  form.hidden = false;
+  el("back").focus();
+}
+
+function closeSettings() {
+  form.hidden = true;
+  document.body.classList.remove("settings-open");
+  el("gear").focus();
+}
+
+async function saveSettings(e) {
+  e.preventDefault();
+  const data = { backend: settingsUi.backend, camkit_server: el("f-camkit_server").getAttribute("aria-checked") === "true" };
+  for (const input of form.querySelectorAll("input[name]")) data[input.name] = input.value;
+  const reply = await send("save_settings", data);
+  if (reply.error) showErrors({ save: reply.error });
+  else if (reply.errors) showErrors(reply.errors);
+  else {
+    el("agent").textContent = reply.agent || "";
+    if (reply.new) {
+      // Another agent: a new conversation, as New conversation starts one.
+      ui.turn = null;
+      drawEmpty();
+    }
+    closeSettings();
+  }
+}
+
+el("gear").addEventListener("click", openSettings);
+el("back").addEventListener("click", closeSettings);
+el("cancel").addEventListener("click", closeSettings);
+form.addEventListener("submit", saveSettings);
+for (const b of form.querySelectorAll("[data-agent]")) b.addEventListener("click", () => chooseAgent(b.dataset.agent));
+el("f-camkit_server").addEventListener("click", () => {
+  if (settingsUi.camkitAvailable) setSwitch(el("f-camkit_server").getAttribute("aria-checked") !== "true");
+});
+// Escape is Cancel.
+form.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !e.isComposing) {
+    e.preventDefault();
+    closeSettings();
+  }
+});
+
 // The whole conversation drawn again from Python's transcript, then the pushes that came while it
 // was asked for and are newer than it: a snapshot older than a push never undoes the push.
 async function ready() {
@@ -296,6 +431,7 @@ async function ready() {
     return;
   }
   document.documentElement.classList.toggle("dark", reply.theme === "dark");
+  el("agent").textContent = reply.agent || "";
   drawProblems(reply.problems || []);
   drawChips(reply.chips || []);
   ui.turn = null;
