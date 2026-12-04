@@ -158,6 +158,30 @@ class Box(unittest.TestCase):
         self.assertAlmostEqual(r["gouges"][0]["gouge_depth_mm"], 0.15, delta=0.005)
         self.assertEqual(r["gouges"][0]["gouge_measure"], "tool point in part")
 
+    def test_a_finish_within_its_tolerance_of_the_surface_is_no_gouge(self):
+        # Its tip on the top, as a finish runs: the points of a tool allowed 0.1 either way are
+        # on the surface, not 0.1 into it.
+        face = operation([facing()], "face")
+        face.tolerance = 0.1
+        r = check(self.mesh, self.regions, [face, operation(walls(), "walls")])
+        self.assertEqual(r["gouges"], [])
+
+    def test_a_tip_past_a_finishs_tolerance_gouges_by_what_is_past_it(self):
+        plunge = np.array([[0, 0, TOP + 5], [0, 0, TOP - 0.25], [0, 0, TOP + 5]])
+        drill = OperationMotion("drill", 0, "drill", np.array([0.0, 0, 1]), tolerance=0.1,
+                                polylines=[Polyline(plunge, np.array([False, True]))])
+        r = check(self.mesh, self.regions, [drill])
+        self.assertAlmostEqual(r["gouges"][0]["gouge_depth_mm"], 0.15, delta=0.005)
+
+    def test_a_roughing_tip_into_its_stock_to_leave_gouges_before_the_surface(self):
+        # Leaving 0.5, its tip stops 0.1 above the top: 0.4 into the stock it should leave.
+        plunge = np.array([[0, 0, TOP + 5], [0, 0, TOP + 0.1], [0, 0, TOP + 5]])
+        drill = OperationMotion("drill", 0, "drill", np.array([0.0, 0, 1]), radial_stock=0.5, axial_stock=0.5,
+                                polylines=[Polyline(plunge, np.array([False, True]))])
+        r = check(self.mesh, self.regions, [drill])
+        self.assertEqual([g["region"] for g in r["gouges"]], [self.region((0, 0, 1))])
+        self.assertAlmostEqual(r["gouges"][0]["gouge_depth_mm"], 0.4, delta=0.01)
+
     def test_a_tilted_flat_end_mill_rim_into_a_face_gouges_it(self):
         # Tilted 30° about x: the rim's lowest point is 3 sin 30° = 1.5 below the tip.
         axis = (0, -0.5, np.sqrt(3) / 2)
