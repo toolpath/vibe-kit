@@ -14,8 +14,7 @@ needs Python 3.9+ and nothing else.
 
 **The kit root** is `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a Claude Code plugin. If
 that text shows here unexpanded (Codex, or a plain clone), the kit root is two folders above this
-file (the folder that holds `loader.py`). The commands below are written relative to the kit root,
-so prefix them with its absolute path. Results go to `./out` in the directory you run from, so run
+file (the folder that holds `loader.py`). `<kit>` below stands for its absolute path. Results go to `./out` in the directory you run from, so run
 from the person's project, or pass `--out <dir>`; an installed kit's own folder is a cache and not
 a place for results.
 
@@ -32,18 +31,18 @@ key into a file, a command you echo back, or your reply.
 ## The loop
 
 ```sh
-python3 engine/toolpath.py analyze part.step            # once per part
-python3 engine/toolpath.py plan part                    # run-1, with engine/defaults.json
-python3 engine/toolpath.py summary part                 # read the plan
-python3 engine/toolpath.py plan part --overrides change.json   # run-2: one thing changed
-python3 engine/toolpath.py plan part --plan-only               # the plan alone: no toolpaths, no times
-python3 engine/toolpath.py toolpaths part                      # ...then its toolpaths, into the same run
-python3 engine/toolpath.py diff part run-1 run-2        # what moved
+python3 <kit>/engine/toolpath.py analyze part.step            # once per part
+python3 <kit>/engine/toolpath.py plan part                    # run-1, with engine/defaults.json
+python3 <kit>/engine/toolpath.py summary part                 # read the plan
+python3 <kit>/engine/toolpath.py plan part --overrides change.json   # run-2: one thing changed
+python3 <kit>/engine/toolpath.py plan part --plan-only               # the plan alone: no toolpaths, no times
+python3 <kit>/engine/toolpath.py toolpaths part                      # ...then its toolpaths, into the same run
+python3 <kit>/engine/toolpath.py diff part run-1 run-2        # what moved
 ```
 
 When the part is open in Fusion and there is no STEP file to hand,
-`python3 fusion_run.py export-step <path>.step` writes one in Fusion's world coordinates (add
-`--part "Occurrence:1/Body"` to pick a body in an assembly; `python3 fusion_run.py look` lists them).
+`python3 <kit>/fusion_run.py export-step <path>.step` writes one in Fusion's world coordinates (add
+`--part "Occurrence:1/Body"` to pick a body in an assembly; `python3 <kit>/fusion_run.py look` lists them).
 The path is yours to choose: somewhere in the person's project (the chat panel's working folder
 keeps them in `step/`). If the person has the file already, its path will do.
 
@@ -95,7 +94,7 @@ JSON for each, is in that file. Read it before writing an overrides file. In bri
 | Real tools from a Fusion library | `toolCrib` after `library` upload |
 
 To change the features of a plan already made (group regions into one feature, machine them from
-another setup, skip them, reserve them, add a setup), `python3 engine/toolpath.py spec <part>`
+another setup, skip them, reserve them, add a setup), `python3 <kit>/engine/toolpath.py spec <part>`
 edits the run's own spec and writes the overrides file; every flag, what it prints, and what a
 refusal means are in `references/request-recipes.md`, "Restating a plan with `spec`".
 
@@ -118,9 +117,9 @@ gets machined), and the limits that belong in every 3+2 answer.
 People point at geometry; the API speaks in region indices. To map a face to Toolpath:
 
 ```sh
-python3 engine/toolpath.py regions part --at 12.5 -48.6 11.6           # by the face's centroid, mm
-python3 engine/toolpath.py regions part --kind Plane --near-area 264   # candidates by area
-python3 engine/toolpath.py regions part --region 15                    # every feature on it
+python3 <kit>/engine/toolpath.py regions part --at 12.5 -48.6 11.6           # by the face's centroid, mm
+python3 <kit>/engine/toolpath.py regions part --kind Plane --near-area 264   # candidates by area
+python3 <kit>/engine/toolpath.py regions part --region 15                    # every feature on it
 ```
 
 With the face's centroid (Fusion gives it; mm, part coordinates), `--at` lists the five regions

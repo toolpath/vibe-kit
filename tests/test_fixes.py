@@ -41,6 +41,15 @@ class Fixes(unittest.TestCase):
             with self.subTest(r["name"]):
                 self.assertFalse(fixes.generates(r))
 
+    def test_the_kit_counts_a_protected_operation_but_not_a_note_or_a_suppressed_one(self):
+        for r in (row("1 Face", "face"), {"strategy": "face"}, row("4 (MW)", isProtected=True)):
+            with self.subTest(r.get("name")):
+                self.assertTrue(fixes.counted(r))
+        for r in (row("2 (note)", "manual"), row("3", isSuppressed=True)):
+            with self.subTest(r["name"]):
+                self.assertFalse(fixes.counted(r))
+        self.assertTrue(fixes.flagged(row("p", toolpath=False, isProtected=True), fixes.counted))
+
     def test_a_note_a_suppressed_and_a_protected_operation_are_not_flagged(self):
         self.assertFalse(fixes.flagged(row("12 Rough (note)", "manual", toolpath=False)))
         self.assertFalse(fixes.flagged(row("x", toolpath=False, isSuppressed=True)))
@@ -63,9 +72,9 @@ class Fixes(unittest.TestCase):
                 row("4 stuck", warning="Some contours were not\n machined."), row("5 (note)", "manual", toolpath=False),
                 row("6 busy", isGenerating=True, toolpath=False), row("7 (MW)", "cld", toolpath=False, isProtected=True)]
         self.assertEqual(fixes.report(rows, ["1 -Z / 2 fixed"], [], ["1 -Z / 6 busy"]), {
-            "operations": 5, "clean": 2, "fixed": ["1 -Z / 2 fixed"],
+            "operations": 6, "clean": 2, "fixed": ["1 -Z / 2 fixed"],
             "remaining": {"Some contours were not machined.": ["1 -Z / 3 stuck", "1 -Z / 4 stuck"],
-                          "no toolpath, and no message": ["1 -Z / 6 busy"]},
+                          "no toolpath, and no message": ["1 -Z / 6 busy", "1 -Z / 7 (MW)"]},
             "toolpathRefused": ["1 -Z / 5 (note)"], "stillGenerating": ["1 -Z / 6 busy"],
         })
         self.assertEqual(fixes.report([row("1 ok")], [], []), {"operations": 1, "clean": 1})

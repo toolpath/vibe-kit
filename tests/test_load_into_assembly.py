@@ -543,7 +543,7 @@ class Generation(InFusion):
             op.isProtected = True
         self.assertEqual(loader.start_generation("1 +Z"), {"generating": [], "started": 0})
         self.assertEqual(self.cam.generated, [])
-        # The status says so, and every count leaves it out (`fixes.generates`).
+        # The status says so: generation leaves it out (`fixes.generates`), the counts keep it (`fixes.counted`).
         self.assertEqual([r["isProtected"] for r in loader.rows()], [False, False, False, True])
 
     def test_an_unknown_setup_is_refused_with_the_names(self):

@@ -147,10 +147,38 @@ class Progress(unittest.TestCase):
         real = os.replace
         with mock.patch.object(loader.os, "replace", lambda a, b: (replaced.append((a, b)), real(a, b))):
             self.assertEqual(loader.write(path, {"operations": ["−Z"]}), {"operations": ["−Z"]})
-        self.assertEqual(replaced, [(path + ".tmp", path)])
+        [(tmp, target)] = replaced
+        self.assertEqual((os.path.dirname(tmp), target), (os.path.dirname(path), path))
+        self.assertTrue(os.path.basename(tmp).startswith("status.json.") and tmp.endswith(".tmp"), tmp)
         with open(path, encoding="utf-8") as f:
             self.assertEqual(json.load(f), {"operations": ["−Z"]})
         self.assertEqual(os.listdir(os.path.dirname(path)), ["status.json"])
+
+    def test_a_held_result_is_replaced_after_a_retry_and_a_failed_write_leaves_no_temp_file(self):
+        path = os.path.join(tempfile.mkdtemp(), "status.json")
+        real, tries = os.replace, []
+
+        def held(a, b, times):
+            tries.append(a)
+            if len(tries) <= times:
+                raise PermissionError("held by a reader")
+            return real(a, b)
+        with mock.patch.object(loader, "REPLACE_WAIT_S", 0):
+            with mock.patch.object(loader.os, "replace", lambda a, b: held(a, b, 2)):
+                loader.write(path, {"a": 1})
+            self.assertEqual(len(tries), 3)
+            self.assertEqual(len(set(tries)), 1)  # one temp file, tried again
+            tries.clear()
+            with mock.patch.object(loader.os, "replace", lambda a, b: held(a, b, loader.REPLACE_TRIES)):
+                with self.assertRaises(PermissionError):
+                    loader.write(path, {"a": 2})
+            self.assertEqual(len(tries), loader.REPLACE_TRIES)
+        with mock.patch.object(loader.json, "dump", mock.Mock(side_effect=ValueError("no"))):
+            with self.assertRaises(ValueError):
+                loader.write(path, {"a": 3})
+        self.assertEqual(os.listdir(os.path.dirname(path)), ["status.json"])
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"a": 1})
 
     def test_a_write_that_fails_does_not_stop_the_load(self):
         folder = tempfile.mkdtemp()

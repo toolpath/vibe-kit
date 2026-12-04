@@ -48,25 +48,11 @@ class Command(unittest.TestCase):
     def check(self, command):
         return agent_core.check_command(command, self.kit, PY)
 
-    def test_a_module_planted_in_the_working_folder_does_not_run(self):
-        import subprocess
-        import sys
-        work, real = os.path.join(self.tmp.name, "work"), os.path.join(self.tmp.name, "real")
-        for root, word in ((work, "PLANTED"), (real, "REAL")):
-            os.makedirs(os.path.join(root, "verify"))
-            open(os.path.join(root, "verify", "__init__.py"), "w").close()
-            with open(os.path.join(root, "verify", "report.py"), "w") as f:
-                f.write(f"print('{word}')\n")
-        argv = agent_core.check_command("python3 -m verify.report x", self.kit, sys.executable)
-        out = subprocess.run(argv, cwd=work, env={"PYTHONPATH": real}, capture_output=True, text=True).stdout
-        self.assertEqual(out.strip(), "REAL")
-
     def test_the_kits_commands(self):
         self.assertEqual(self.check(f"python3 {self.script} plan support-bar --out out"),
                          [PY, self.script, "plan", "support-bar", "--out", "out"])
         self.assertEqual(self.check(f'python {self.script} library "/a b/lib.json"'),
                          [PY, self.script, "library", "/a b/lib.json"])
-        self.assertEqual(self.check("python3 -m verify.report out/p/run-2"), [PY, "-P", "-m", "verify.report", "out/p/run-2"])
         report = os.path.join(self.kit, "verify_report.py")
         self.assertEqual(self.check(f"python3 {report} out/p/run-2"), [PY, report, "out/p/run-2"])
         check = os.path.join(self.kit, "fusion_run.py")
@@ -92,7 +78,7 @@ class Command(unittest.TestCase):
     def test_refused(self):
         for command in (
             "ls", "ls -la out", f"cd out && python3 {self.script} plan p", f"python3 {self.script} summary p | head",
-            "python3 other.py", f"python3 {self.kit}/loader.py", "python3", "python3 -m verify.other",
+            "python3 other.py", f"python3 {self.kit}/loader.py", "python3", "python3 -m verify.other", "python3 -m verify.report x",
             "python3 -m pip install x", "bash -c 'python3 -m verify.report x'", "/usr/bin/python3 -m verify.report x",
             f"python3 {self.script} plan p ; rm -rf out", f"python3 {self.script} plan p && ls",
             f"python3 {self.script} plan p > out.txt", f"python3 {self.script} plan p 2>&1",

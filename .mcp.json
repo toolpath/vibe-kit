@@ -1,5 +1,5 @@
 {
   "mcpServers": {
-    "fusion": { "command": "python3", "args": ["${CLAUDE_PLUGIN_ROOT}/fusion_mcp.py"] }
+    "fusion": { "command": "python3", "args": ["-B", "${CLAUDE_PLUGIN_ROOT}/fusion_mcp.py"] }
   }
 }

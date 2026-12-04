@@ -1,5 +1,7 @@
 # Creating and changing CAM operations in Fusion
 
+`<kit>` in a command is the kit root's absolute path (see the skill).
+
 For a script that adds, edits or removes operations the person asked for. Loading a Toolpath plan
 is not this: that goes through the loader (see the skill). Every name below was seen working in the
 importer (`tp_import/fusion.py`, `tp_import/operations.py`), in a Fusion document it made, or in a
@@ -241,7 +243,7 @@ returns `None` from `itemByName` (the importer checks this before setting option
    `name`, `strategy`, `tool`, `operationState`, `isGenerating`, `hasToolpath`, `isToolpathValid`,
    `hasWarning`, `hasError`, `isSuppressed`, `isProtected`, and `warning`/`error` text. While any
    of yours `isGenerating`, read again in a later call. Outside Fusion,
-   `python3 fusion_run.py wait <abs run dir>` returns once nothing is generating. `fusion_run.py
+   `python3 <kit>/fusion_run.py wait <abs run dir>` returns once nothing is generating. `fusion_run.py
    check` waits too, but then applies its fixes to every flagged operation in the document, yours
    included.
 3. Read back, with a read-only script, each parameter you set and the `tool_*` feeds, the tool

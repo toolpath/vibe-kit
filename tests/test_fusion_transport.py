@@ -411,6 +411,19 @@ class AutodeskTools(Case):
         self.assertEqual(fusion.tools(), ft.TOOLS)
         self.assertEqual(fusion.call_tool("fusion_mcp_read", {}), ft.tool_result(ft.NOT_FOUND, True))
 
+    def test_a_call_looks_for_fusion_once(self):
+        server = self.server(["something_else"])
+        fusion = self.fusion(server.url)
+        for name in ("fusion_mcp_execute", "fusion_mcp_read"):
+            arguments = {"featureType": "script", "object": {"script": "print(1)"}}
+            self.assertEqual(fusion.call_tool(name, arguments), ft.tool_result(ft.NOT_FOUND, True))
+        self.assertEqual(server.methods().count("initialize"), 2)  # one per call
+
+    def test_an_autodesk_reply_with_no_result_is_a_tool_error(self):
+        server = self.server(AUTODESK_TOOLS, lambda body: {})
+        fusion = self.fusion(server.url)
+        self.assertEqual(fusion.call_tool("fusion_mcp_execute", {}), ft.tool_result(ft.NO_RESULT, True))
+
     def test_the_not_found_sentence_names_each_server(self):
         for words in ("Preferences > General > API", "Fusion-Essentials add-in", "'Allow AI scripts'", "CAM Kit server"):
             self.assertIn(words, ft.NOT_FOUND)

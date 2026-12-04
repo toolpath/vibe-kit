@@ -103,8 +103,8 @@ reaches, ask your agent:
 
 > Which Fusion server did the kit find?
 
-It runs `python3 fusion_run.py which` from the kit, which names the server, or says why it found
-none and what to turn on.
+It runs the kit's `fusion_run.py which` by its path in the kit (`python3 <kit>/fusion_run.py which`),
+which names the server, or says why it found none and what to turn on.
 
 Before you let an agent work in Fusion:
 

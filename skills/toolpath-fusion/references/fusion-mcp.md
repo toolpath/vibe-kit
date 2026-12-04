@@ -2,6 +2,8 @@
 
 Observed on Fusion 2706.1.14 on macOS, 2026-11-30. The importer was developed on Windows.
 
+`<kit>` in a command is the kit root's absolute path (see the skill).
+
 ## Contents
 
 - Setup (the `fusion` MCP server, time limits)
@@ -13,7 +15,7 @@ Observed on Fusion 2706.1.14 on macOS, 2026-11-30. The importer was developed on
 ## Setup
 
 The kit works with any of three servers that run scripts in Fusion. The kit's commands and its
-`fusion` MCP server find the one that is running (`python3 fusion_run.py which` says which, or why
+`fusion` MCP server find the one that is running (`python3 <kit>/fusion_run.py which` says which, or why
 none), in this order:
 
 1. `TOOLPATH_FUSION=autodesk`, `essentials` or `camkit` in the environment, if set, with
@@ -55,7 +57,7 @@ and for Codex, in its config: `mcp_servers.fusion.command = "python3"` and
 its address instead (`claude mcp add --transport http fusion http://127.0.0.1:27182/mcp`) gives
 that one server's own tools, with no finding of the others. A server registered from another
 directory, without `--scope user`, does not appear in the session. With no Fusion tool in the
-session, run a script with `python3 fusion_run.py script FILE`.
+session, run a script with `python3 <kit>/fusion_run.py script FILE`.
 
 ### Time limits
 
