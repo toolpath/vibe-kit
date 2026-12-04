@@ -14,6 +14,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -317,7 +318,7 @@ class NeverTwice(Case):
             return text_result("late")
         server = self.server(ESSENTIALS_TOOLS, slow)
         outcome = self.fusion(server.url).run("x", timeout=0.2)
-        self.assertEqual(outcome, ft.Outcome(False, ft.TIMED_OUT.format(0.2), "essentials", True))
+        self.assertEqual(outcome._replace(error=""), ft.Outcome(False, ft.TIMED_OUT.format(0.2), "essentials", True))
         time.sleep(0.6)
         self.assertEqual(len(server.calls()), 1)
 
@@ -325,7 +326,9 @@ class NeverTwice(Case):
         answers = iter(["drop", text_result("ok")])
         server = self.server(ESSENTIALS_TOOLS, lambda body: next(answers))
         fusion = self.fusion(server.url)
-        self.assertEqual(fusion.run("x"), ft.Outcome(False, ft.DROPPED, "essentials", True))
+        outcome = fusion.run("x")
+        self.assertEqual(outcome._replace(error=""), ft.Outcome(False, ft.DROPPED, "essentials", True))
+        self.assertEqual(outcome.error, "RemoteDisconnected('Remote end closed connection without response')")
         self.assertEqual(server.methods(), ["initialize", "notifications/initialized", "tools/list", "tools/call"])
         self.assertEqual(fusion.run("x"), ft.Outcome(True, "ok", "essentials"))
         self.assertEqual(server.methods()[4:], ["initialize", "notifications/initialized", "tools/list", "tools/call"])
@@ -682,7 +685,7 @@ class AgainstAFakeBridge(unittest.TestCase):
     def test_a_timeout_is_not_sent_again(self):
         self.bridge.delay = 0.6
         outcome = self.fusion.run("print(1)", True, timeout=0.2)
-        self.assertEqual(outcome, ft.Outcome(False, ft.TIMED_OUT.format(0.2), "camkit", True))
+        self.assertEqual(outcome._replace(error=""), ft.Outcome(False, ft.TIMED_OUT.format(0.2), "camkit", True))
         time.sleep(0.6)
         self.assertEqual(len(self.bridge.calls()), 1)
 
@@ -690,7 +693,7 @@ class AgainstAFakeBridge(unittest.TestCase):
     def test_a_timeout_reading_the_document_is_not_unanswered(self):
         self.bridge.context_delay = 0.6
         outcome = self.fusion.run("print(1)", timeout=0.2)
-        self.assertEqual(outcome, ft.Outcome(False, ft.TIMED_OUT.format(0.2), "camkit", False))
+        self.assertEqual(outcome._replace(error=""), ft.Outcome(False, ft.TIMED_OUT.format(0.2), "camkit", False))
         self.assertEqual([c["params"]["name"] for c in self.bridge.calls()], ["kit_context"])
 
 
@@ -700,6 +703,14 @@ class BridgeServerError(unittest.TestCase):
         outcome = backend.outcome({"error": {"code": -1, "message": "no"}})
         self.assertEqual(outcome, ft.Outcome(False, 'The Toolpath add-in answered with an error: '
                                                     '{"code": -1, "message": "no"}', "camkit"))
+
+
+class FailureRecord(unittest.TestCase):
+    def test_the_exception_and_its_reason_trimmed(self):
+        refused = urllib.error.URLError(ConnectionRefusedError(61, "Connection refused"))
+        self.assertEqual(ft.failure(refused), "URLError(ConnectionRefusedError(61, 'Connection refused')) "
+                                              "reason=ConnectionRefusedError(61, 'Connection refused')")
+        self.assertEqual(len(ft.failure(OSError("x" * 500))), 300)
 
 
 if __name__ == "__main__":

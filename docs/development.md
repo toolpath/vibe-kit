@@ -93,6 +93,10 @@ reply (`read`); then teach `Fusion._detect` when to pick it, and add a fake serv
 `tests/test_fusion_transport.py`. Scripts reach every backend with `def run(_context):` already
 normalised (`plain_run`); a backend must never send a script twice.
 
+- A read-only loader call Fusion does not answer is sent again by `fusion_run.loader_call`, up to 3 times, with one result-file check after each.
+- A write call is never sent again: its result file is watched until the command's deadline, with a line on stderr every 30 s.
+- Each transport failure is printed on stderr (`transport: ...`) and appended to `transport-errors.jsonl` beside the call's result file.
+
 ## Where the importer came from
 
 `tp_import/`, `fusion_tests/`, `devtools/` and six files in `tests/` are a copy of
