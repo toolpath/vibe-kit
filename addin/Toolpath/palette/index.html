@@ -9,7 +9,11 @@
 <body>
   <header>
     <h1>Toolpath Chat</h1>
+    <span id="agent" class="agent-label"></span>
     <span id="dot" class="dot" role="img" aria-label="Fusion connection: not checked yet" title="Fusion connection: not checked yet"></span>
+    <button id="gear" type="button" class="icon" aria-label="Settings" title="Settings">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
   </header>
   <section id="problems" class="problems" aria-live="polite" hidden></section>
   <main id="messages" class="messages" aria-live="polite"></main>
@@ -24,6 +28,123 @@
       <button id="send" type="button" class="primary">Send</button>
     </div>
   </footer>
+
+  <!-- The settings screen: shown in place of everything above (body.settings-open). -->
+  <form id="settings" class="settings" novalidate hidden>
+    <header>
+      <button id="back" type="button" class="icon" aria-label="Back to chat" title="Back to chat">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+      </button>
+      <h1>Settings</h1>
+    </header>
+    <div class="settings-body">
+      <section aria-labelledby="s-agent">
+        <h2 id="s-agent">Agent</h2>
+        <p class="muted">Which assistant answers in this chat.</p>
+        <div class="choice" role="group" aria-labelledby="s-agent">
+          <button type="button" data-agent="claude" aria-pressed="false">Claude</button>
+          <button type="button" data-agent="codex" aria-pressed="false">Codex</button>
+          <button type="button" data-agent="bedrock" aria-pressed="false">Bedrock</button>
+        </div>
+        <p id="e-backend" class="field-error" hidden></p>
+
+        <div data-for="claude" hidden>
+          <p>Claude Code on this computer, with your own Claude login.</p>
+          <p id="status-claude" class="status" role="status"></p>
+          <div class="field">
+            <label for="f-model">Model</label>
+            <input id="f-model" name="model" type="text" autocomplete="off" spellcheck="false">
+            <p id="e-model" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-claude">Claude program</label>
+            <input id="f-claude" name="claude" type="text" placeholder="Found automatically" autocomplete="off" spellcheck="false" aria-describedby="h-claude">
+            <p id="h-claude" class="help">Leave empty unless it is installed somewhere unusual.</p>
+            <p id="e-claude" class="field-error" hidden></p>
+          </div>
+        </div>
+
+        <div data-for="codex" hidden>
+          <p>Codex CLI on this computer, with your own Codex login.</p>
+          <p>Codex can run any command on this computer; the other agents are limited to the kit.</p>
+          <p id="status-codex" class="status" role="status"></p>
+          <div class="field">
+            <label for="f-codex_model">Model</label>
+            <input id="f-codex_model" name="codex_model" type="text" placeholder="Codex's own default" autocomplete="off" spellcheck="false">
+            <p id="e-codex_model" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-codex">Codex program</label>
+            <input id="f-codex" name="codex" type="text" placeholder="Found automatically" autocomplete="off" spellcheck="false" aria-describedby="h-codex">
+            <p id="h-codex" class="help">Leave empty unless it is installed somewhere unusual.</p>
+            <p id="e-codex" class="field-error" hidden></p>
+          </div>
+        </div>
+
+        <div data-for="bedrock" hidden>
+          <p>A model in your AWS account, through Amazon Bedrock.</p>
+          <p id="status-bedrock" class="status" role="status"></p>
+          <div class="field">
+            <label for="f-bedrock_model">Model ID</label>
+            <input id="f-bedrock_model" name="bedrock_model" type="text" autocomplete="off" spellcheck="false">
+            <p id="e-bedrock_model" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-aws_profile">AWS profile</label>
+            <input id="f-aws_profile" name="aws_profile" type="text" placeholder="default" autocomplete="off" spellcheck="false">
+            <p id="e-aws_profile" class="field-error" hidden></p>
+          </div>
+          <div class="field">
+            <label for="f-aws_region">Region</label>
+            <input id="f-aws_region" name="aws_region" type="text" placeholder="us-east-1" autocomplete="off" spellcheck="false">
+            <p id="e-aws_region" class="field-error" hidden></p>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="s-fusion">
+        <h2 id="s-fusion">Fusion connection</h2>
+        <p id="status-fusion" class="status" role="status"></p>
+        <div class="switch-row">
+          <button id="f-camkit_server" type="button" role="switch" aria-checked="false" class="switch" aria-describedby="h-camkit_server"><span class="knob" aria-hidden="true"></span></button>
+          <label for="f-camkit_server">Run the Toolpath CAM Kit server</label>
+        </div>
+        <p id="h-camkit_server" class="help"></p>
+        <p id="e-camkit_server" class="field-error" hidden></p>
+      </section>
+
+      <section aria-labelledby="s-toolpath">
+        <h2 id="s-toolpath">Toolpath</h2>
+        <div class="field">
+          <label for="f-toolpath_api_url">Server</label>
+          <input id="f-toolpath_api_url" name="toolpath_api_url" type="text" placeholder="Toolpath's production server" autocomplete="off" spellcheck="false" aria-describedby="h-toolpath_api_url">
+          <p id="h-toolpath_api_url" class="help">Leave empty for production.</p>
+          <p id="e-toolpath_api_url" class="field-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-toolpath_api_key_file">API key file</label>
+          <input id="f-toolpath_api_key_file" name="toolpath_api_key_file" type="text" autocomplete="off" spellcheck="false" aria-describedby="h-toolpath_api_key_file">
+          <p id="h-toolpath_api_key_file" class="help">The key stays in that file. It is never shown or stored here.</p>
+          <p id="e-toolpath_api_key_file" class="field-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="f-workdir">Working folder</label>
+          <input id="f-workdir" name="workdir" type="text" autocomplete="off" spellcheck="false" aria-describedby="h-workdir">
+          <p id="h-workdir" class="help">Plans and results are kept here.</p>
+          <p id="e-workdir" class="field-error" hidden></p>
+        </div>
+      </section>
+    </div>
+    <footer>
+      <p class="muted">Applies from your next message.</p>
+      <div class="row">
+        <span class="spacer"></span>
+        <button id="cancel" type="button">Cancel</button>
+        <button id="save" type="submit" class="primary">Save</button>
+      </div>
+      <p id="e-save" class="field-error" role="alert" hidden></p>
+    </footer>
+  </form>
   <script src="chat.js"></script>
 </body>
 </html>

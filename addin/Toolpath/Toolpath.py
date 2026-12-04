@@ -1,5 +1,6 @@
-"""Fusion add-in: Toolpath Chat. A palette in which each message runs Claude Code headless
-(`claude -p`) with the vibe kit as a plugin, its output streamed into the palette.
+"""Fusion add-in: Toolpath Chat. A palette in which each message runs one agent turn headless
+(`claude -p` with the vibe kit as a plugin, `codex exec`, or the Bedrock agent), its output
+streamed into the palette, and a settings screen in the same palette.
 
 `chat_core` builds the command line and parses the stream; this file is the Fusion shell. The
 subprocess runs on a worker thread, which reaches Fusion only through a custom event: Fusion's API
@@ -59,6 +60,9 @@ EXIT_GRACE_S = 5.0
 # After Stop's SIGINT, the turn gets this long to end before SIGTERM; SIGKILL follows SIGTERM after KILL_S.
 STOP_GRACE_S = 5.0
 KILL_S = 2.0
+# Whether this build can run the CAM Kit server; until it can, the settings screen shows the switch disabled.
+CAMKIT_SERVER = False
+STOP_FIRST = "Stop the running turn before changing settings."
 # On Windows there are no process groups: every signal is terminate, but the last kill.
 SIGNALS = {"int": signal.SIGINT, "term": signal.SIGTERM, "kill": getattr(signal, "SIGKILL", signal.SIGTERM)}
 
@@ -67,6 +71,8 @@ ui = app.userInterface
 # Fusion drops handlers nothing holds on to; each with the event it is on, to remove on stop.
 handlers = []
 session_id: str | None = None
+# The agent `session_id` belongs to: another agent starts a conversation of its own.
+session_backend: str | None = None
 # The settings file's own `kit_root`, kept there even when another kit is used in its place.
 asked_kit: str | None = None
 # Whether a turn is running: set by `send`, cleared when its `done` reaches the main thread.
@@ -146,8 +152,11 @@ def settings() -> chat_core.Settings:
     found = chat_core.discover(saved, HOME, HERE, os.environ.get("PATH", ""))
     asked_kit = saved.kit_root
     kept = dataclasses.replace(found, kit_root=saved.kit_root or found.kit_root)
-    if kept != saved or not os.path.exists(SETTINGS):
+    if not os.path.exists(SETTINGS):
         chat_core.save(kept, SETTINGS)
+    elif kept != saved:  # the paths found only: the rest is written by the settings screen's Save
+        chat_core.write_keys(SETTINGS, {k: getattr(kept, k) for k in chat_core.DISCOVERED
+                                        if getattr(kept, k) != getattr(saved, k)})
     return found
 
 
@@ -387,6 +396,7 @@ def ready(data):
         "problems": chat_core.problems(current_settings, None, asked_kit),
         "chips": chat_core.chips(fusion_context()),
         "running": running,
+        "agent": chat_core.agent_label(current_settings),
     }
 
 
@@ -399,19 +409,24 @@ def probe(found: chat_core.Settings) -> None:
 
 
 def send(data):
-    global running, current
+    global running, current, session_id, session_backend
     if running:
         return {"error": "busy"}
     text = str(data.get("text", "")).strip()
     if not text:
         return {}
     found = settings()
+    backend = chat_core.BACKENDS.get(found.backend)
+    if backend is None:
+        return {"error": chat_core.unknown_agent(found)}
     if not found.kit_root:
         return {"error": "The vibe kit was not found. Set `kit_root` in ~/.toolpath/chat.json."}
+    if session_backend != found.backend:
+        session_id, session_backend = None, found.backend
     message = chat_core.with_context(text, fusion_context())
     turn = Turn(
         chat_core.command(found, session_id), chat_core.environment(found, os.environ),
-        os.path.expanduser(found.workdir), message,
+        os.path.expanduser(found.workdir), message, backend.parser(found),
     )
     threading.Thread(target=turn.run, daemon=True).start()
     # Set only now that nothing above can fail; the turn's `done` reaches Deliver after this
@@ -441,7 +456,48 @@ def chips(data):
     return {"chips": chat_core.chips(fusion_context())}
 
 
-ACTIONS = {"ready": ready, "send": send, "stop": stop_turn, "new": new, "context": chips}
+def settings_screen(data):
+    """The settings screen's values as the file has them, and what this build can do; the status
+    lines follow from a worker thread (`check`), as they read the disk and reach Fusion."""
+    saved = chat_core.load(SETTINGS)
+    threading.Thread(target=check, args=(saved,), daemon=True).start()
+    return {"values": {k: getattr(saved, k) for k in chat_core.FORM_FIELDS},
+            "capabilities": {"camkit_server": CAMKIT_SERVER}}
+
+
+def check(saved: chat_core.Settings) -> None:
+    """Worker thread: each agent's status line and the Fusion connection's, for the settings screen."""
+    found = chat_core.discover(saved, HOME, HERE, os.environ.get("PATH", ""))
+    agents = {name: chat_core.agent_status(found, name) for name in chat_core.BACKENDS}
+    if found.kit_root:
+        reachable, said = chat_core.mcp_probe(found.kit_root)
+    else:
+        reachable, said = False, "The vibe kit was not found, so the connection cannot be checked."
+    post([{"kind": "settings_status", "agents": agents, "fusion": {"ok": reachable, "text": said}}])
+
+
+def save_settings(data):
+    """Save: the screen's values written when they pass `chat_core.validate`, else its errors by
+    field. Another agent starts a new conversation, as New conversation does: the screen never
+    shows history the agent does not have. Refused while a turn runs."""
+    if running:
+        return {"error": STOP_FIRST}
+    values, errors = chat_core.validate(data)
+    if errors:
+        return {"errors": errors}
+    switched = chat_core.agent_changed(chat_core.load(SETTINGS), values)
+    failed = chat_core.write_keys(SETTINGS, values)
+    if failed:
+        return {"errors": {"save": failed}}
+    if switched:
+        new({})
+    found = settings()
+    threading.Thread(target=probe, args=(found,), daemon=True).start()
+    return {"ok": True, "agent": chat_core.agent_label(found), "new": switched}
+
+
+ACTIONS = {"ready": ready, "send": send, "stop": stop_turn, "new": new, "context": chips,
+           "settings": settings_screen, "save_settings": save_settings}
 
 
 # --- the turn, on worker and timer threads: no adsk here but fireCustomEvent -----------------
@@ -454,11 +510,13 @@ def later(seconds: float, action: Callable[[], None]) -> None:
 
 
 class Turn:
-    """One `claude -p` run. It posts exactly one `done`: at its first result, when the process
-    ends without one, when Stop has killed it, or when anything fails."""
+    """One agent run, its lines read by `parser`. It posts exactly one `done`: at its first result,
+    when the process ends without one, when Stop has killed it, or when anything fails."""
 
-    def __init__(self, command: list[str], env: dict[str, str], workdir: str, message: str) -> None:
+    def __init__(self, command: list[str], env: dict[str, str], workdir: str, message: str,
+                 parser: chat_core.Parser) -> None:
         self.command, self.env, self.workdir, self.message = command, env, workdir, message
+        self.parser = parser
         self.lock = threading.Lock()
         self.process: subprocess.Popen[str] | None = None
         self.stops = 0
@@ -495,7 +553,7 @@ class Turn:
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
             )
         except Exception as e:
-            self.end(self.failed(f"Could not start Claude Code: {e}"))
+            self.end(self.failed(f"Could not start {self.parser.PROGRAM}: {e}"))
             return
         with self.lock:
             self.process = proc
@@ -510,12 +568,12 @@ class Turn:
             proc.stdin.close()
         except OSError:
             pass
-        parser = chat_core.StreamParser()
+        parser = self.parser
         for line in proc.stdout:
             try:
                 batch = parser.feed(line)
             except Exception as e:
-                batch = [{"kind": "error", "message": f"Could not read a line of Claude Code's output: {e}"}]
+                batch = [{"kind": "error", "message": f"Could not read a line of {parser.PROGRAM}'s output: {e}"}]
             if not self.finished:
                 post([e for e in batch if e["kind"] != "done"])
             done = [e for e in batch if e["kind"] == "done"]
