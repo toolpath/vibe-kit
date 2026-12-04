@@ -1151,10 +1151,9 @@ def prepare(spec, translate, tools, tool_name, geometry):
         return [], str(e)
     drawn = []
     sketches = geometry.component.sketches
-    # A pass's operations often select the one thing: a floor pass is a flat per level, each within
-    # the pass's one outline (`operations.floor_windows`). It is drawn once and each selects it:
-    # drawn per operation, a 21-level floor pass drew its 13 contours 273 times, and four such
-    # passes were 12,000 of an import's 15,000 sketch curves (2706.1.14).
+    # Where a pass's operations select the one thing it is drawn once and each selects it: drawn
+    # per operation, a floor pass made as a flat per level drew its 13 contours 273 times, and
+    # four such passes were 12,000 of an import's 15,000 sketch curves (2706.1.14).
     shared = {}
     for fop in fusion_ops:
         restated = operations.restate_heights(fop.optional, spec.get("references", {}))
