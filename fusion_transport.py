@@ -15,6 +15,12 @@ Which one: `TOOLPATH_FUSION=autodesk|essentials|camkit` (with `TOOLPATH_FUSION_U
 two) if set; else a live CAM Kit session; else whatever answers on 27182, then 37182, by its tools.
 A script is never sent twice: after a timeout or a dropped connection once it was sent, the outcome
 is `unanswered`, and the caller reads the result file the script writes rather than asking again.
+
+Autodesk's own tools (`fusion_mcp_execute`, `fusion_mcp_read`, `fusion_mcp_update`) are offered on
+every server, for an agent's `fusion` MCP server (`fusion_mcp.py`) and the chat's Bedrock agent:
+`Fusion.tools()` and `Fusion.call_tool()` pass them through unchanged to Autodesk's server, and on
+the others run `fusion_mcp_execute` as a script, `fusion_mcp_read`'s open documents and active
+command as a read-only script, and answer that the rest is not available.
 Finding a server uses short timeouts of its own (PROBE_CONNECT_S, PROBE_REPLY_S); CALL_S is for
 running a script.
 """
@@ -46,8 +52,8 @@ CLIENT_INFO = {"name": "toolpath-vibe-kit", "version": "1"}
 HELLO_PATH = "/camkit/hello"
 ESSENTIALS_TOOLS = {"cam_get", "cam_get_status", "workspace_orient"}  # Essentials, when its script tool is off
 
-NOT_FOUND = ("No Fusion connection found. Open Fusion and turn on its MCP server (Preferences > General > API), "
-             "or run the Fusion-Essentials or Toolpath add-in.")
+NOT_FOUND = ("No Fusion connection found. Open Fusion and turn on Fusion's MCP server in Preferences > General > API, "
+             "or run the Fusion-Essentials add-in with its MCP server and 'Allow AI scripts' on, or a CAM Kit server.")
 SCRIPT_TOOL_OFF = ("Fusion-Essentials is running but its script tool is off. In Fusion: Fusion-Essentials settings > "
                    "MCP Server > Allow AI scripts, then reload the add-in.")
 BAD_OVERRIDE = "TOOLPATH_FUSION is {0!r}; it must be autodesk, essentials or camkit."
@@ -69,6 +75,7 @@ DOCUMENT_CHANGED = ("The active document changed before the script ran; nothing 
                     "they mean before running it again.")
 NO_DOCUMENT = "No document is open in Fusion."  # kit_context's refusal, word for word
 READ_ONLY_CHANGED = "The script was marked read-only but changed the document. Nothing was rolled back."
+NO_RESULT = "Fusion's built-in MCP server answered with no result."
 SOMETHING_ELSE = ("Something else is answering on the Toolpath add-in's port. Restart the ToolpathCAMKit add-in "
                   "in Fusion.")
 
@@ -120,6 +127,7 @@ class Outcome(NamedTuple):
     text: str  # what the script printed, or what went wrong, fit to show as it is
     backend: str
     unanswered: bool = False  # sent, with no answer: it may still be running, so read its result file
+    error: str = ""  # the transport exception behind a failure, to record (`failure`)
 
 
 class NotConnected(ConnectionError):
@@ -131,12 +139,29 @@ def timed_out(error: BaseException) -> bool:
     return isinstance(error, timeouts) or isinstance(getattr(error, "reason", None), timeouts)
 
 
+def refused(error: BaseException) -> bool:
+    return isinstance(error, ConnectionRefusedError) or isinstance(getattr(error, "reason", None), ConnectionRefusedError)
+
+
 def dropped(error: BaseException) -> bool:
     return isinstance(error, DROPS) or isinstance(getattr(error, "reason", None), DROPS)
 
 
+def result_text(result: Dict[str, Any]) -> str:
+    """The text of an MCP tool result."""
+    return "\n".join(c.get("text", "") for c in result.get("content") or [] if isinstance(c, dict))
+
+
 def reply_text(reply: Dict[str, Any]) -> str:
-    return "\n".join(c.get("text", "") for c in (reply.get("result") or {}).get("content") or [] if isinstance(c, dict))
+    return result_text(reply.get("result") or {})
+
+
+def tool_result(text: str, is_error: bool) -> Dict[str, Any]:
+    return {"content": [{"type": "text", "text": text}], "isError": is_error}
+
+
+def answered_error(label: str, error: Any) -> str:
+    return f"{label} answered with an error: {json.dumps(error)}"
 
 
 def parse_reply(data: bytes) -> Dict[str, Any]:
@@ -294,7 +319,7 @@ class Backend:
 
     def outcome(self, reply: Dict[str, Any]) -> Outcome:
         if "error" in reply:
-            return Outcome(False, f"{self.label} answered with an error: {json.dumps(reply['error'])}", self.name)
+            return Outcome(False, answered_error(self.label, reply["error"]), self.name)
         return self.read(reply.get("result") or {}, reply_text(reply))
 
     def read(self, result: Dict[str, Any], text: str) -> Outcome:
@@ -551,7 +576,7 @@ def failure_text(result: Dict[str, Any]) -> str:
 
 
 def mcp_reply(text: str, is_error: bool) -> Dict[str, Any]:
-    return {"jsonrpc": "2.0", "result": {"content": [{"type": "text", "text": text}], "isError": is_error}}
+    return {"jsonrpc": "2.0", "result": tool_result(text, is_error)}
 
 
 class Camkit(Backend):
@@ -570,11 +595,64 @@ class Camkit(Backend):
         return self.bridge.url
 
 
+# ---- Autodesk's tools, on every server ----
+
+EXECUTE, READ, UPDATE = "fusion_mcp_execute", "fusion_mcp_read", "fusion_mcp_update"
+TOOLS = [
+    {
+        "name": EXECUTE,
+        "description": ("Run a Python script in Autodesk Fusion (featureType 'script'): the script defines "
+                        "`def run(_context):`, which is called, and what it prints is the result. Set readOnly "
+                        "when it changes nothing. One call at a time."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "featureType": {"type": "string", "enum": ["script"]},
+                "object": {
+                    "type": "object",
+                    "properties": {"script": {"type": "string"}, "readOnly": {"type": "boolean"}},
+                    "required": ["script"],
+                },
+            },
+            "required": ["featureType", "object"],
+        },
+    },
+    {
+        "name": READ,
+        "description": ("Read from Autodesk Fusion: queryType \"documents\" lists the open documents, "
+                        "\"activeCommand\" names the open command; without one, both."),
+        "inputSchema": {"type": "object", "properties": {"queryType": {"type": "string"}}},
+    },
+    {
+        "name": UPDATE,
+        "description": "Undo and redo in Autodesk Fusion: not available here.",
+        "inputSchema": {"type": "object"},
+    },
+]
+NOT_AVAILABLE = "That is not available here; ask the person to look at Fusion."
+# Read-only: the open documents (which is active) and the active command's id.
+READ_SCRIPT = """import json
+import adsk.core
+
+def run(_context):
+    app = adsk.core.Application.get()
+    found = {{}}
+    if {documents}:
+        documents, active = app.documents, app.activeDocument
+        found["documents"] = [{{"name": documents.item(i).name, "active": documents.item(i) == active}}
+                              for i in range(documents.count)]
+    if {command}:
+        found["activeCommand"] = app.userInterface.activeCommand
+    print(json.dumps(found))
+"""
+
+
 # ---- the transport ----
 
 class Fusion:
     """What the kit's commands use to run a script in Fusion. The server is found on the first call
-    and kept; after a connection failure the next call looks again. Calls are made one at a time."""
+    and kept; after a refused or dropped connection the next call looks again. Calls are made one
+    at a time."""
 
     def __init__(self, environ: Optional[Mapping[str, str]] = None, urls: Sequence[str] = URLS,
                  camkit_root: Optional[str] = None) -> None:
@@ -660,11 +738,89 @@ class Fusion:
         try:
             reply = backend.execute(script, read_only, document, timeout)
         except TRANSPORT_ERRORS as e:
-            self.backend = None  # the next call looks again; this one is never sent twice
-            # Unanswered only if the script went out: it may be running. A failure before is not.
-            unanswered = backend.sent and not isinstance(e, (NotConnected, urllib.error.HTTPError)) and silent(e)
-            return Outcome(False, worded(e, backend, timeout), backend.name, unanswered)
+            return self.failed(backend, e, timeout)
         return backend.outcome(reply)
+
+    def is_autodesk(self) -> bool:
+        """Whether the server found is Fusion's built-in one, whose tools are passed through."""
+        try:
+            return isinstance(self.connect(), Autodesk)
+        except NotConnected:
+            return False
+
+    def tools(self) -> List[Dict[str, Any]]:
+        """Autodesk's own tool list when that is the server found, else `TOOLS`."""
+        if self.is_autodesk():
+            listed = (self._forward("tools/list", {}, PROBE_REPLY_S).get("result") or {}).get("tools")
+            if isinstance(listed, list):
+                return listed
+        return TOOLS
+
+    def call_tool(self, name: str, arguments: Dict[str, Any], timeout: float = CALL_S) -> Dict[str, Any]:
+        """The MCP tool result of Autodesk's tool `name`: on Autodesk's server, its own, the call
+        passed through unchanged; on the others, `TOOLS`' behaviour (see the module's doc). Every
+        failure is a result with `isError`, in this module's words; nothing is sent twice. Fusion is
+        looked for once per call, so a Fusion that does not answer is waited on once."""
+        try:
+            backend = self.connect()
+        except NotConnected as e:
+            return tool_result(str(e), True)
+        if isinstance(backend, Autodesk):
+            reply = self._forward("tools/call", {"name": name, "arguments": arguments}, timeout)
+            if "error" in reply:
+                return tool_result(answered_error(Autodesk.label, reply["error"]), True)
+            return reply.get("result") or tool_result(NO_RESULT, True)
+        if name == READ:
+            query = arguments.get("queryType", arguments.get("type"))
+            query = query.lower() if isinstance(query, str) else ""
+            documents, command = not query or "document" in query, not query or "command" in query
+            if not (documents or command):
+                return tool_result(NOT_AVAILABLE, True)
+            return self._script(READ_SCRIPT.format(documents=documents, command=command), True, timeout)
+        if name == UPDATE:
+            return tool_result(NOT_AVAILABLE, True)
+        if name != EXECUTE:
+            return tool_result(f"Unknown tool {name!r}; this server has {', '.join(t['name'] for t in TOOLS)}.", True)
+        script_object = arguments.get("object")
+        script = script_object.get("script") if isinstance(script_object, dict) else None
+        if arguments.get("featureType") != "script" or not isinstance(script, str):
+            return tool_result('Pass featureType "script" and the script as object.script.', True)
+        return self._script(script, script_object.get("readOnly") is True, timeout)
+
+    def _script(self, script: str, read_only: bool, timeout: float) -> Dict[str, Any]:
+        outcome = self.run(script, read_only, timeout=timeout)
+        return tool_result(outcome.text, not outcome.ok)
+
+    def _forward(self, method: str, params: Dict[str, Any], timeout: float) -> Dict[str, Any]:
+        """To Autodesk's built-in server, found already: one MCP request sent as it is and its
+        JSON-RPC reply returned unchanged. A failure to reach it or read it comes back as a
+        tool-error reply worded as `run` words it; nothing is sent twice."""
+        backend = self.connect()
+        assert isinstance(backend, Autodesk)
+        backend.sent = False
+        try:
+            backend.connect()
+            assert backend.rpc is not None
+            backend.sending()
+            return backend.rpc.call(method, params, timeout)
+        except TRANSPORT_ERRORS as e:
+            return mcp_reply(self.failed(backend, e, timeout).text, True)
+
+    def failed(self, backend: Backend, error: BaseException, timeout: float) -> Outcome:
+        """A call that did not go through, in words. The server found is kept after a timeout, so a
+        busy Fusion is not looked for again; the next call looks again only when the server refused
+        or dropped the connection, or is not there any more. Unanswered only if the script went
+        out: it may be running. A failure before is not."""
+        if isinstance(error, NotConnected) or refused(error) or dropped(error):
+            self.backend = None
+        unanswered = backend.sent and not isinstance(error, (NotConnected, urllib.error.HTTPError)) and silent(error)
+        return Outcome(False, worded(error, backend, timeout), backend.name, unanswered, failure(error))
+
+
+def failure(error: BaseException) -> str:
+    """The exception as its type and repr, with its `reason` where it has one, to record."""
+    reason = getattr(error, "reason", None)
+    return (repr(error) + (f" reason={reason!r}" if reason is not None else ""))[:300]
 
 
 def worded(error: BaseException, backend: Backend, timeout: float) -> str:

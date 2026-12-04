@@ -2,9 +2,11 @@
 
 Observed on Fusion 2706.1.14 on macOS, 2026-11-30. The importer was developed on Windows.
 
+`<kit>` in a command is the kit root's absolute path (see the skill).
+
 ## Contents
 
-- Setup
+- Setup (the `fusion` MCP server, time limits)
 - What each server offers
 - Hazards, each with what happened
 - When Fusion crashes anyway
@@ -12,28 +14,60 @@ Observed on Fusion 2706.1.14 on macOS, 2026-11-30. The importer was developed on
 
 ## Setup
 
-The kit works with any of three servers that run scripts in Fusion. `fusion_run.py` finds the one
-that is running (`python3 fusion_run.py which` says which), in this order:
+The kit works with any of three servers that run scripts in Fusion. The kit's commands and its
+`fusion` MCP server find the one that is running (`python3 <kit>/fusion_run.py which` says which, or why
+none), in this order:
 
 1. `TOOLPATH_FUSION=autodesk`, `essentials` or `camkit` in the environment, if set, with
    `TOOLPATH_FUSION_URL` for the address of the first two.
-2. The Toolpath add-in (CAM Kit bridge), when a session of it is running. Its address and token
-   are in a file the add-in writes; nothing to register.
+2. A CAM Kit server (the ToolpathCAMKit add-in), when a session of it is running. Its address and
+   token are in a file the add-in writes; nothing to register.
 3. Whatever answers on `http://127.0.0.1:27182/mcp`, then `http://127.0.0.1:37182/mcp`, told apart
    by its tools.
 
-Autodesk's server: enable it in Preferences > General > API. It listens on
+Fusion's built-in server: enable it in Preferences > General > API. It listens on
 `http://127.0.0.1:27182/mcp`, on this machine only, with no login, and only while Fusion is open.
 Fusion-Essentials: its server listens on `http://127.0.0.1:37182/mcp` unless its settings say
 otherwise (some people have it on 27182), and its script tool exists only with Fusion-Essentials
-settings > MCP Server > Allow AI scripts on.
+settings > MCP Server > "Allow AI scripts (unsafe)" on, after which the add-in is stopped and run
+again.
 
-To give your harness the server's tools as well (for one-off scripts), register its address. For
-Claude Code, from the directory your session runs in:
-`claude mcp add --transport http fusion http://127.0.0.1:27182/mcp`
-A server registered from another directory does not appear in the session. Reconnect or restart
-the session if its tools do not appear. With no Fusion tool in the session, run a script with
-`python3 fusion_run.py script FILE` from the kit root.
+### The `fusion` MCP server
+
+The tool a session calls Fusion through is the kit's own helper, `fusion_mcp.py`, a local stdio MCP
+server named `fusion`. The Claude Code plugin registers it (`.mcp.json`), and the chat panel gives
+it to Claude Code and Codex. In Claude Code its tools are named `mcp__fusion__<tool>`.
+
+- It offers Autodesk's three tools on every server. On Fusion's built-in server they are passed
+  through unchanged (the full `fusion_mcp_read` and `fusion_mcp_update` included). On the others,
+  `fusion_mcp_execute` runs the script there, `fusion_mcp_read` answers only the open documents
+  and the active command, and `fusion_mcp_update` is not available.
+- It starts whether Fusion is open or not, so it shows as connected while Fusion is closed. A call
+  with no Fusion to reach comes back as a tool error saying why; the next call looks again.
+- A call is sent once. One Fusion did not answer comes back as an error saying so, never retried.
+
+Without the plugin, register the helper for Claude Code with the kit's absolute path:
+
+```sh
+claude mcp add fusion --scope user -- python3 /abs/path/to/vibe-kit/fusion_mcp.py
+```
+
+and for Codex, in its config: `mcp_servers.fusion.command = "python3"` and
+`mcp_servers.fusion.args = ["/abs/path/to/vibe-kit/fusion_mcp.py"]`. Registering a Fusion server by
+its address instead (`claude mcp add --transport http fusion http://127.0.0.1:27182/mcp`) gives
+that one server's own tools, with no finding of the others. A server registered from another
+directory, without `--scope user`, does not appear in the session. With no Fusion tool in the
+session, run a script with `python3 <kit>/fusion_run.py script FILE`.
+
+### Time limits
+
+- A script call through the kit (the `fusion` server, `fusion_run.py`) waits up to 180 s for
+  Fusion's answer (`CALL_S` in `fusion_transport.py`). A CAM Kit server also stops a script at its
+  next line once it has run 150 s (`RUN_S`). Past either, Fusion may still be working; the call is
+  not sent again.
+- The client calling the `fusion` server may have a shorter limit of its own.
+- `fusion_run.py` commands wait on result files, not on the call: 600 s by default for `check`,
+  `generate`, `wait`, `look`, `export-step` and `library`, 900 s for `load` (`--timeout`).
 
 ## What each server offers
 
@@ -52,18 +86,18 @@ Fusion-Essentials:
 
 | Tool | Use |
 | --- | --- |
-| `sys_execute_script` | Run a Python script (`{script, read_only, expect_document}`). Only there with "Allow AI scripts" on. It accepts `def run(<name>):` exactly: a type annotation is refused. `expect_document` refuses the script if another document is active. |
+| `sys_execute_script` | Run a Python script (`{script, read_only, expect_document}`). Only there with "Allow AI scripts" on. It accepts `def run(<name>):` exactly: a type annotation is refused (the kit takes one off before sending). `expect_document` refuses the script if another document is active. |
 | `cam_get`, `cam_get_status`, other `cam_*` | Typed CAM tools. Fine for reading; still import with the loader. |
 
-The Toolpath add-in's `kit_python` is what `fusion_run.py` uses when that add-in is running; the
-agent does not call it directly.
+A CAM Kit server's `kit_python` is what the kit uses when that server is running; the agent does
+not call it directly.
 
 Facts about scripts that are easy to get wrong:
 
 - Fusion's Python reads text files as ASCII by default. Open every text file with
   `encoding='utf-8'`. Toolpath exports contain non-ASCII characters (a degree sign in a tool name).
 - Lengths in the Fusion API are centimetres. The loader and importer handle this.
-- A call that runs longer than about a minute times out on the client while Fusion carries on.
+- A call that runs past its time limit (above) ends on the client while Fusion carries on.
 - `readOnly: true` (Autodesk) and `read_only: true` (Fusion-Essentials) are enforced: such a script
   may run while a command dialog is open, and fails if it tries to change the design.
 
@@ -76,7 +110,8 @@ parser, twice. Never build tool JSON by hand. The importer builds tools its own 
 **Deleting geometry that operations select, then re-selecting, crashes Fusion.**
 A rebuild deleted helper sketches, recreated them and re-selected them on new operations; Fusion
 crashed in the chain selection. The importer never deletes what a setup selects: `loader.load`
-deletes the setups an earlier load made first, and only then their helper geometry. Do not delete
+deletes the setups an earlier load made, and the operations it made in the person's own setups,
+first, and only then their helper geometry. Do not delete
 either yourself.
 
 **Waiting for generation inside a script.**
@@ -126,7 +161,7 @@ From ten test parts (373 operations: 303 clean, 55 with warnings, 15 with no too
 
 | Message | Seen on | Meaning |
 | --- | --- | --- |
-| "Boundary Overlap is not allowed to use with shaft/holder" | every scallop finishing pass | Two settings Fusion will not combine. The importer now sets the overlap to 0, so this should no longer appear. |
+| "Boundary Overlap is not allowed to use with shaft/holder" | every scallop finishing pass | Two settings Fusion will not combine. The importer sets the overlap to 0 on scallop passes, so it should not appear there; `check` clears it elsewhere. |
 | "Top height is below the stock in the cutting area" (sometimes with an empty toolpath) | adaptive and pocket roughing | The pass starts below the stock top and the importer sets no rest-machining handling. Check whether the operation is empty. |
 | "A contour was not machined because the given lead parameters would cause a collision" (empty) | 2D contours, mostly wall finishing | Fusion's default lead-in does not fit. The importer leaves leads at Fusion's defaults and they are shortened only on the operations that come back with this message (see the skill). Until then the wall is left unfinished in Fusion, though not in Toolpath's plan. |
 | Ramp clearance height, lead-out dropped, vertical lead-out radius | 2D contours | Milder forms of the same lead and ramp gap. |

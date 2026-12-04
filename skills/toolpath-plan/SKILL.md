@@ -12,11 +12,11 @@ plan again with one thing changed and compare, not to reason about what the plan
 Everything here goes through one command-line tool, `engine/toolpath.py`, in the kit root. It
 needs Python 3.9+ and nothing else.
 
-**The kit root** is `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a plugin. If that text
-shows here unexpanded, you are in a plain clone, and the kit root is two folders above this file
-(the folder that holds `loader.py`). The commands below are written relative to the kit root, so
-either `cd` there or prefix the path. Results go to `./out` in the directory you run from; pass
-`--out <dir>` to keep them with the person's project and not inside the kit.
+**The kit root** is `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a Claude Code plugin. If
+that text shows here unexpanded (Codex, or a plain clone), the kit root is two folders above this
+file (the folder that holds `loader.py`). `<kit>` below stands for its absolute path. Results go to `./out` in the directory you run from, so run
+from the person's project, or pass `--out <dir>`; an installed kit's own folder is a cache and not
+a place for results.
 
 ## Setup
 
@@ -31,18 +31,20 @@ key into a file, a command you echo back, or your reply.
 ## The loop
 
 ```sh
-python3 engine/toolpath.py analyze part.step            # once per part
-python3 engine/toolpath.py plan part                    # run-1, with engine/defaults.json
-python3 engine/toolpath.py summary part                 # read the plan
-python3 engine/toolpath.py plan part --overrides change.json   # run-2: one thing changed
-python3 engine/toolpath.py plan part --plan-only               # the plan alone: no toolpaths, no times
-python3 engine/toolpath.py toolpaths part                      # ...then its toolpaths, into the same run
-python3 engine/toolpath.py diff part run-1 run-2        # what moved
+python3 <kit>/engine/toolpath.py analyze part.step            # once per part
+python3 <kit>/engine/toolpath.py plan part                    # run-1, with engine/defaults.json
+python3 <kit>/engine/toolpath.py summary part                 # read the plan
+python3 <kit>/engine/toolpath.py plan part --overrides change.json   # run-2: one thing changed
+python3 <kit>/engine/toolpath.py plan part --plan-only               # the plan alone: no toolpaths, no times
+python3 <kit>/engine/toolpath.py toolpaths part                      # ...then its toolpaths, into the same run
+python3 <kit>/engine/toolpath.py diff part run-1 run-2        # what moved
 ```
 
-When the part is open in Fusion and there is no STEP file yet,
-`python3 fusion_run.py export-step part.step` writes one in Fusion's world coordinates (add
-`--part "Occurrence:1/Body"` to pick a body in an assembly; `python3 fusion_run.py look` lists them).
+When the part is open in Fusion and there is no STEP file to hand,
+`python3 <kit>/fusion_run.py export-step <path>.step` writes one in Fusion's world coordinates (add
+`--part "Occurrence:1/Body"` to pick a body in an assembly; `python3 <kit>/fusion_run.py look` lists them).
+The path is yours to choose: somewhere in the person's project (the chat panel's working folder
+keeps them in `step/`). If the person has the file already, its path will do.
 
 Each plan is saved under `out/<part>/run-N/` with the request that produced it, so runs are the
 history. Planning again never re-uploads or re-analyzes. Every plan is billed.
@@ -53,7 +55,7 @@ plan got worse, and it took two more runs to find which one did it.
 `plan` plans and calculates toolpaths in one job. `--plan-only` stops at the plan: setups,
 directions, features, tools and issues, in seconds, with no machining time and nothing to load
 into Fusion yet. Use it when the person wants to see or shape how the part will be machined
-before committing (the `toolpath-feature-planning` skill), then `toolpaths` to calculate that
+before committing, then `toolpaths` to calculate that
 plan as it stands. `summary` says which kind a run is (`toolpaths`).
 
 ## Reading a plan
@@ -70,11 +72,17 @@ plan as it stands. `summary` says which kind a run is (`toolpaths`).
    machining time even when the request states it, so add `toolChanges × seconds per change`
    yourself and say that you did.
 
+`sameToolRuns`, when present, lists long runs of back-to-back actions with one tool; such a run can
+often be one or two Fusion operations (a 3D Adaptive rough and a Flat or contour finish): use your
+judgement on whether to say so, offer it, or do it.
+
 ## Changing a plan
 
-An overrides file is a JSON object merged over `engine/defaults.json`. The full set of recipes,
-with the exact JSON for each, is in `references/request-recipes.md`. Read it before writing an
-overrides file. In brief:
+An overrides file is a JSON object merged over `engine/defaults.json` at the top level. The
+defaults are Aluminum, a 10,000 rpm machine with no tool-change time, a synthetic vise per setup,
+Toolpath's own tools, and automatic flat-bar stock; the exact values are in
+`references/request-recipes.md`, "What the defaults are". The full set of recipes, with the exact
+JSON for each, is in that file. Read it before writing an overrides file. In brief:
 
 | To change | Field |
 | --- | --- |
@@ -84,6 +92,18 @@ overrides file. In brief:
 | The first setup's direction, or features it must machine | `setupPlan` or `planSpec` |
 | Which directions the planner may add | `planSpec.additionalDirections` |
 | Real tools from a Fusion library | `toolCrib` after `library` upload |
+
+To change the features of a plan already made (group regions into one feature, machine them from
+another setup, skip them, reserve them, add a setup), `python3 <kit>/engine/toolpath.py spec <part>`
+edits the run's own spec and writes the overrides file; every flag, what it prints, and what a
+refusal means are in `references/request-recipes.md`, "Restating a plan with `spec`".
+
+## Order of operations
+
+The API cannot be told which operation runs last. When the person wants an order Toolpath does not
+give (a part-off last, say), planning again does not change that: plan once with the feature
+included, load it, and move the operations in Fusion (`operation.moveAfter(other)`; see the
+`toolpath-fusion` skill, `references/fusion-operations.md`). Say which ones were moved.
 
 ## 3+2 and other multi-axis requests
 
@@ -97,9 +117,9 @@ gets machined), and the limits that belong in every 3+2 answer.
 People point at geometry; the API speaks in region indices. To map a face to Toolpath:
 
 ```sh
-python3 engine/toolpath.py regions part --at 12.5 -48.6 11.6           # by the face's centroid, mm
-python3 engine/toolpath.py regions part --kind Plane --near-area 264   # candidates by area
-python3 engine/toolpath.py regions part --region 15                    # every feature on it
+python3 <kit>/engine/toolpath.py regions part --at 12.5 -48.6 11.6           # by the face's centroid, mm
+python3 <kit>/engine/toolpath.py regions part --kind Plane --near-area 264   # candidates by area
+python3 <kit>/engine/toolpath.py regions part --region 15                    # every feature on it
 ```
 
 With the face's centroid (Fusion gives it; mm, part coordinates), `--at` lists the five regions

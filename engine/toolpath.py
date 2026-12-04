@@ -14,12 +14,15 @@
 
 Every command takes --out DIR (default ./out). Results go to <out>/<part>/ and, per plan,
 <out>/<part>/run-N/. summary, diff and regions read those files and use no network. The key and
-URL come from the environment; see api.py.
+URL come from the environment; see api.py. Each command with a part appends its timing to
+<out>/<part>/timings.jsonl (journal.py).
 """
 
 from __future__ import annotations
 
 import argparse
+import collections
+import itertools
 import json
 import math
 import os
@@ -29,9 +32,12 @@ import uuid
 import zipfile
 from typing import Any, List, Optional
 
-import api
-import region_mesh
-from api import Json
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True  # no __pycache__ in the kit, which may be a plugin's cache
+import api  # noqa: E402
+import journal  # noqa: E402
+import region_mesh  # noqa: E402
+from api import Json  # noqa: E402
 
 DEFAULTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "defaults.json")
 
@@ -90,6 +96,8 @@ MANY_GROUP_ACTIONS = 8
 MANY_PLAN_ACTIONS = 60
 # How many (intent, tool) groups `actionGroups` lists per setup.
 GROUPS_PER_SETUP = 8
+# How many back-to-back actions with one tool `sameToolRuns` lists, at least.
+SAME_TOOL_RUN = 8
 # An issue feature's cause where no tool in the crib could cut it.
 TOOLS_REFUSED = "ToolsRefused"
 
@@ -113,6 +121,17 @@ def action_groups(actions: List[Any], directions: Json, calculated: bool) -> Lis
         }
         for s, by_group in groups.items()
     ]
+
+
+def same_tool_runs(actions: List[Any]) -> List[Json]:
+    """Per setup, each run of at least `SAME_TOOL_RUN` consecutive actions with one tool: its setup,
+    tool, length and how many actions of each intent it holds. Facts only, in plan order."""
+    out = []
+    for (s, tool), run in itertools.groupby(actions, key=lambda sa: (sa[0], sa[1].get("toolName"))):
+        intents = [a.get("intent") for _, a in run]
+        if tool and len(intents) >= SAME_TOOL_RUN:
+            out.append({"setup": s, "tool": tool, "actions": len(intents), "kinds": dict(collections.Counter(intents))})
+    return out
 
 
 def flags(groups: List[Json], action_count: int, issues: List[Json]) -> List[str]:
@@ -199,6 +218,7 @@ def summarize(part: Json, plan: Json, machining: Optional[Json]) -> Json:
     ]
     groups = action_groups(actions, directions, calculated)
     action_count = machining.get("actionCount", len(actions))
+    runs = same_tool_runs(actions)
 
     return {
         "toolpaths": "calculated" if calculated else "not calculated: no times yet (run `toolpaths <part>`)",
@@ -247,6 +267,7 @@ def summarize(part: Json, plan: Json, machining: Optional[Json]) -> Json:
             for s in groups
         ],
         "flags": flags(groups, action_count, issues),
+        **({"sameToolRuns": runs} if runs else {}),
     }
 
 
@@ -497,7 +518,7 @@ def read_analysis(client: api.Client, part_dir: str, pid: str, directions: Optio
     write_json(os.path.join(part_dir, "features.json"), sheets)
     with open(os.path.join(part_dir, "thumbnail.png"), "wb") as f:
         f.write(client.thumbnail(pid, queued["jobId"]))
-    # The mesh the regions index: what places a region, colours the part and builds the overlay.
+    # The mesh the regions index: what places a region.
     if part.get("meshStlUrl"):
         api.download(part["meshStlUrl"], os.path.join(part_dir, "mesh.stl"))
     return part
@@ -666,8 +687,21 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
+def timings_path(args: argparse.Namespace) -> Optional[str]:
+    """Where a command notes its timing (`journal.timed`): `timings.jsonl` in the part's folder,
+    None for a command that has no part."""
+    name = getattr(args, "part", None)
+    if args.command == "analyze":
+        name = args.name or os.path.splitext(os.path.basename(args.step_file))[0]
+    return os.path.join(os.path.abspath(args.out), name, journal.TIMINGS) if name else None
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     args = parser().parse_args(argv)
+    return journal.timed(timings_path(args), args.command, lambda: command(args))
+
+
+def command(args: argparse.Namespace) -> int:
     out = os.path.abspath(args.out)
     part_dir = os.path.join(out, getattr(args, "part", "") or "")
 

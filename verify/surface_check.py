@@ -11,6 +11,8 @@ the rim of its lowest full-radius circle are tested against the part, which catc
 tilted tool's overrun that the surface reads shallow.
 """
 
+from __future__ import annotations
+
 import math
 from dataclasses import dataclass
 

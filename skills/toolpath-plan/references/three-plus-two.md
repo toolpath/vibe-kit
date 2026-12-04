@@ -1,5 +1,7 @@
 # Producing 3+2 plans
 
+`<kit>` in a command is the kit root's absolute path (see the skill).
+
 The Engine API has no 3+2 process. Every setup is one direction with its own workholding, and the
 planner cannot be told that several directions share one hold or where the part is gripped. A 3+2
 plan is therefore produced by constraining an ordinary plan and then reading the result as holds.
@@ -25,7 +27,7 @@ the machine reach from there? With the part held on its −Y side on a trunnion,
 directions are +Y and the four sides (+X, −X, +Z, −Z); −Y is not.
 
 A tilt must be one of the part's `candidateDirections` (see `part.json`), but any direction can be
-made one: `python3 engine/toolpath.py directions <part> --add X Y Z` adds it to the part (see
+made one: `python3 <kit>/engine/toolpath.py directions <part> --add X Y Z` adds it to the part (see
 "A direction the part does not list" in `request-recipes.md`). Add the tilts the hold needs, such
 as a face's normal, or the hold's own direction for a zero-tilt cut.
 
@@ -103,8 +105,10 @@ Do these every time, and say what you found.
 
 1. **How is the held face machined?** Find its region and look at which operations cut it. In shape
    A the planner machined the held face as a wall from a side tilt, with a long thin end mill. That
-   cut separates the part from the stock holding it. Either leave that face for a second operation
-   or plan tabs; excluding it changes the time (318 s became about 212 s on cron).
+   cut separates the part from the stock holding it, which is wanted only when the person asked
+   for a part-off. Otherwise leave that face for a second operation or plan tabs; excluding it
+   changes the time (318 s became about 212 s on cron). When a part-off is wanted last, see "Order
+   of operations" in the skill.
 2. **Is the first operation doing too much?** With no fixture modelled, the first direction takes on
    work a real clamp would block. In shape B the first operation was 231 s under `thinAir` against
    76 s with a vise. Treat a first-operation time under `thinAir` as optimistic.
@@ -138,6 +142,8 @@ with a tool orientation per tilt, tell the loader which plan setups share a hold
 ```python
 holds=[{"setups": [1, 2, 3, 4], "direction": [0, 1, 0]}]
 ```
+
+or, with `fusion_run.py load`, `--hold 1,2,3,4:0,1,0` (repeat `--hold` for each hold).
 
 - `setups` are the plan's setup indices (from 0) that belong to the hold, in order.
 - `direction` is the way the Fusion setup faces: the side opposite the one the part is held on. It
