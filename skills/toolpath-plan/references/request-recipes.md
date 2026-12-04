@@ -10,17 +10,35 @@ be added to the part first (see "A direction the part does not list"); any direc
 
 ## Contents
 
+- What the defaults are
 - Machine
 - Stock
 - Workholding
 - State the first setup (setupPlan)
 - State setups and features by region (planSpec)
+- Restating a plan with `spec`
 - Limit the directions the planner may add
 - Machine a face a particular way
 - A direction the part does not list
 - Leave regions alone (doneRegions)
 - Real tools from a Fusion library
 - 3+2 plans (pointer to `three-plus-two.md`)
+
+## What the defaults are
+
+A plan with no overrides is planned with `engine/defaults.json` as it is:
+
+| Key | Value in the file |
+| --- | --- |
+| `material` | `Aluminum` |
+| `machine` | `{"name": "Default machine", "maxRpm": 10000, "toolChangeSeconds": 0}` |
+| `stock` | `{"mode": "automaticFlatBar"}`, no allowances stated, so the API's own apply |
+| `workholding` | `syntheticVise` |
+| `fallbackTools` | `true` |
+| `toolCrib` | One implicit crib, "Default tools": Toolpath's own tools. Face mills; flat, bull-nose and ball end mills, inch, 0.794 to 12.7 mm; drills, inch from 0.343 mm and metric from 1 mm; chamfer mills and keyseat cutters, inch, from 0.794 mm; taps, inch and metric; corner rounding off. |
+
+An object you give replaces the default one whole, so a `machine` with only `maxRpm` loses the
+name and tool-change time.
 
 ## Machine
 
@@ -98,13 +116,56 @@ A statement the planner cannot honour fails the job.
   Regions of your own, without a type, are read as the narrowest feature they make; a part
   feature that holds one of them is planned as what is left of it (`trimmedFeatures` in the plan).
 - A plan serves its own completed spec (`planSpec` in `plan.json`), which is what to edit to
-  change it. `python3 engine/toolpath.py spec <part>` shows it and makes the usual edits
-  (`--feature`, `--skip`, `--exclusive`, `--add-setup`), writing the overrides file.
+  change it. `spec` shows it and makes the edits (next section).
 - `exclusiveRegions` on a setup means no other setup may machine those regions. It does not make
   this setup machine them. Use it only after a run has shown the feature is machined; otherwise a
   refused feature leaves those faces uncut everywhere and no issue is raised.
 - Region indices are only valid for the kernel version that produced them. A job under another
   version fails with `stale_regions`: analyze again and redo the mapping.
+
+## Restating a plan with `spec`
+
+`spec` edits a run's own completed spec the way the quoting planner does and writes the whole
+request for you, so a feature change needs no hand-written JSON and no search for a part feature
+that matches what the person picked.
+
+```sh
+python3 engine/toolpath.py spec <part> [run-N]     # default: the latest run
+```
+
+Without edits it prints the spec in a few lines: `preparationId`, `skippedRegions`, and `setups`,
+numbered from 1 as a person counts them, each with its direction, `exclusiveRegions` and features
+(`<type or custom> <regions>`). A run whose `plan.json` has no `planSpec` is refused.
+
+Edits, any number in one command:
+
+| Flag | What it does |
+| --- | --- |
+| `--feature SETUP R [R ...]` | One feature of exactly those regions, which that setup must machine ("group these", "make this one feature"). `SETUP` is a setup number from 1 ("from that side", "in setup 1"), or `auto` for the setup that already machines most of those regions; `auto` with no such setup is refused ("no setup machines any of those regions: name the setup"). Repeatable. The regions come off `skippedRegions`. |
+| `--type TYPE` | The feature type every `--feature` in the command states, to restate a feature the part lists. Leave it out for regions of your own: the planner reads them as the narrowest type they make. |
+| `--skip R [R ...]` | No setup machines these regions ("leave this alone"). |
+| `--unskip R [R ...]` | Takes regions back off `skippedRegions`. |
+| `--exclusive SETUP R [R ...]` | No other setup may machine these regions; `SETUP` as for `--feature`. It does not make that setup machine them. Repeatable. |
+| `--add-setup X Y Z` | Appends a setup from that direction, numbered after the plan's own, so a `--feature` in the same command can name it. The direction must be one of the part's (`directions --add` first if the part does not list it). Repeatable. |
+
+A region is stated once. A stated feature holding a region that `--feature` or `--skip` takes is
+no longer stated; its other regions are left for the planner to read as what is left of it
+(listed under `trimmedFeatures` in the plan).
+
+With edits it prints one JSON object:
+
+- `changes`: each edit in words, including any feature that is no longer stated.
+- `overrides`: the file it wrote, `out/<part>/restate-run-N.json`: that run's request with the
+  edited spec as its `planSpec` (any `setupPlan` or `doneRegions` dropped, everything else kept).
+- `next`: `plan <part> --plan-only --overrides <that file>`.
+
+Plan with that file. `spec <part>` on the new run shows which setup and feature the picked regions
+are in now and what became of the features they came from; `summary` shows the rest. `--plan-only` gives the new plan in seconds; `toolpaths <part>`
+calculates its toolpaths when the plan is wanted as it stands.
+
+A job that fails with `refused_plan_spec ... reads as no feature` means those regions do not make a
+feature from that setup's direction. The same edit is refused again; another setup, another
+`--type`, or other regions may not be.
 
 ## Limit the directions the planner may add
 
@@ -168,7 +229,8 @@ For surface that is already at its final size, or that the person does not want 
 - The regions are left out of the plan's toolpaths, machining time and `issues`. A feature whose
   regions are all done is not planned; one that is partly done is planned for the rest.
 - It goes at the top level, alone or beside `setupPlan`. The API refuses it beside `planSpec`:
-  there, state the same regions as the spec's `skippedRegions` (`spec <part> --skip R ...`).
+  there, state the same regions as the spec's `skippedRegions` (`spec <part> --skip R ...`, see
+  "Restating a plan with `spec`").
   A feature a stated setup names is machined even if its regions are done.
 - A done region on the top of a direction turns off facing from that direction.
 - The stock is unchanged, so `summary` still counts the done regions in `untouchedRegions`. Say

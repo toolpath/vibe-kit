@@ -102,8 +102,8 @@ bottom z 0, grip stock down to z −6.35): adaptive `topHeight_mode` `'from stoc
 `topHeight_offset` `verticalStockToLeave` (19.15), `bottomHeight_mode` `'from surface bottom'` with
 offset `verticalStockToLeave` (0.1, above the grip stock); flat top `'from stock top'` + `0mm`,
 bottom `'from surface bottom'` + `0mm`. No machining boundary (`boundaryMode` `'none'`). The
-shaft and holder check was off (`useShaftAndHolder` `false`); the importer turns it on for
-adaptive (see the table).
+shaft and holder check was off (`useShaftAndHolder` `false`); the importer turns it on wherever
+the plan states a collision check (see the table).
 
 ## Strategy identifiers
 
@@ -143,7 +143,7 @@ Both adaptive and flat:
 | `boundaryContainment` | `"'inside'"` | `'inside'`, `'outside'`, `'center'`: where the tool stays relative to the boundary. |
 | `boundaryOffset` | `'0 mm'` | Extra offset; negative moves inward. |
 | `machiningBoundarySel` | selection | Set through `p.value.getCurveSelections()`, `createNewChainSelection()` (or `createNewFaceContourSelection()`), `inputGeometry = [...]`, `p.value.applyCurveSelections(c)` (`fusion.select`). Set `boundaryMode` etc. after the selection: the importer does, as a selection resets some of them. |
-| `useShaftAndHolder`, `shaftAndHolderMode` | `'true'`, `"'non trimmed'"` | Default off. Imp. on for adaptive: "without the check Fusion's adaptive and scallop run the holder through the part". Modes `'trimmed'` (cut the toolpath where it would collide), `'non trimmed'` (lift). Check `getChoices()` first; not every strategy offers both. |
+| `useShaftAndHolder`, `shaftAndHolderMode` | `'true'`, `"'non trimmed'"` | Default off. Imp. turns it on wherever the plan states a collision check for the pass (with `useShaft`, `shaftClearance`, `useHolder`, `holderClearance`), on any strategy that has it: `'trimmed'` where the plan leaves a colliding move out, `'non trimmed'` where it lifts the tool clear. That `'trimmed'` cuts the toolpath where it would collide and `'non trimmed'` lifts is the importer's reading (it cleared the holder out of one part's adaptive and scallop); Fusion documents neither: **unverified**. Check `getChoices()` first; not every strategy offers both. |
 | `tolerance` | `'0.1mm'` | Adaptive default 0.1mm, flat 0.01mm. |
 | `rampAngle` | `'tool_rampAngle'` | Follows the tool's `tool_rampAngle`; 0 there gives the ramping-angle error. |
 
@@ -209,14 +209,20 @@ returns `None` from `itemByName` (the importer checks this before setting option
 - A protected operation (imported as CLD) takes edits only with `op.isProtected = False`; set it
   back after.
 - Rename: `i.displayName` before adding, or `op.name = '...'` after; `setup.name = '...'` for a setup.
-- Order: `op.moveAfter(other)` and `op.moveBefore(other)` (setups also have `moveInto`).
+- Order: `op.moveAfter(other)` and `op.moveBefore(other)`. Toolpath's API cannot set which
+  operation runs last, so an order the person wants (a part-off last, say) is set here, after the
+  load; a later load of the plan puts the kit's setups back in the plan's order.
 - Suppress: `op.isSuppressed = True` (Fusion discards its toolpath).
 - Delete: `op.deleteMe()`. Deleting an operation is safe.
+- A reload removes what you added to a setup the kit made: loading the plan again deletes the
+  setups earlier loads made, whole, with any operation you added there (the load's result lists
+  them under `removedOwn`). Operations you add to the person's own setups stay through a load into
+  them. A setup the kit made carries the attribute `Toolpath`/`made`.
 - Never delete a setup the person made (no `setup.attributes.itemByName('Toolpath', 'made')`), a
   body, or an occurrence named `tp-rs geometry: …` or `tp-rs faces: …`: operations still select
   that geometry and deleting it crashes Fusion.
 - `setup.duplicate()` copies every operation and the setup's Toolpath `made` attribute, so the
-  loader counts the copy as a setup it made (`fusion.is_made`) and a later load may replace it. In the session, duplicating a
+  loader counts the copy as a setup it made (`stated.is_made`) and a later load may replace it. In the session, duplicating a
   187-operation setup and suppressing each copy ran past the 180 s call limit.
 - Deleting is quick: ten operations in one call took under a second. The slow part of the session's
   long call was duplicating and suppressing, which this way of working does not do.
@@ -228,14 +234,16 @@ returns `None` from `itemByName` (the importer checks this before setting option
 ## Checking the work
 
 1. Start generation and return: `cam.generateToolpath(collection)` for what you made or changed,
-   or `loader.start_generation()` for every unsuppressed operation in the document.
+   or `loader.start_generation()` for every operation Fusion generates in the document (not a
+   note, not suppressed, not protected).
 2. In a later call, read state once:
    `loader.status('<abs run dir>/fusion/status.json')` writes one row per operation: `setup`,
-   `name`, `strategy`, `tool`, `isGenerating`, `hasToolpath`, `isToolpathValid`, `hasWarning`,
-   `hasError`, `isSuppressed`, and `warning`/`error` text. While any of yours `isGenerating`,
-   read again in a later call. Outside Fusion, `python3 fusion_run.py check <abs run dir>` (kit root)
-   waits until nothing is generating and reports every operation (it also applies the known
-   fixes to flagged operations).
+   `name`, `strategy`, `tool`, `operationState`, `isGenerating`, `hasToolpath`, `isToolpathValid`,
+   `hasWarning`, `hasError`, `isSuppressed`, `isProtected`, and `warning`/`error` text. While any
+   of yours `isGenerating`, read again in a later call. Outside Fusion,
+   `python3 fusion_run.py wait <abs run dir>` returns once nothing is generating. `fusion_run.py
+   check` waits too, but then applies its fixes to every flagged operation in the document, yours
+   included.
 3. Read back, with a read-only script, each parameter you set and the `tool_*` feeds, the tool
    (`op.tool.description`), and `topHeight_value`/`bottomHeight_value`; compare with the request.
 4. Done means: each new operation `hasToolpath` and `isToolpathValid`, `hasError` false, and every
@@ -247,5 +255,7 @@ Messages seen and what fixed them:
 | --- | --- | --- |
 | "No-Engagement Feedrate must be positive and non-zero!", "Ramping Angle (deg) must be positive and non-zero!" | Feeds 0 after `i.tool = ref.tool` | Copy `tool_spindleSpeed`, `tool_feedCutting`, `tool_feedPlunge`, `tool_rampAngle` from an operation with the tool, regenerate |
 | "Top height is below the stock in the cutting area. First stepdown might exceed Maximum Roughing Stepdown." | Adaptive/pocket roughing whose top is below the stock top | None seen; `topHeight_mode` `'from stock top'` is **unverified** as a fix |
-| "A contour was not machined because the given lead parameters would cause a collision"; "Lead-out is dropped due to linking constraint"; "Boundary Overlap is not allowed to use with shaft/holder" | 2D contour leads; scallop | `tp_import/fixes.py`: `entry_distance` `0 mm`, `entry_radius` `0.1 mm`, `entry_verticalRadius` `0 mm`, `exit_sameAsEntry` `true`; `doLeadOut` `false`; `boundaryOverlap` `0 mm` |
+| "A contour was not machined because the given lead parameters would cause a collision" | 2D contour leads | `tp_import/fixes.py`: `entry_distance` `0 mm`, `entry_radius` `0.1 mm`, `entry_verticalRadius` `0 mm`, `exit_sameAsEntry` `true` |
+| "Lead-out is dropped due to linking constraint" | 2D contour lead-out | `exit_sameAsEntry` `false` and `doLeadOut` `false` |
+| "Boundary Overlap is not allowed to use with shaft/holder" | Shaft and holder check beside a boundary overlap | `boundaryOverlap` `0 mm` |
 | "Fusion did not answer within 180 s" | A long script (duplicating and suppressing 187 operations) | The work finished anyway; nothing was resent |
