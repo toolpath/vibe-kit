@@ -120,6 +120,7 @@ class Outcome(NamedTuple):
     text: str  # what the script printed, or what went wrong, fit to show as it is
     backend: str
     unanswered: bool = False  # sent, with no answer: it may still be running, so read its result file
+    error: str = ""  # the transport exception behind a failure, to record (`failure`)
 
 
 class NotConnected(ConnectionError):
@@ -693,7 +694,13 @@ class Fusion:
         if isinstance(error, NotConnected) or refused(error) or dropped(error):
             self.backend = None
         unanswered = backend.sent and not isinstance(error, (NotConnected, urllib.error.HTTPError)) and silent(error)
-        return Outcome(False, worded(error, backend, timeout), backend.name, unanswered)
+        return Outcome(False, worded(error, backend, timeout), backend.name, unanswered, failure(error))
+
+
+def failure(error: BaseException) -> str:
+    """The exception as its type and repr, with its `reason` where it has one, to record."""
+    reason = getattr(error, "reason", None)
+    return (repr(error) + (f" reason={reason!r}" if reason is not None else ""))[:300]
 
 
 def worded(error: BaseException, backend: Backend, timeout: float) -> str:
