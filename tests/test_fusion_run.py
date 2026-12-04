@@ -1,13 +1,11 @@
 """`fusion_run.py` through the transport: loader calls on each backend, the wait for a result file
 after a timeout, the commands, and `check`. Fake servers and a fake transport stand in for Fusion."""
 
-import ast
 import contextlib
 import functools
 import io
 import json
 import os
-import re
 import shutil
 import sys
 import tempfile
@@ -21,36 +19,9 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 import fusion_run  # noqa: E402
 import fusion_transport as ft  # noqa: E402
+from fusion_fakes import FakeFusion, loader_args  # noqa: E402
 from test_fusion_transport import (AUTODESK_TOOLS, ESSENTIALS_TOOLS, FakeBridge, FakeServer, record,  # noqa: E402
                                    text_result, tool_reply)
-
-CALL = re.compile(r"^    loader\.(\w+)\((.*)\)$", re.M)
-
-
-def loader_args(script):
-    """The loader function a `loader_call` script calls, and its arguments."""
-    name, args = CALL.search(script).groups()
-    call = ast.parse(f"f({args})").body[0].value
-    return name, [ast.literal_eval(a) for a in call.args], {k.arg: ast.literal_eval(k.value) for k in call.keywords}
-
-
-class FakeFusion:
-    """A transport that runs each loader call as `loader(name, args, kwargs)` would: it writes the
-    call's result file, then answers with `outcome` (ok by default), or with the Outcome `loader` returns."""
-
-    def __init__(self, loader=None, outcome=None):
-        self.loader = loader or (lambda name, args, kwargs: None)
-        self.outcome = outcome
-        self.runs = []
-
-    def run(self, script, read_only=False, document=None, timeout=ft.CALL_S):
-        self.runs.append((script, read_only))
-        answer = self.loader(*loader_args(script)) if CALL.search(script) else None
-        return answer or self.outcome or ft.Outcome(True, "", "fake")
-
-    def describe(self):
-        return "fake: a test"
-
 
 def write(path, value):
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -105,6 +76,21 @@ class LoaderCallOnEachBackend(Folder):
         bridge.python = tool_reply({"error": "boom", "code": "python_error", "python_error": {"traceback": "Boom"}}, True)
         with self.assertRaisesRegex(fusion_run.Failed, "Boom"):
             fusion_run.loader_call(fusion, "status('/x')", read_only=True)
+
+
+class LoaderScript(unittest.TestCase):
+    def test_one_script_runs_one_loader_step(self):
+        loader = os.path.join(ROOT, "loader.py")
+        self.assertEqual(fusion_run.loader_script("status('/x')"), (
+            "import importlib.util\n\n"
+            "def run(_context):\n"
+            f"    spec = importlib.util.spec_from_file_location('loader', {loader!r})\n"
+            "    loader = importlib.util.module_from_spec(spec)\n"
+            "    spec.loader.exec_module(loader)\n"
+            "    loader.status('/x')\n"))
+        fusion = FakeFusion()
+        fusion_run.loader_call(fusion, "start_generation()")
+        self.assertEqual(fusion.runs, [(fusion_run.loader_script("start_generation()"), False)])
 
 
 class WaitAfterATimeout(Folder):
@@ -362,18 +348,21 @@ class Check(Folder):
             code = fusion_run.main(["check", os.path.join(self.dir, "run-1")], FakeFusion(loader))
         self.assertEqual(code, 0)
         status, fixes_path = os.path.join(folder, "status.json"), os.path.join(folder, "fixes.json")
-        self.assertEqual(seen, [("status", [status]), ("fix_warnings", [fixes_path, "bracket"])])
+        # The document as the load named it: the loader holds it against the active one, version aside.
+        self.assertEqual(seen, [("status", [status]), ("fix_warnings", [fixes_path, "bracket v3"])])
         report = json.loads(out.getvalue())
         self.assertEqual((report["operations"], report["clean"]), (1, 1))
 
-    def test_check_failure_is_worded_as_before(self):
+    def test_check_failure_is_json_on_stdout_as_every_commands_is(self):
         folder = os.path.join(self.dir, "run-1", "fusion")
         write(os.path.join(folder, "import.json"), {"document": "bracket v3"})
         fusion = FakeFusion(outcome=ft.Outcome(False, "boom", "autodesk"))
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            code = fusion_run.main(["check", os.path.join(self.dir, "run-1")], fusion)
-        self.assertEqual((code, err.getvalue()), (1, "error: Fusion did not run the step: boom\n"))
+            self.assertEqual(self.cli(["check", os.path.join(self.dir, "run-1")], fusion), (1, {"error": "boom"}))
+        self.assertEqual(err.getvalue(), "")
+        # A run never loaded has no import.json to name its document.
+        self.assertIn("import.json", self.cli(["check", os.path.join(self.dir, "run-2")], fusion)[1]["error"])
 
     def run_check_with_post_fix_status(self, unanswered):
         """`check` where the first `unanswered` status calls after the fix are dropped; its exit, stderr and time."""
@@ -407,9 +396,10 @@ class Check(Folder):
         self.assertEqual(json.loads(out)["operations"], 1)
 
     def test_check_after_three_dropped_statuses_fails_fast(self):
-        code, _, err, elapsed = self.run_check_with_post_fix_status(3)
+        code, out, err, elapsed = self.run_check_with_post_fix_status(3)
         self.assertEqual(code, 1)
-        self.assertTrue(err.endswith(f"error: Fusion did not run the step: {ft.DROPPED} (asked 3 times)\n"), err)
+        self.assertEqual(json.loads(out), {"error": f"{ft.DROPPED} (asked 3 times)"})
+        self.assertIn("transport: camkit status", err)  # progress stays on stderr
         self.assertLess(elapsed, 60)  # the deadline is 600 s
 
 
@@ -520,6 +510,18 @@ class LoadCommand(Folder):
         code, value = self.cli(["load", self.run], self.fusion({"error": "Name the part.", "choices": ["A", "B"]}))
         self.assertEqual((code, value), (1, {"error": "Name the part.", "choices": ["A", "B"], "result": self.result}))
 
+    def test_the_operations_counted_are_those_fusion_generates_and_what_went_with_a_setup_is_printed(self):
+        summary = [dict(SUMMARY[0], passes=SUMMARY[0]["passes"] + [
+            {"name": "3 Pocket", "kind": "pocket", "operations": [
+                {"name": "3 Pocket", "strategy": "pocket2d", "isSuppressed": True},
+                {"name": "3 Pocket (MW)", "strategy": "cld", "isProtected": True}]}])]
+        removed = [{"setup": "1 +Z", "operations": ["agent drill"]}]
+        code, value = self.cli(["load", self.run], self.fusion({"document": "d", "summary": summary,
+                                                                "removedOwn": removed}))
+        self.assertEqual(code, 0)
+        self.assertEqual((value["summary"][0]["operations"], value["summary"][0]["notes"]), (1, 1))
+        self.assertEqual(value["removedOwn"], removed)
+
     def test_frame_notes_are_printed_and_an_error_exits_non_zero(self):
         rows = [{"name": "2 −Z", "made": True, "frameNote": "setup '2 −Z': Fusion reads its WCS as ..."},
                 {"name": "1 +Z", "made": True}]
@@ -546,12 +548,14 @@ class LoadCommand(Folder):
 class Document:
     """The operations of a document as `loader.status` and `loader.start_generation` see them:
     `(setup, name, strategy)`. An operation started reads as idle for `late` status reads, then
-    as generating for `reads`; one of a setup in `stuck` generates for ever, and one in
-    `protected` is never started. The kit's calls in order are in `calls`."""
+    as generating for `reads`; one of a setup in `stuck` generates for ever, one in `protected`
+    reads so and is never started, and one in `refused` is never started though it reads as one
+    Fusion generates (protected since the status read). The kit's calls in order are in `calls`."""
 
-    def __init__(self, ops, reads=2, late=0, stuck=(), warned=(), protected=()):
+    def __init__(self, ops, reads=2, late=0, stuck=(), warned=(), protected=(), refused=()):
         self.ops, self.reads, self.late = ops, reads, late
         self.stuck, self.warned, self.protected = set(stuck), set(warned), set(protected)
+        self.refused = set(refused)
         self.left = {}
         self.calls = []
 
@@ -559,7 +563,8 @@ class Document:
         self.calls.append((name, args))
         if name == "start_generation":
             setup, path = args
-            started = [n for s, n, k in self.ops if s == setup and k != "manual" and n not in self.protected]
+            started = [n for s, n, k in self.ops
+                       if s == setup and k != "manual" and n not in self.protected | self.refused]
             for op in started:
                 self.left[op] = [False] * self.late + [True] * (10 ** 6 if setup in self.stuck else self.reads)
             write(path, {"generating": started, "started": len(started)})
@@ -569,7 +574,8 @@ class Document:
                 schedule = self.left.get(op)
                 busy = bool(schedule) and schedule.pop(0)
                 rows.append({"setup": setup, "name": op, "strategy": strategy, "isGenerating": busy,
-                             "hasToolpath": schedule == [], "hasWarning": op in self.warned})
+                             "hasToolpath": schedule == [] or op in self.protected, "hasWarning": op in self.warned,
+                             "isProtected": op in self.protected})
             write(args[0], {"operations": rows})
 
     def started(self):
@@ -602,11 +608,13 @@ class Generating(Folder):
         with open(path, encoding="utf-8") as f:
             return [json.loads(line) for line in f]
 
-    def test_the_order_is_the_documents_notes_and_suppressed_aside(self):
+    def test_the_order_is_the_documents_notes_suppressed_and_protected_aside(self):
         rows = [{"setup": s, "name": n, "strategy": k} for s, n, k in OPS]
         rows.append({"setup": "Op4", "name": "8 Off", "strategy": "face", "isSuppressed": True})
         rows.append({"setup": "Op5", "name": "9 Note", "strategy": "manual"})
+        rows.append({"setup": "Op6", "name": "10 (MW)", "strategy": "cld", "isProtected": True})
         self.assertEqual(fusion_run.generation_order(rows), ["Op2", "Op1", "Op3"])
+        self.assertEqual(fusion_run.tally(rows)["operations"], 6)
 
     def test_generate_reports_each_setup_as_it_finishes_then_a_summary(self):
         document = Document(OPS, warned={"7 Contour"})
@@ -671,8 +679,16 @@ class Generating(Folder):
         self.assertEqual(code, 0)
         self.assertEqual([name for name, _ in document.calls][:4], ["status", "start_generation", "status", "status"])
 
-    def test_a_setup_where_nothing_could_be_started_is_not_waited_for(self):
+    def test_a_setup_of_protected_operations_is_not_started_or_counted(self):
         document = Document(OPS, protected={"4 Face"})
+        code, lines = self.lines(["generate", self.run], document)
+        self.assertEqual(code, 0)
+        self.assertEqual(document.started(), ["Op2", "Op3"])
+        self.assertEqual([line["setup"] for line in lines[:2]], ["Op2", "Op3"])
+        self.assertEqual((lines[2]["setups"], lines[2]["operations"]), (2, 5))
+
+    def test_a_setup_where_nothing_could_be_started_is_not_waited_for(self):
+        document = Document(OPS, refused={"4 Face"})
         code, lines = self.lines(["generate", self.run], document)
         self.assertEqual(code, 0)
         self.assertEqual((lines[1]["setup"], lines[1]["started"]), ("Op1", 0))

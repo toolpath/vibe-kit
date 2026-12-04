@@ -18,9 +18,11 @@ import zipfile
 from types import SimpleNamespace
 from unittest import mock
 
-import loader
-import tp_import
-from tp_import import stated
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import loader  # noqa: E402
+import tp_import  # noqa: E402
+from fusion_fakes import Attributes, Items, Operation, Parameter  # noqa: E402
+from tp_import import stated  # noqa: E402
 
 MILLING = "milling"
 TOP = {"origin": [0.0, 0.0, 20.0], "x_axis": [1.0, 0.0, 0.0], "z_axis": [0.0, 0.0, 1.0]}
@@ -29,34 +31,8 @@ BOTTOM = {"origin": [0.0, 0.0, 0.0], "x_axis": [-1.0, 0.0, 0.0], "z_axis": [0.0,
 UNFLIPPED = dict(BOTTOM, z_axis=[0.0, 0.0, 1.0])
 
 
-class Attributes:
-    """An entity's attributes; `refuse` makes `add` answer None, as Fusion does where it will
-    not take one."""
-
-    def __init__(self, refuse=False):
-        self.values = {}
-        self.refuse = refuse
-
-    def itemByName(self, group, name):
-        value = self.values.get((group, name))
-        return None if value is None else SimpleNamespace(value=value)
-
-    def add(self, group, name, value):
-        if self.refuse:
-            return None
-        self.values[(group, name)] = value
-        return SimpleNamespace(value=value)
-
-
-class Items(list):
-    """A Fusion collection: a list that also answers `count` and `item`, and `add`s a body."""
-
-    @property
-    def count(self):
-        return len(self)
-
-    def item(self, i):
-        return self[i]
+class Bodies(Items):
+    """A component's bodies, which `add`s one as Fusion does."""
 
     def add(self, body, feature=None):
         self.append(SimpleNamespace(name="body", attributes=Attributes()))
@@ -92,7 +68,7 @@ class Occurrences(Items):
 class Component:
     def __init__(self, name, design):
         self.name, self.parentDesign = name, design
-        self.bRepBodies = Items()
+        self.bRepBodies = Bodies()
         self.occurrences = Occurrences(design)
         self.customGraphicsGroups = Items()
         self.sketches = mock.MagicMock()
@@ -166,30 +142,6 @@ class Occurrence:
         return True
 
 
-class Value:
-    """A parameter's value; `refuse` "raise" raises on selecting anything, "drop" keeps a selection
-    empty. Clearing it, as putting back an empty selection does, is taken."""
-
-    def __init__(self, value, refuse=None):
-        self._value, self.refuse = value, refuse
-
-    @property
-    def value(self):
-        return self._value
-
-    @value.setter
-    def value(self, value):
-        if self.refuse == "raise" and value not in ([], False):
-            raise RuntimeError("3 : the selection is not valid")
-        self._value = [] if self.refuse == "drop" and isinstance(value, list) else value
-
-
-class Parameter:
-    def __init__(self, value=None, expression="", refuse=None):
-        self.value = Value(value, refuse)
-        self.expression = expression
-
-
 def setup_parameters(mode, refuse):
     lists = ("wcs_orientation_axisZ", "wcs_orientation_axisX", "wcs_origin_point", "job_stockSolid", "job_fixture")
     params = {name: Parameter([], refuse=refuse.get(name)) for name in lists}
@@ -199,27 +151,6 @@ def setup_parameters(mode, refuse):
     params["wcs_origin_mode"] = Parameter(expression="'modelOrigin'")
     params["job_stockMode"] = Parameter(expression="'default'")
     return params
-
-
-class Operation:
-    isProtected = isSuppressed = False
-
-    def __init__(self, name, strategy="manual", cam=None, made=False, holder=None):
-        self.name, self.strategy, self.holder = name, strategy, holder
-        self.attributes = Attributes(refuse=bool(cam and cam.refuse_marks))
-        if made:
-            self.attributes.values[(stated.ATTRIBUTES, stated.MADE)] = "import"
-        self.cam = cam
-
-    def deleteMe(self):
-        if self.cam is not None and self.cam.refuse_deletes:
-            return False
-        self.holder.remove(self)
-        return True
-
-    @property
-    def parentSetup(self):
-        return self.holder.setup
 
 
 class OperationInput:
@@ -239,7 +170,7 @@ class Operations(Items):
         return OperationInput(strategy)
 
     def add(self, op_input):
-        self.append(Operation(op_input.displayName, op_input.strategy, self.setup.cam, holder=self))
+        self.append(Operation(op_input.displayName, op_input.strategy, holder=self, cam=self.setup.cam))
         return self[-1]
 
 
@@ -542,6 +473,7 @@ class PlainLoad(InFusion):
                          [("1 +Z", True, "box"), ("2 −Z", True, "previous")])
         self.assertNotIn("error", value)
         self.assertNotIn("unmarked", value)
+        self.assertNotIn("removedOwn", value)
         self.assertEqual(value["part"], "Part:1")
 
     def test_a_plans_frame_read_otherwise_is_a_note_and_the_operations_are_made(self):
@@ -611,6 +543,8 @@ class Generation(InFusion):
             op.isProtected = True
         self.assertEqual(loader.start_generation("1 +Z"), {"generating": [], "started": 0})
         self.assertEqual(self.cam.generated, [])
+        # The status says so, and every count leaves it out (`fixes.generates`).
+        self.assertEqual([r["isProtected"] for r in loader.rows()], [False, False, False, True])
 
     def test_an_unknown_setup_is_refused_with_the_names(self):
         self.assertEqual(loader.start_generation("Op7"),
@@ -770,11 +704,35 @@ class ImportNew(InFusion):
 class Deleting(InFusion):
     def test_a_delete_fusion_refuses_stops_the_load_saying_so(self):
         op1 = self.setup("Op1")
-        op1.operations.append(Operation("old 1 Face", "face", self.cam, made=True, holder=op1.operations))
+        op1.operations.append(Operation("old 1 Face", "face", made=True, holder=op1.operations, cam=self.cam))
         self.cam.refuse_deletes = True
         with self.assertRaisesRegex(RuntimeError, "Fusion did not delete old 1 Face from Op1"):
             self.load()
         self.assertIn("Fusion did not delete old 1 Face", self.written()["error"])
+
+    def own(self, setup, *names):
+        """`names` added to `setup` as operations the kit did not make, as an agent adds its own."""
+        for name in names:
+            setup.operations.append(Operation(name, "drill", holder=setup.operations, cam=self.cam))
+
+    def test_a_reload_names_the_operations_it_did_not_make_that_went_with_a_setup_it_made(self):
+        made = self.setup("1 +Z")
+        made.operations.append(Operation("old 1 Face", "face", made=True, holder=made.operations, cam=self.cam))
+        self.own(made, "agent drill", "agent chamfer")
+        self.own(self.setup("Op1"), "my contour")
+        value = self.load()
+        self.assertEqual(value["removedOwn"], [{"setup": "1 +Z", "operations": ["agent drill", "agent chamfer"]}])
+        self.assertEqual(self.written()["removedOwn"], value["removedOwn"])
+        self.assertEqual(self.names(self.setup("Op1")), ["my contour"])  # the person's setup keeps its own
+
+    def test_a_setup_made_beside_the_stated_ones_names_what_it_took(self):
+        beside = Setup("2 −Z", self.cam, made=True)
+        self.setups.append(beside)
+        self.own(beside, "agent bore")
+        with mock.patch.object(self.fusion, "body_setups", lambda body: [beside]):
+            value = self.load(part="Part:1", setups=[{"direction": [0, 0, 1], "setup": "Op1"}])
+        self.assertTrue(beside.deleted)
+        self.assertIn({"setup": "2 −Z", "operations": ["agent bore"]}, value["removedOwn"])
 
     def test_setups_made_beside_an_occurrence_part_are_found(self):
         made, users = Setup("2 −Z", self.cam, made=True), Setup("Op1", self.cam)

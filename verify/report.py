@@ -1,6 +1,6 @@
 """One run's findings, each on the side it belongs to, in `report.json` and a short table.
 
-    python -m verify.report <run_dir> [--part-json <path>] [--mesh <path>]
+    python3 <kit>/verify_report.py <run_dir> [--part-json <path>] [--mesh <path>]
 
 Reads, from the run folder: `plan.json` (the plan's own issues and unmachined features), the CAM
 export (`cam-export/` or `cam-export.zip`), and, where the loader wrote them, `fusion/import.json`,
@@ -11,6 +11,8 @@ A finding in tp-rs's own motion or in the plan is `toolpath`; one only in Fusion
 import and its status is `importer`.
 """
 
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -20,6 +22,7 @@ import time
 
 import trimesh
 
+from tp_import import fixes
 from tp_import import plan as tp_plan
 
 from . import motion, surface_check
@@ -153,7 +156,7 @@ def import_findings(summary: list | None, status: dict | None, post: dict | None
                 if "was not made in Fusion" in op.get("note", ""):
                     out.append({"side": "importer", "check": "not made", "operation": op["name"], "detail": op["note"]})
     for op in (status or {}).get("operations", []):
-        if op.get("strategy") == "manual":
+        if not fixes.generates(op):
             continue
         problems = [k for k in ("hasError", "hasWarning") if op.get(k)]
         if not op.get("isGenerating") and not (op.get("hasToolpath") and op.get("isToolpathValid")):

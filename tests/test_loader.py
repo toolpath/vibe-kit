@@ -141,6 +141,17 @@ class Progress(unittest.TestCase):
             self.assertEqual(json.load(f)["on"], "last")
         self.assertEqual(os.listdir(os.path.dirname(path)), ["progress.json"])
 
+    def test_every_result_is_written_whole_through_a_file_beside_it(self):
+        path = os.path.join(tempfile.mkdtemp(), "fusion", "status.json")
+        replaced = []
+        real = os.replace
+        with mock.patch.object(loader.os, "replace", lambda a, b: (replaced.append((a, b)), real(a, b))):
+            self.assertEqual(loader.write(path, {"operations": ["−Z"]}), {"operations": ["−Z"]})
+        self.assertEqual(replaced, [(path + ".tmp", path)])
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"operations": ["−Z"]})
+        self.assertEqual(os.listdir(os.path.dirname(path)), ["status.json"])
+
     def test_a_write_that_fails_does_not_stop_the_load(self):
         folder = tempfile.mkdtemp()
         with open(os.path.join(folder, "fusion"), "w") as f:

@@ -6,10 +6,14 @@ by, and what the kit marks as its own.
 """
 
 import math
+import os
+import sys
 import unittest
 from types import SimpleNamespace
 
-from tp_import import stated
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fusion_fakes import Attributes, Items, Operation, Parameter  # noqa: E402
+from tp_import import stated  # noqa: E402
 
 TOP = {"origin": [0.0, 0.0, 20.0], "x_axis": [1.0, 0.0, 0.0], "z_axis": [0.0, 0.0, 1.0]}
 BOTTOM = {"origin": [0.0, 0.0, 0.0], "x_axis": [-1.0, 0.0, 0.0], "z_axis": [0.0, 0.0, -1.0]}
@@ -185,52 +189,10 @@ class InverseFrame(unittest.TestCase):
         self.assertEqual(stated.apply_frame(stated.inverse_frame(*identity), [1.0, 2.0, 3.0]), [1.0, 2.0, 3.0])
 
 
-class Attributes:
-    """An entity's attributes, as Fusion's `attributes` collection answers them; `refuse` makes
-    `add` answer None, as Fusion does where it will not take one, or raise."""
-
-    def __init__(self, refuse=None, **values):
-        self.values = {(stated.ATTRIBUTES, k): v for k, v in values.items()}
-        self.refuse = refuse
-
-    def itemByName(self, group, name):
-        value = self.values.get((group, name))
-        return None if value is None else SimpleNamespace(value=value)
-
-    def add(self, group, name, value):
-        if self.refuse == "raise":
-            raise RuntimeError("3 : attributes are not supported")
-        if self.refuse:
-            return None
-        self.values[(group, name)] = value
-        return SimpleNamespace(value=value)
-
-
-class Operation:
-    def __init__(self, name, made, deleted=True):
-        self.name = name
-        self.attributes = Attributes(**({stated.MADE: "import"} if made else {}))
-        self.deletes = deleted
-        self.gone = False
-
-    def deleteMe(self):
-        self.gone = self.deletes
-        return self.deletes
-
-
-class Items:
-    def __init__(self, items):
-        self.items = items
-        self.count = len(items)
-
-    def item(self, i):
-        return self.items[i]
-
-
 class Marks(unittest.TestCase):
     def test_clearing_deletes_what_imports_made_at_any_depth_and_leaves_the_persons_own(self):
-        mine, made, note = Operation("my chamfer", False), Operation("1 Face", True), Operation("Not calculated (note)", True)
-        in_folder = Operation("3 Contour", True)
+        mine, made = Operation("my chamfer"), Operation("1 Face", made=True)
+        note, in_folder = Operation("Not calculated (note)", made=True), Operation("3 Contour", made=True)
         folder = SimpleNamespace(name="My folder", deleteMe=lambda: self.fail("a person's folder is never deleted"))
         # A folder is a child of the setup, not an operation; its operations are in allOperations.
         setup = SimpleNamespace(name="Op1", children=Items([made, mine, folder, note]),
@@ -238,14 +200,19 @@ class Marks(unittest.TestCase):
         self.assertEqual(stated.clear_made(setup), ["1 Face", "3 Contour", "Not calculated (note)"])
         self.assertEqual((made.gone, in_folder.gone, note.gone, mine.gone), (True, True, True, False))
 
+    def test_the_operations_the_kit_did_not_make_are_named_at_any_depth(self):
+        ops = [Operation("1 Face", made=True), Operation("my chamfer"), Operation("agent drill")]
+        self.assertEqual(stated.own_operations(SimpleNamespace(allOperations=Items(ops))), ["my chamfer", "agent drill"])
+        self.assertEqual(stated.own_operations(SimpleNamespace(allOperations=Items(ops[:1]))), [])
+
     def test_a_delete_fusion_refuses_is_raised(self):
-        op = Operation("1 Face", True, deleted=False)
+        op = Operation("1 Face", made=True, cam=SimpleNamespace(refuse_marks=False, refuse_deletes=True))
         setup = SimpleNamespace(name="Op1", allOperations=Items([op]))
         with self.assertRaisesRegex(RuntimeError, "Fusion did not delete 1 Face from Op1"):
             stated.clear_made(setup)
 
     def test_marking_makes_an_entity_the_kits_and_a_refusal_is_answered_not_raised(self):
-        op = Operation("x", False)
+        op = Operation("x")
         self.assertFalse(stated.is_made(op))
         self.assertTrue(stated.mark(op))
         self.assertTrue(stated.is_made(op))
@@ -268,29 +235,6 @@ class Marks(unittest.TestCase):
         self.assertIsNone(stated.copy_of(bodies, "Frame:1/Other"))
 
 
-class Value:
-    """A parameter's value; `refuse` "raise" raises on a write, "drop" keeps a selection empty."""
-
-    def __init__(self, value, refuse=None):
-        self._value, self.refuse = value, refuse
-
-    @property
-    def value(self):
-        return self._value
-
-    @value.setter
-    def value(self, value):
-        if self.refuse == "raise":
-            raise RuntimeError("3 : the selection is not valid")
-        self._value = [] if self.refuse == "drop" and isinstance(value, list) else value
-
-
-class Parameter:
-    def __init__(self, value=None, expression="", refuse=None):
-        self.value = Value(value, refuse)
-        self.expression = expression
-
-
 def setup_with(**params):
     return SimpleNamespace(name="Op1", parameters=SimpleNamespace(itemByName=params.get)), params
 
@@ -310,9 +254,11 @@ class Fixtures(unittest.TestCase):
         self.assertIn("job_fixtureGroup or job_fixture", stated.set_fixtures(setup, ["vise"]))
 
     def test_a_selection_fusion_refuses_or_drops_puts_both_back(self):
-        for refuse, said in (("raise", "the selection is not valid"), ("drop", "Fusion kept 0 of the 1 fixtures")):
+        for refuse, said in (("raise", "3 : the selection is not valid"),
+                             ("drop", "Fusion kept 0 of the 1 fixtures selected")):
             setup, params = setup_with(job_fixtureGroup=Parameter(False), job_fixture=Parameter(["old"], refuse=refuse))
-            self.assertIn(said, stated.set_fixtures(setup, ["vise"]))
+            # A parameter the refusal left as it was is not written again, which Fusion would refuse too.
+            self.assertEqual(stated.set_fixtures(setup, ["vise"]), said)
             self.assertFalse(params["job_fixtureGroup"].value.value)
             self.assertEqual(params["job_fixture"].value._value, [] if refuse == "drop" else ["old"])
 
@@ -335,9 +281,9 @@ class Stock(unittest.TestCase):
                          ("'previoussetup'", True))
 
     def test_a_refused_selection_puts_the_stock_back_as_it_was(self):
-        for refuse, said in (("raise", "the selection is not valid"), ("drop", "Fusion did not keep the stock")):
+        for refuse, said in (("raise", "3 : the selection is not valid"), ("drop", "Fusion did not keep the stock selected")):
             setup, params = self.params(refuse)
-            self.assertIn(said, stated.choose_stock(setup, "Stock:1"))
+            self.assertEqual(stated.choose_stock(setup, "Stock:1"), said)
             self.assertEqual(params["job_stockMode"].expression, "'default'")
             self.assertEqual(params["job_stockSolid"].value.value, [])
 

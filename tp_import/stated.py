@@ -313,13 +313,24 @@ def is_made(entity):
     return entity.attributes.itemByName(ATTRIBUTES, MADE) is not None
 
 
+def all_operations(setup):
+    """A setup's operations at any depth (its `allOperations`, as `loader.rows` reads a document's)."""
+    return [setup.allOperations.item(i) for i in range(setup.allOperations.count)]
+
+
+def own_operations(setup):
+    """The names of the operations in `setup`, at any depth, that the kit did not make: the
+    person's or an agent's own, which deleting the setup takes with it."""
+    return [op.name for op in all_operations(setup) if not is_made(op)]
+
+
 def clear_made(setup):
-    """Deletes the operations earlier imports made in `setup`, at any depth (its `allOperations`,
-    as `loader.rows` reads a document's), leaving what the person made there, their folders and
-    patterns too, emptied or not; the names deleted. An operation made before imports marked
-    theirs (the kit before this change never loaded into a person's setup) is the person's."""
+    """Deletes the operations earlier imports made in `setup`, at any depth (`all_operations`),
+    leaving what the person made there, their folders and patterns too, emptied or not; the
+    names deleted. An operation made before imports marked theirs (the kit before this change
+    never loaded into a person's setup) is the person's."""
     deleted = []
-    for child in [setup.allOperations.item(i) for i in range(setup.allOperations.count)]:
+    for child in all_operations(setup):
         if not is_made(child):
             continue
         name = child.name
@@ -359,6 +370,12 @@ def set_fixtures(setup, occurrences):
     return all_or_nothing(apply, [(selection, list(selection.value.value)), (on, on.value.value)])
 
 
+def now(parameter):
+    """A parameter's value as `all_or_nothing` holds it against the one before: a selection as a list."""
+    value = parameter.value.value
+    return value if isinstance(value, (bool, int, float, str)) or value is None else list(value)
+
+
 STOCK_MODE = "job_stockMode"
 STOCK_SOLID = "job_stockSolid"
 CONTINUE = "job_continueMachining"
@@ -391,9 +408,10 @@ def choose_stock(setup, stock):
 
 
 def all_or_nothing(apply, before, expressions=None):
-    """`apply()`, or where it raises, each parameter of `before`, `(parameter, value)`, put back
-    (its expression where `expressions` holds one by its id) and why it failed in words; None
-    where it did not."""
+    """`apply()`, or where it raises, each parameter of `before`, `(parameter, value)`, that
+    `apply` changed put back (its expression where `expressions` holds one by its id) and why it
+    failed in words; None where it did not. One left as it was is not written again: Fusion may
+    refuse that write as it refused the first."""
     try:
         apply()
         return None
@@ -402,8 +420,9 @@ def all_or_nothing(apply, before, expressions=None):
     for parameter, value in before:
         try:
             if expressions and id(parameter) in expressions:
-                parameter.expression = expressions[id(parameter)]
-            else:
+                if parameter.expression != expressions[id(parameter)]:
+                    parameter.expression = expressions[id(parameter)]
+            elif now(parameter) != value:
                 parameter.value.value = value
         except Exception as e:
             why += f"; putting it back failed too: {e}"

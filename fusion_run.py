@@ -20,8 +20,8 @@ help, and print what is clean, fixed and left. `generate` generates one setup at
 document's order, printing a line as each finishes; `wait` returns once nothing is
 generating. The waiting happens here, never inside Fusion. Every status read is appended to
 `<run>/fusion/status-history.jsonl`, and each command with a run its timing to `timings.jsonl`
-beside the part's runs (`engine/journal.py`).
-The other commands print one JSON object each, `{"error": ...}` with a non-zero exit on failure.
+beside the part's runs (`engine/journal.py`). Each command prints JSON on stdout (`generate` a
+line per setup, then one), `{"error": ...}` with a non-zero exit on failure; progress goes to stderr.
 """
 
 from __future__ import annotations
@@ -30,11 +30,9 @@ import argparse
 import json
 import math
 import os
-import re
 import shlex
 import sys
 import time
-from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -46,7 +44,7 @@ from tp_import import fixes, plan, stated  # noqa: E402
 
 POLL_S = 5
 WAIT_S = 600  # a command's own timeout, across the transport's per-call one
-LOAD_S = 900  # a load's: a large plan takes minutes to import
+LOAD_S = 900  # a load's, the longest any command here waits: a large plan takes minutes to import
 SENDS = 3  # times a read-only call is sent when Fusion does not answer it
 NOTE_S = 30  # how often a wait for a write call's result says so on stderr
 HISTORY = "status-history.jsonl"
@@ -104,16 +102,22 @@ def written(path: str, before: Optional[Tuple[int, int]], wait_s: float, name: s
 def recorded(outcome: Outcome, name: str, read_only: bool, result: Optional[str]) -> None:
     """Note a transport failure on stderr and in `transport-errors.jsonl` beside `result`; never raises."""
     print(f"transport: {outcome.backend} {name} {outcome.error} (sent={outcome.unanswered})", file=sys.stderr)
-    if not result:
-        return
-    line = {"at": datetime.now().astimezone().isoformat(timespec="seconds"), "call": name,
-            "backend": outcome.backend, "error": outcome.error, "unanswered": outcome.unanswered,
-            "readOnly": read_only}
-    try:
-        with open(os.path.join(os.path.dirname(result), "transport-errors.jsonl"), "a", encoding="utf-8") as f:
-            f.write(json.dumps(line) + "\n")
-    except Exception:  # noqa: BLE001 - the record must never stop the call
-        pass
+    journal.append(os.path.join(os.path.dirname(result), "transport-errors.jsonl") if result else None,
+                   {"at": journal.stamp(), "call": name, "backend": outcome.backend, "error": outcome.error,
+                    "unanswered": outcome.unanswered, "readOnly": read_only})
+
+
+def loader_script(expression: str) -> str:
+    """The script that runs `loader.<expression>` in Fusion, this kit's `loader.py` read afresh:
+    the one script every caller sends to run a loader step."""
+    return (
+        "import importlib.util\n\n"
+        "def run(_context):\n"
+        f"    spec = importlib.util.spec_from_file_location('loader', {os.path.join(HERE, 'loader.py')!r})\n"
+        "    loader = importlib.util.module_from_spec(spec)\n"
+        "    spec.loader.exec_module(loader)\n"
+        f"    loader.{expression}\n"
+    )
 
 
 def loader_call(fusion: Fusion, expression: str, read_only: bool = False, result: Optional[str] = None,
@@ -124,14 +128,7 @@ def loader_call(fusion: Fusion, expression: str, read_only: bool = False, result
     When Fusion does not answer, a write call is not sent again: the `result` file is watched for
     up to `wait_s`. A read-only call is harmless to repeat: after one POLL_S without a result it is
     sent again, up to SENDS times in all."""
-    script = (
-        "import importlib.util\n\n"
-        "def run(_context):\n"
-        f"    spec = importlib.util.spec_from_file_location('loader', {os.path.join(HERE, 'loader.py')!r})\n"
-        "    loader = importlib.util.module_from_spec(spec)\n"
-        "    spec.loader.exec_module(loader)\n"
-        f"    loader.{expression}\n"
-    )
+    script = loader_script(expression)
     name = expression.split("(", 1)[0]
     before = state(result)
     for _ in range(SENDS if read_only else 1):
@@ -159,10 +156,20 @@ def read(path: str) -> Dict[str, Any]:
         return json.load(f)
 
 
+def fusion_file(run_dir: str, name: str = "status.json") -> str:
+    """A loader result's path in the run's `fusion` folder."""
+    return os.path.join(os.path.abspath(run_dir), "fusion", name)
+
+
+def generating(rows: List[Dict[str, Any]]) -> List[str]:
+    """The operations of `loader.status` rows still generating, as `fixes.key` names them."""
+    return [fixes.key(r) for r in rows if r.get("isGenerating")]
+
+
 def tally(rows: List[Dict[str, Any]]) -> Dict[str, int]:
-    """`loader.status` rows counted: the operations Fusion generates (notes and suppressed ones
-    aside), those generating, those it has a warning or error for, and those done with no toolpath."""
-    made = [r for r in rows if r.get("strategy") != "manual" and not r.get("isSuppressed")]
+    """`loader.status` rows counted: the operations Fusion generates (`fixes.generates`), those
+    generating, those it has a warning or error for, and those done with no toolpath."""
+    made = [r for r in rows if fixes.generates(r)]
     return {"generating": sum(1 for r in rows if r.get("isGenerating")),
             "warnings": sum(1 for r in made if r.get("hasWarning") or r.get("hasError")),
             "noToolpath": sum(1 for r in made if not r.get("isGenerating") and not r.get("hasToolpath")),
@@ -196,17 +203,16 @@ def wait(fusion: Fusion, status_path: str, deadline: float, setup: Optional[str]
 def generation_order(rows: List[Dict[str, Any]]) -> List[str]:
     """The setups with operations to generate, in the document's order: each after the first cuts
     from the stock the one before leaves, so a later toolpath generated first would be out of date."""
-    return list(dict.fromkeys(r["setup"] for r in rows if r.get("strategy") != "manual" and not r.get("isSuppressed")))
+    return list(dict.fromkeys(r["setup"] for r in rows if fixes.generates(r)))
 
 
 def generate(run_dir: str, timeout: float, fusion: Fusion, emit: Callable[[Dict[str, Any]], None]) -> Dict[str, Any]:
     """Generates one setup at a time, in `generation_order`: starts it (`loader.start_generation`),
     `wait`s for its operations, and `emit`s `{setup, operations, seconds, warnings, noToolpath}`;
-    a setup where nothing could be started (all protected) is not waited for, and says
-    `"started": 0`. Returns the summary; once the time is up, an `error`, what `finished` and what
-    is `notStarted`, the setup generating then named, no setup started after the time is up."""
-    folder = os.path.join(os.path.abspath(run_dir), "fusion")
-    status_path, started_path = os.path.join(folder, "status.json"), os.path.join(folder, "generate.json")
+    a setup where nothing could be started (protected since the status read) is not waited for,
+    and says `"started": 0`. Returns the summary; once the time is up, an `error`, what `finished`
+    and what is `notStarted`, the setup generating then named, no setup started after the time is up."""
+    status_path, started_path = fusion_file(run_dir), fusion_file(run_dir, "generate.json")
     began = time.monotonic()
     deadline = began + timeout
     rows = read_status(fusion, status_path, deadline)
@@ -223,7 +229,7 @@ def generate(run_dir: str, timeout: float, fusion: Fusion, emit: Callable[[Dict[
         if started:
             rows = wait(fusion, status_path, deadline, setup)
         mine = [r for r in rows if r.get("setup") == setup]
-        busy = [fixes.key(r) for r in mine if r.get("isGenerating")]
+        busy = generating(mine)
         if busy:
             return {"error": f"time ran out: setup {setup!r} has been generating for "
                              f"{time.monotonic() - start:.0f} s and is not finished",
@@ -240,10 +246,8 @@ def generate(run_dir: str, timeout: float, fusion: Fusion, emit: Callable[[Dict[
 
 def wait_idle(run_dir: str, timeout: float, fusion: Fusion) -> Dict[str, Any]:
     """`{generating: 0, seconds}` once nothing is generating; at `timeout`, an `error` and what still is."""
-    status_path = os.path.join(os.path.abspath(run_dir), "fusion", "status.json")
     began = time.monotonic()
-    rows = wait(fusion, status_path, began + timeout)
-    busy = [fixes.key(r) for r in rows if r.get("isGenerating")]
+    busy = generating(wait(fusion, fusion_file(run_dir), began + timeout))
     if busy:
         return {"error": f"still generating after {timeout:.0f} s", "generating": len(busy), "stillGenerating": busy}
     return {"generating": 0, "seconds": round(time.monotonic() - began, 1)}
@@ -251,13 +255,10 @@ def wait_idle(run_dir: str, timeout: float, fusion: Fusion) -> Dict[str, Any]:
 
 def check(run_dir: str, timeout: float, fusion: Optional[Fusion] = None) -> Dict[str, Any]:
     fusion = fusion or Fusion()
-    folder = os.path.join(os.path.abspath(run_dir), "fusion")
-    status_path, fixes_path = os.path.join(folder, "status.json"), os.path.join(folder, "fixes.json")
-    document = re.sub(r" v\d+$", "", read(os.path.join(folder, "import.json")).get("document") or "")
+    status_path, fixes_path = fusion_file(run_dir), fusion_file(run_dir, "fixes.json")
+    # The loader holds it against the active document's, its version suffix aside (`expect_document`).
+    document = read(fusion_file(run_dir, "import.json")).get("document")
     deadline = time.monotonic() + timeout
-
-    def generating(rows: List[Dict[str, Any]]) -> List[str]:
-        return [fixes.key(r) for r in rows if r.get("isGenerating")]
 
     def remaining() -> float:
         return max(0.0, deadline - time.monotonic())
@@ -343,14 +344,15 @@ def read_setups(path: str, job_setups: List[Dict[str, Any]], holds: Optional[Lis
 
 
 def compact(result: Dict[str, Any], path: str) -> Dict[str, Any]:
-    """A load's result as the command prints it: the importer's summary as a row per setup, and
-    where the whole result is."""
+    """A load's result as the command prints it: the importer's summary as a row per setup (its
+    `operations` those Fusion generates, `fixes.generates`), and where the whole result is; the
+    rest, `cleared` and `removedOwn` among it, as the loader wrote it."""
     out = {k: v for k, v in result.items() if k != "summary"}
     rows = []
     for row in result.get("summary") or []:
         ops = [op for p in row["passes"] for op in p["operations"]]
         line = {"setup": row["setup"], "fusionSetup": row.get("fusion_setup"), "passes": len(row["passes"]),
-                "operations": sum(1 for op in ops if op.get("strategy") != "manual"),
+                "operations": sum(1 for op in ops if fixes.generates(op)),
                 "notes": sum(1 for op in ops if op.get("strategy") == "manual")}
         for key in ("failed", "unmapped"):
             count = sum(1 for p in row["passes"] if key in p)
@@ -422,7 +424,7 @@ def main(argv: Optional[List[str]] = None, fusion: Optional[Fusion] = None) -> i
         c = sub.add_parser(name, help=help)
         c.add_argument("run_dir")
         c.add_argument("--timeout", type=float, default=WAIT_S,
-                       help="seconds to wait for generation in all (default 600)")
+                       help=f"seconds to wait for generation in all (default {WAIT_S})")
 
     def loader_command(name: str, help: str, timeout: float = WAIT_S) -> argparse.ArgumentParser:
         command = sub.add_parser(name, help=help)
@@ -460,20 +462,11 @@ def main(argv: Optional[List[str]] = None, fusion: Optional[Fusion] = None) -> i
 
 
 def command(args: argparse.Namespace, fusion: Fusion) -> int:
-    if args.command == "check":
-        try:
-            print(json.dumps(check(args.run_dir, args.timeout, fusion), ensure_ascii=False))
-        except Failed as e:
-            print(f"error: Fusion did not run the step: {e}", file=sys.stderr)
-            return 1
-        except OSError as e:
-            print(f"error: {e}. Is Fusion open with its MCP server on, and no dialog showing?", file=sys.stderr)
-            return 1
-        return 0
-
     failed = True
     try:
-        if args.command == "generate":
+        if args.command == "check":
+            value = check(args.run_dir, args.timeout, fusion)
+        elif args.command == "generate":
             value = generate(args.run_dir, args.timeout, fusion,
                              lambda line: print(json.dumps(line, ensure_ascii=False, separators=(",", ":")), flush=True))
         elif args.command == "wait":

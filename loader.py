@@ -2,10 +2,9 @@
 (`load`; a new one where the open document does not hold the one part, or with `import_new`), start
 generation, read each operation's status, and post each operation's motion. Each step writes its
 result as JSON (UTF-8) to the path it is given and returns it, so a step can be rerun alone and a
-timed-out call loses nothing.
+timed-out call loses nothing. A script runs one step as `fusion_run.loader_script(expression)`
+writes it, with `loader` this file:
 
-    spec = importlib.util.spec_from_file_location("loader", "<repo>/loader.py")
-    loader = importlib.util.module_from_spec(spec); spec.loader.exec_module(loader)
     loader.load("<run>/cam-export.zip", "cron run-11", "<run>/fusion/import.json")
     loader.load(..., part="Part:1/Rail", setups=[{"direction": [0, 0, 1], "name": "Op1", "stock": "Stock"}])
     # a load replaces <run>/fusion/progress.json as it goes (`progress_writer`)
@@ -45,9 +44,13 @@ POST_IN_APP = ("Libraries", "Applications", "CAM360", "Data", "Posts", "fanuc.cp
 
 
 def write(path: str, result: dict) -> dict:
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
+    """`result` written to `path` as JSON, whole: to a file beside it first, then put in its place,
+    so that a reader outside Fusion never finds it half written."""
+    path = os.path.abspath(path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
         json.dump(result, f, indent=1, ensure_ascii=False)
+    os.replace(path + ".tmp", path)
     return result
 
 
@@ -81,10 +84,7 @@ def progress_writer(result_path: str):
             if record is None:
                 return
             last[0] = now
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path + ".tmp", "w", encoding="utf-8") as f:
-                json.dump(record, f, ensure_ascii=False)
-            os.replace(path + ".tmp", path)
+            write(path, record)
         except Exception:
             pass
 
@@ -214,8 +214,10 @@ def failure_written(result_path: str, partial: dict):
 def outcome(summary: list, report: dict, said: list) -> dict:
     """What a load's result says of its setups beside the importer's summary: each setup made or
     filled (`stated.described`), what it deleted from setups it did not make (`cleared`), the
-    operations Fusion would not take the kit's mark on (`unmarked`), and an `error` gathering
-    each stated frame Fusion reads otherwise and each stock or fixtures not set."""
+    operations the kit did not make that went with the setups earlier loads made, which it
+    deleted whole (`removedOwn`), the operations Fusion would not take the kit's mark on
+    (`unmarked`), and an `error` gathering each stated frame Fusion reads otherwise and each
+    stock or fixtures not set."""
     from tp_import import stated
 
     rows = stated.described(report.get("setups") or [], said)
@@ -224,6 +226,7 @@ def outcome(summary: list, report: dict, said: list) -> dict:
     return {
         "setups": rows,
         **({"cleared": report["cleared"]} if report.get("cleared") else {}),
+        **({"removedOwn": report["removedOwn"]} if report.get("removedOwn") else {}),
         **({"unmarked": count, "unmarkedNote": stated.UNMARKED.format(count)} if count else {}),
         **({"error": " ".join(errors)} if errors else {}),
     }
@@ -570,12 +573,10 @@ REGION_OVERLAY = "Toolpath regions"
 
 @keeps_document
 def start_generation(setup: str | None = None, result_path: str | None = None) -> dict:
-    """Start generating the active document's operations, at once, without waiting; with `setup`,
-    only those of the setups of that name, and a name no setup has is refused (`{"error",
-    "setups"}`, nothing started). As the importer does (`fusion.populate`): Fusion refuses to
-    generate a collection holding a protected operation, and a suppressed one has nothing to
-    generate; its notes (manual) are left out too. With `setup`, `started` counts what it started.
-    Written to `result_path` where one is given."""
+    """Start generating the active document's operations Fusion generates (`generated`), at once,
+    without waiting; with `setup`, only those of the setups of that name, and a name no setup has
+    is refused (`{"error", "setups"}`, nothing started). With `setup`, `started` counts what it
+    started. Written to `result_path` where one is given."""
     from tp_import import fusion
 
     if setup is not None:
@@ -583,8 +584,7 @@ def start_generation(setup: str | None = None, result_path: str | None = None) -
         if setup not in names:
             result = {"error": f"no setup is named {setup!r}", "setups": names}
             return write(result_path, result) if result_path else result
-    ops = [op for op in operations() if not op.isProtected and not op.isSuppressed and op.strategy != "manual"
-           and (setup is None or op.parentSetup.name == setup)]
+    ops = [op for op in generated() if setup is None or op.parentSetup.name == setup]
     if ops:
         cam().generateToolpath(fusion.collection(ops))
     result = {"generating": [op.name for op in ops], **({"started": len(ops)} if setup is not None else {})}
@@ -609,7 +609,8 @@ def rows() -> list:
             "tool": tool_description(op),
             "operationState": getattr(op, "operationState", None),
         }
-        for key in ("isGenerating", "hasToolpath", "isToolpathValid", "hasWarning", "hasError", "isSuppressed"):
+        for key in ("isGenerating", "hasToolpath", "isToolpathValid", "hasWarning", "hasError", "isSuppressed",
+                    "isProtected"):
             row[key] = getattr(op, key, None)
         # The message text, where this Fusion's API states it.
         for key in ("error", "warning", "errorMessage", "warningMessage"):
@@ -618,6 +619,16 @@ def rows() -> list:
                 row[key] = text
         rows.append(row)
     return rows
+
+
+def generated() -> list:
+    """The operations Fusion generates when the kit starts generation (`fixes.generates`), in
+    `operations()` order: Fusion refuses a collection holding a protected one, a suppressed one has
+    nothing to generate, and a note is no toolpath."""
+    from tp_import import fixes
+
+    flags = ("strategy", "isSuppressed", "isProtected")
+    return [op for op in operations() if fixes.generates({k: getattr(op, k, None) for k in flags})]
 
 
 def expect_document(name: str | None) -> str:
@@ -632,12 +643,11 @@ def expect_document(name: str | None) -> str:
 
 
 def regenerate_stale() -> list:
-    """Start generating every operation whose toolpath is out of date, without waiting: those just
-    edited, and those that rest on them."""
+    """Start generating every operation Fusion generates (`generated`) whose toolpath is out of
+    date, without waiting: those just edited, and those that rest on them."""
     from tp_import import fusion
 
-    stale = [op for op in operations()
-             if not op.isProtected and not op.isSuppressed and op.strategy != "manual" and not op.isToolpathValid]
+    stale = [op for op in generated() if not op.isToolpathValid]
     if stale:
         cam().generateToolpath(fusion.collection(stale))
     return [op.name for op in stale]
@@ -656,7 +666,7 @@ def fix_warnings(result_path: str, document: str | None = None) -> dict:
         raise RuntimeError("operations are still generating: wait, then call again")
     changed = []
     for op, row in zip(operations(), state):
-        if op.isProtected or not fixes.flagged(row):
+        if not fixes.flagged(row):
             continue
         was = {}
         for name, value in fixes.fixes_for(row).items():

@@ -5,6 +5,8 @@ part coordinates, mm, with a rapid flag per segment, plus the tool axis: the set
 side the spindle is on.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import sys

@@ -11,6 +11,8 @@ cutter, the disc's thickness); the shaft segments above it are the shank, kept a
 not modelled. All lengths mm.
 """
 
+from __future__ import annotations
+
 import math
 from dataclasses import dataclass, field
 

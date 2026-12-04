@@ -1,4 +1,6 @@
-# For verify/ and the unit tests, outside Fusion (Python 3.11+).
+# For verify/ and the unit tests, outside Fusion (verify imports on Python 3.9+; the tests run on 3.11).
 numpy
 scipy
 trimesh
+# Only the add-in's Bedrock agent (addin/Toolpath/bedrock_agent.py) needs this.
+boto3
