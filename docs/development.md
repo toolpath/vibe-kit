@@ -98,7 +98,7 @@ normalised (`plain_run`); a backend must never send a script twice.
 ## The add-in
 
 `addin/Toolpath/` is a Fusion add-in: the Toolpath Chat panel, which runs one agent turn per
-message (`claude -p`, or `bedrock_agent.py` for Bedrock) with the kit's rules and skills.
+message (`claude -p`, `codex exec`, or `bedrock_agent.py` for Bedrock) with the kit's rules and skills.
 `chat_core.py` and `agent_core.py` are its pure side; `Toolpath.py` is the Fusion shell. Settings
 are in `~/.toolpath/chat.json`. The kit it uses is `kit_root` from there, else a `kit/` folder
 beside the add-in's files, else the checkout the add-in sits in. Every agent reaches Fusion through
@@ -108,6 +108,70 @@ only from worker threads.
 ```sh
 python3 -m unittest tests.test_chat_core tests.test_agent_core tests.test_fusion_mcp
 ```
+
+### Settings
+
+`~/.toolpath/chat.json`, edited on the panel's settings screen (the gear) or by hand. Save checks
+the values (`chat_core.validate`) and writes nothing when one is wrong; keys the add-in does not
+know are kept. A file that is not valid JSON is never overwritten, and a symlinked file is written
+through to its target. Save is refused while a turn runs, and choosing another agent starts a new
+conversation. Empty or missing means the default.
+
+| Key | Meaning |
+| --- | --- |
+| `backend` | The agent: `claude`, `codex` or `bedrock`. Anything else is reported, and no turn starts until it is fixed. |
+| `model` | Claude's model (default `opus`). |
+| `claude`, `codex` | The programs; found on this machine when empty or gone, and written back. |
+| `codex_model` | Codex's model; empty uses Codex's own default. |
+| `bedrock_model` | The Bedrock inference profile id; Bedrock needs one. |
+| `aws_profile`, `aws_region` | For Bedrock. |
+| `camkit_server` | `true` to run the CAM Kit server in the add-in (a build without it shows the switch disabled). |
+| `toolpath_api_url` | Toolpath's server, `http(s)://`; empty for production. |
+| `toolpath_api_key_file` | The file holding the API key. The key itself is never stored here. |
+| `workdir` | Where plans and results go; made on the first turn if missing. |
+| `python`, `kit_root` | The `python3` the kit runs on and the kit; found when empty. |
+
+A file from before each agent had its own model, with `backend` `bedrock` and no
+`bedrock_model`, is read with its `model` as `bedrock_model` and Claude's model at its default; it
+is written in that shape on the next Save.
+
+### Codex
+
+The Codex agent runs one `codex exec` per message, the message on stdin (`-`):
+
+```sh
+codex exec [resume <thread_id>] --json --skip-git-repo-check --ignore-user-config \
+  -c sandbox_mode="workspace-write" -c sandbox_workspace_write.network_access=true \
+  -c mcp_servers.fusion.command="<python>" -c 'mcp_servers.fusion.args=["<kit>/fusion_mcp.py"]' \
+  -c mcp_servers.fusion.default_tools_approval_mode="approve" \
+  -c developer_instructions="<the Bedrock agent's system prompt, TOML-encoded>" [-m <codex_model>] -
+```
+
+- `--ignore-user-config` keeps the person's own Codex config (their MCP servers, hooks) out of the
+  chat, as `--setting-sources ""` does for Claude Code; `exec` and `exec resume` both accept it,
+  and Codex's login still works.
+- Without `default_tools_approval_mode="approve"`, every Fusion call fails with "MCP tool call
+  requires approval, but approval policy is never": `exec` has no one to ask.
+- Without `network_access=true`, the sandbox stops the kit's commands reaching Toolpath and
+  Fusion on 127.0.0.1 ("Operation not permitted"). The sandbox lets commands write inside the
+  working folder.
+- `codex exec resume` rejects `-s` and `-C` (exit 2), so both forms take the sandbox as
+  `-c sandbox_mode=...` and run with the working folder as the process's own (the turn starts it
+  there); they differ only by `resume <thread_id>`.
+- `thread.started` on a resumed run has carried the same `thread_id`; the panel keeps the latest
+  it is given either way.
+- Codex has no Claude Code plugin, so it gets the skills as files, as the Bedrock agent does
+  (`chat_core.agent_instructions`).
+
+`chat_core.CodexParser` reads its JSON lines (`thread.started`, `item.started`/`item.completed`
+of `agent_message`, `mcp_tool_call` and `command_execution`, `turn.completed`); other types are
+passed over. `turn.failed`, or the process ending without `turn.completed`, ends the turn as
+failed; any other error event or item is shown as a notice and the turn goes on. A command is
+shown as "Running the kit" only when `agent_core.check_command` (the Bedrock agent's test) takes
+it for a kit command, and as "Running a command" otherwise. Unlike Claude
+Code's, its text arrives a whole message at a time. Neither Claude Code nor Codex reports a
+command's output before it ends, so only the Bedrock agent shows a kit command's latest line
+("3 of 30 operations generating") under the running step.
 
 Fusion installs an add-in by copying its folder into its own AddIns folder. To take it
 out of the way, use Stop: Fusion's Remove deletes the add-in's files.

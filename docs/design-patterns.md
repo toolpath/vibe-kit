@@ -35,6 +35,10 @@ stdin and `--resume <session>` like `claude -p`, and prints the same stream-json
 `addin/Toolpath/agent_core.py` (checks, line builders, history) and `chat_core.command`, which
 picks the program by the `backend` setting.
 
+Where a program prints its own format, a translator turns its lines into the palette's events:
+`chat_core.CodexParser` reads `codex exec --json` and gives the same events `StreamParser` gives
+for Claude Code, through the same `feed`/`finish` interface (`chat_core.Parser`).
+
 ## Staged pipeline with on-disk artifacts
 
 Each stage reads the files the stage before wrote and writes its own, so any stage reruns alone
