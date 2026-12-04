@@ -33,7 +33,6 @@ MAX_STEPS = 40
 RETRIES = 3
 TRANSIENT = re.compile(r"internalserver|modelstreamerror|throttling|serviceunavailable|modeltimeout", re.I)
 MAX_TOKENS = 8000
-BASH_TIMEOUT_S = 900
 MAX_OUTPUT = 30_000
 # A running command's latest line goes to the palette at most this often.
 PROGRESS_S = 1.0
@@ -75,22 +74,11 @@ class Fusion:
         return True
 
     def execute(self, script: str, read_only: bool | None) -> tuple[str, bool]:
-        try:
-            autodesk = self.fusion.connect().name == "autodesk"
-        except self.transport.NotConnected:
-            autodesk = False
-        if not autodesk:
-            outcome = self.fusion.run(script, bool(read_only))
-            return outcome.text, outcome.ok
-        # Fusion's built-in server: its own tool, script and reply as they are, as Claude Code sees them.
-        script_object: dict[str, Any] = {"script": script}
-        if read_only is not None:
-            script_object["readOnly"] = read_only
-        reply = self.fusion.forward("tools/call", {"name": "fusion_mcp_execute",
-                                                   "arguments": {"featureType": "script", "object": script_object}})
-        if "error" in reply:
-            return f"Fusion's MCP server answered with an error: {json.dumps(reply['error'])}", False
-        return self.transport.reply_text(reply), not (reply.get("result") or {}).get("isError")
+        """The model's script as Autodesk's tool takes it, readOnly only where the model set it, and
+        the result as Claude Code would see it, on whichever server Fusion has."""
+        script_object = {"script": script, **({} if read_only is None else {"readOnly": read_only})}
+        result = self.fusion.call_tool(self.transport.EXECUTE, {"featureType": "script", "object": script_object})
+        return self.transport.result_text(result), not result.get("isError")
 
 
 class Agent:
@@ -112,6 +100,7 @@ class Agent:
         self.process: subprocess.Popen[str] | None = None
         self.call_id = ""  # the tool call running now
         self.fusion: Fusion | None = None
+        self.timeout_s = 0.0  # a kit command's, set from the kit when the turn starts
         self.tools = {"Bash": self.bash, "Read": self.read, "Write": self.write, agent_core.FUSION_TOOL: self.execute}
 
     def path(self, suffix: str) -> str:
@@ -125,12 +114,14 @@ class Agent:
         os.makedirs(self.sessions, 0o700, exist_ok=True)
         os.chmod(self.sessions, 0o700)
         self.load()
+        fusion_run = chat_core.kit_module(self.kit_root, "fusion_run")
+        self.timeout_s = chat_core.command_limit_s(fusion_run)
         self.fusion = Fusion(self.kit_root)
         emit(agent_core.init_line(self.session_id or "", self.args.model, self.fusion.start()))
         self.messages.append({"role": "user", "content": [{"text": message}]})
         self.save(self.messages)
         client = self.client()
-        system = [{"text": chat_core.agent_instructions(self.kit_root, self.workdir)}]
+        system = [{"text": chat_core.agent_instructions(self.kit_root, self.workdir, "bedrock", fusion_run)}]
         while self.steps < MAX_STEPS:
             step, called = self.step(client, system)
             if called:
@@ -298,7 +289,7 @@ class Agent:
         reader.start()
         code = None
         try:
-            code = process.wait(timeout=BASH_TIMEOUT_S)
+            code = process.wait(timeout=self.timeout_s)
         except subprocess.TimeoutExpired:
             pass
         finally:  # on every way out, Stop's KeyboardInterrupt too
@@ -312,7 +303,7 @@ class Agent:
             self.process = None
         output = agent_core.clip("".join(lines), MAX_OUTPUT)
         if code is None:
-            return output + f"\n(stopped after {BASH_TIMEOUT_S} s)", False
+            return output + f"\n(stopped after {self.timeout_s:g} s)", False
         return output + (f"\n(exit code {code})" if code else ""), code == 0
 
     def read(self, args: dict[str, Any]) -> tuple[str, bool]:

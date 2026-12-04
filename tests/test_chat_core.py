@@ -7,16 +7,21 @@ import stat
 import sys
 import tempfile
 import tomllib
+import types
 import unittest
 import unittest.mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "addin", "Toolpath"))
 sys.path.insert(1, ROOT)
+import agent_core  # noqa: E402
 import chat_core  # noqa: E402
 import fusion_transport  # noqa: E402
 
 NOT_CONNECTED = fusion_transport.NOT_FOUND
+# The kit's `fusion_run`, as far as the add-in uses it.
+FUSION_RUN = types.SimpleNamespace(LOAD_S=900, loader_script=lambda expression: (
+    f"import importlib.util\n\ndef run(_context):\n    loader = load('loader.py')\n    loader.{expression}\n"))
 
 SETTINGS = chat_core.Settings(
     claude="/opt/homebrew/bin/claude", python="/home/u/.asdf/installs/python/3.12.4/bin/python3",
@@ -90,7 +95,7 @@ TURN = stream(
 
 class Command(unittest.TestCase):
     def test_a_first_turn(self):
-        cmd = chat_core.command(SETTINGS, None)
+        cmd = chat_core.command(SETTINGS, None, FUSION_RUN)
         self.assertEqual(cmd[:3], ["/opt/homebrew/bin/claude", "-p", "--output-format"])
         self.assertNotIn("--resume", cmd)
         self.assertEqual(flag(cmd, "--setting-sources"), "")
@@ -106,13 +111,13 @@ class Command(unittest.TestCase):
         self.assertIn("/home/u/vibe-kit", flag(cmd, "--append-system-prompt"))
 
     def test_a_following_turn_resumes_with_every_flag(self):
-        cmd = chat_core.command(SETTINGS, "s1")
+        cmd = chat_core.command(SETTINGS, "s1", FUSION_RUN)
         self.assertEqual(flag(cmd, "--resume"), "s1")
-        self.assertEqual(set(cmd) - {"--resume", "s1"}, set(chat_core.command(SETTINGS, None)))
+        self.assertEqual(set(cmd) - {"--resume", "s1"}, set(chat_core.command(SETTINGS, None, FUSION_RUN)))
 
     def test_no_positional_prompt(self):
         """Every argument after `-p` is a flag or the value of the flag before it: the message goes on stdin."""
-        cmd = chat_core.command(SETTINGS, "s1")
+        cmd = chat_core.command(SETTINGS, "s1", FUSION_RUN)
         takes_one = {"--resume", "--output-format", "--setting-sources", "--tools", "--plugin-dir", "--mcp-config",
                      "--model", "--permission-mode", "--append-system-prompt"}
         i = 2
@@ -125,7 +130,7 @@ class Command(unittest.TestCase):
         self.assertEqual(i, len(cmd))
 
     def test_allowed_tools(self):
-        cmd = chat_core.command(SETTINGS, None)
+        cmd = chat_core.command(SETTINGS, None, FUSION_RUN)
         at = cmd.index("--allowedTools")
         self.assertEqual(cmd[at + 1:cmd.index("--append-system-prompt")], [
             "Read", "Glob", "Grep", "Skill", "Write", "Edit", "Bash(python3 *)",
@@ -136,12 +141,12 @@ class Command(unittest.TestCase):
         settings = dataclasses.replace(SETTINGS, backend="bedrock", bedrock_model="us.openai.gpt-6.2-astra",
                                        aws_profile="stage-admin", aws_region="us-east-1", workdir="~/Toolpath Chat")
         agent = os.path.join(ROOT, "addin", "Toolpath", "bedrock_agent.py")
-        self.assertEqual(chat_core.command(settings, "s1"), [
+        self.assertEqual(chat_core.command(settings, "s1", FUSION_RUN), [
             SETTINGS.python, os.path.realpath(agent), "--model", "us.openai.gpt-6.2-astra",
             "--kit-root", "/home/u/vibe-kit", "--workdir", os.path.expanduser("~/Toolpath Chat"),
             "--resume", "s1", "--profile", "stage-admin", "--region", "us-east-1",
         ])
-        bare = chat_core.command(dataclasses.replace(SETTINGS, backend="bedrock", python=None), None)
+        bare = chat_core.command(dataclasses.replace(SETTINGS, backend="bedrock", python=None), None, FUSION_RUN)
         self.assertEqual(bare[0], "python3")
         for name in ("--resume", "--profile", "--region"):
             self.assertNotIn(name, bare)
@@ -150,7 +155,7 @@ class Command(unittest.TestCase):
 class Environment(unittest.TestCase):
     def test_path_puts_python_then_claude_first_and_the_key_goes(self):
         base = {"PATH": "/usr/bin:/bin", "HOME": "/home/u", "ANTHROPIC_API_KEY": "sk-x"}
-        env = chat_core.environment(SETTINGS, base)
+        env = chat_core.environment(SETTINGS, base, FUSION_RUN)
         self.assertEqual(env["PATH"], os.pathsep.join([
             "/home/u/.asdf/installs/python/3.12.4/bin", "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin:/bin"]))
         self.assertNotIn("ANTHROPIC_API_KEY", env)
@@ -162,39 +167,78 @@ class Environment(unittest.TestCase):
     def test_fusions_own_python_variables_do_not_reach_the_child(self):
         # With Fusion's PYTHONHOME and PYTHONPATH inherited, the kit's python3 failed to start.
         base = {"PATH": "/usr/bin", "PYTHONHOME": "/fusion/python", "PYTHONPATH": "/fusion/lib", "HOME": "/home/u"}
-        env = chat_core.environment(SETTINGS, base)
+        env = chat_core.environment(SETTINGS, base, FUSION_RUN)
         self.assertNotIn("PYTHONHOME", env)
-        # The only Python variable the child gets is the kit on its path, for `-m verify.report`.
+        # The only Python variable the child gets is the kit on its path, for the kit's own modules.
         self.assertEqual([k for k in env if k.startswith("PYTHON")], ["PYTHONPATH"])
         self.assertEqual(env["PYTHONPATH"], SETTINGS.kit_root)
         self.assertEqual(env["HOME"], "/home/u")
 
-    def test_the_panel_rules_carry_the_cheat_sheet_and_answer_first(self):
-        cmd = chat_core.command(SETTINGS, None)
+    def test_the_panel_rules_answer_first_and_point_at_the_skills(self):
+        cmd = chat_core.command(SETTINGS, None, FUSION_RUN)
         rules = cmd[cmd.index("--append-system-prompt") + 1]
-        self.assertNotIn("{kit_root}", rules)
-        self.assertIn(SETTINGS.kit_root + "/engine/toolpath.py plan", rules)
+        self.assertNotIn("{", rules)
         self.assertIn("Answer first", rules)
-        self.assertIn('"additionalDirections"', rules)
-        self.assertIn("Fixing warnings", rules)
-        self.assertIn("fusion_run.py check", rules)
+        self.assertIn(f"python3 {SETTINGS.kit_root}/fusion_run.py load <abs run dir>", rules)
+        self.assertIn(f"python3 {SETTINGS.kit_root}/fusion_run.py check <abs run dir>", rules)
+        self.assertIn("verify_report.py <run dir>`: gouges and uncut surface) runs only when asked",
+                      rules)
         self.assertIn("--plan-only", rules)
-        self.assertIn("spec <part> --feature auto", rules)
-        self.assertIn("directions <part> --add", rules)
-        self.assertIn(SETTINGS.kit_root + "/skills/toolpath-fusion/references/fusion-operations.md", rules)
-        self.assertIn("`sameToolRuns`", rules)
-        self.assertTrue(os.path.isfile(os.path.join(ROOT, "skills/toolpath-fusion/references/fusion-operations.md")))
+        self.assertIn("`removedOwn`", rules)
+        for line in agent_core.command_lines(SETTINGS.kit_root):
+            self.assertIn(f"  {line}\n", rules)
+        # the loader runs only through the kit's own script (`fusion_run.loader_script`), never one of the rules'
+        self.assertIn("    def run(_context):\n        loader = load('loader.py')\n        loader.start_generation()\n",
+                      rules)
+        self.assertNotIn("loader.load(", rules)
+        self.assertNotIn("_context:", rules)
+        for path in ("skills/toolpath-plan/SKILL.md", "skills/toolpath-plan/references/request-recipes.md",
+                     "skills/toolpath-fusion/SKILL.md", "skills/toolpath-verify/SKILL.md",
+                     "skills/toolpath-fusion/references/fusion-operations.md"):
+            self.assertIn(f"{SETTINGS.kit_root}/{path}", rules)
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, path)), path)
+        for section in ("Commands for what the steps do not cover", "After generating: fix what Fusion flags",
+                        "Rules that keep Fusion alive"):
+            with open(os.path.join(ROOT, "skills/toolpath-fusion/SKILL.md"), encoding="utf-8") as f:
+                self.assertIn(f"## {section}\n", f.read())
+            self.assertIn(f'section "{section}"', rules)
+
+    def test_each_agent_is_told_what_it_can_run(self):
+        for name, backend in chat_core.BACKENDS.items():
+            with self.subTest(name=name):
+                rules = chat_core.panel_rules("/k", name, FUSION_RUN)
+                self.assertIn(backend.commands, rules)
+                self.assertEqual(sum(b.commands in rules for b in chat_core.BACKENDS.values()), 1)
+        self.assertIn("refuses anything else", chat_core.BACKENDS["bedrock"].commands)
+        self.assertIn("any command", chat_core.BACKENDS["codex"].commands)
+
+    def test_the_rules_with_the_kits_own_fusion_run(self):
+        """This kit's `fusion_run`, loaded as the add-in loads it, leaves the module path as it was."""
+        path = list(sys.path)
+        fusion_run = chat_core.kit_module(ROOT, "fusion_run")
+        self.assertEqual(sys.path, path)
+        rules = chat_core.panel_rules(ROOT, "claude", fusion_run)
+        self.assertIn(f"    def run(_context):\n        spec = importlib.util.spec_from_file_location('loader', "
+                      f"{os.path.join(ROOT, 'loader.py')!r})", rules)
+        self.assertEqual(chat_core.command_limit_s(fusion_run), fusion_run.LOAD_S + chat_core.COMMAND_MARGIN_S)
+
+    def test_claudes_bash_tool_outlasts_the_kits_longest_command(self):
+        env = chat_core.environment(SETTINGS, {"PATH": "/usr/bin"}, FUSION_RUN)
+        self.assertEqual((env["BASH_DEFAULT_TIMEOUT_MS"], env["BASH_MAX_TIMEOUT_MS"]), ("960000", "960000"))
+        for name in ("codex", "bedrock"):
+            env = chat_core.environment(dataclasses.replace(SETTINGS, backend=name), {"PATH": "/usr/bin"}, FUSION_RUN)
+            self.assertNotIn("BASH_DEFAULT_TIMEOUT_MS", env)
 
     def test_the_aws_settings(self):
         settings = dataclasses.replace(SETTINGS, backend="bedrock", aws_profile="stage-admin", aws_region="us-east-1")
-        env = chat_core.environment(settings, {"PATH": "/usr/bin", "AWS_PROFILE": "other"})
+        env = chat_core.environment(settings, {"PATH": "/usr/bin", "AWS_PROFILE": "other"}, FUSION_RUN)
         self.assertEqual((env["AWS_PROFILE"], env["AWS_REGION"]), ("stage-admin", "us-east-1"))
-        env = chat_core.environment(SETTINGS, {"PATH": "/usr/bin", "AWS_PROFILE": "other"})
+        env = chat_core.environment(SETTINGS, {"PATH": "/usr/bin", "AWS_PROFILE": "other"}, FUSION_RUN)
         self.assertEqual(env["AWS_PROFILE"], "other")
-        self.assertNotIn("AWS_REGION", chat_core.environment(SETTINGS, {"PATH": "/usr/bin"}))
+        self.assertNotIn("AWS_REGION", chat_core.environment(SETTINGS, {"PATH": "/usr/bin"}, FUSION_RUN))
 
     def test_no_toolpath_settings_sets_no_variables(self):
-        env = chat_core.environment(chat_core.Settings(), {"PATH": "/usr/bin"})
+        env = chat_core.environment(chat_core.Settings(), {"PATH": "/usr/bin"}, FUSION_RUN)
         self.assertNotIn("TOOLPATH_API_URL", env)
         self.assertNotIn("TOOLPATH_API_KEY_FILE", env)
         self.assertEqual(env["PATH"], os.pathsep.join(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"]))
@@ -334,6 +378,10 @@ class Discover(unittest.TestCase):
             make_kit(os.path.join(home, "kit"))
             old = os.path.join(home, "old-kit")
             make_kit(old, chat_core.KIT_FILES[:2])  # no fusion_transport.py, no fusion_mcp.py
+            self.assertIn("fusion_run.py", chat_core.KIT_FILES)
+            no_run = os.path.join(home, "no-run-kit")
+            make_kit(no_run, [n for n in chat_core.KIT_FILES if n != "fusion_run.py"])
+            self.assertFalse(chat_core.is_kit(no_run))
             found = chat_core.discover(chat_core.Settings(kit_root=old), home, addin, "")
             self.assertEqual(found.kit_root, os.path.join(home, "kit"))
 
@@ -402,16 +450,14 @@ class Problems(unittest.TestCase):
 
 
 class FusionStatus(unittest.TestCase):
-    def test_only_the_server_named_fusion_sets_the_dot(self):
-        for status, other in (("failed", "connected"), ("connected", "failed")):
-            with self.subTest(status=status):
-                init = {"type": "system", "subtype": "init", "session_id": "s1", "model": "m", "mcp_servers": [
-                    {"name": "plugin:vibe-kit:fusion", "status": other}, {"name": "fusion", "status": status},
-                    {"name": "fusion-tools", "status": other}]}
-                [event] = chat_core.StreamParser().feed(json.dumps(init))
-                self.assertEqual(event["mcp"], status)
-        init = {"type": "system", "subtype": "init", "mcp_servers": [{"name": "plugin:vibe-kit:fusion", "status": "connected"}]}
-        self.assertEqual(chat_core.StreamParser().feed(json.dumps(init))[0]["mcp"], "missing")
+    def test_the_dot_is_not_taken_from_the_agent(self):
+        """The kit's `fusion` server starts without Fusion, so an agent always reports it connected:
+        the palette's dot follows `mcp_probe` (the `problems` event) alone."""
+        init = {"type": "system", "subtype": "init", "session_id": "s1", "model": "m",
+                "mcp_servers": [{"name": "fusion", "status": "connected"}]}
+        self.assertEqual(chat_core.StreamParser().feed(json.dumps(init)), [{"kind": "session", "id": "s1", "model": "m"}])
+        with open(os.path.join(ROOT, "addin", "Toolpath", "palette", "chat.js"), encoding="utf-8") as f:
+            self.assertEqual(f.read().count("drawDot(event.mcp"), 1)
 
 
 class Labels(unittest.TestCase):
@@ -430,7 +476,7 @@ class Parser(unittest.TestCase):
     def test_a_turn(self):
         parser, events = self.feed(TURN)
         self.assertEqual(events, [
-            {"kind": "session", "id": "s1", "model": "claude-opus-5-5", "mcp": "connected"},
+            {"kind": "session", "id": "s1", "model": "claude-opus-5-5"},
             {"kind": "text", "delta": "Let me "},
             {"kind": "text", "delta": "look."},
             {"kind": "tool", "id": "t1", "name": "Bash", "label": "Running the kit", "state": "start"},
@@ -471,7 +517,7 @@ class Parser(unittest.TestCase):
              "duration_ms": None, "total_cost_usd": "free", "num_turns": True},
         ]
         _, events = self.feed(stream(*odd) + ["null", "3", '"x"', "{}"])
-        self.assertEqual(events[0], {"kind": "session", "id": None, "model": "", "mcp": "missing"})
+        self.assertEqual(events[0], {"kind": "session", "id": None, "model": ""})
         done = next(e for e in events if e["kind"] == "done")
         self.assertEqual((done["cost"], done["seconds"], done["turns"]), (None, None, None))
         self.assertEqual(next(e for e in events if e["kind"] == "denied")["tools"], ["?", "?", "?"])
@@ -522,6 +568,19 @@ class Parser(unittest.TestCase):
         self.assertIn("exit code 1", done["error"])
         self.assertIn("boom", done["error"])
 
+    def test_a_failed_turn_names_its_agent(self):
+        for name, title in (("claude", "Claude Code"), ("bedrock", "Bedrock"), ("codex", "Codex")):
+            with self.subTest(name=name):
+                parser = chat_core.BACKENDS[name].parser(SETTINGS)
+                self.assertEqual(parser.program, title)
+                self.assertEqual(parser.finish(1, ""), [chat_core.done_event(
+                    False, f"{title} ended without a result (exit code 1).")])
+
+    def test_done_event(self):
+        self.assertEqual(chat_core.done_event(True), {"kind": "done", "ok": True, "cost": None, "seconds": None,
+                                                      "turns": None, "error": None})
+        self.assertEqual(chat_core.done_event(False, "x", 0.5, 2.0, 3)["error"], "x")
+
 
 
 class SettingsModel(unittest.TestCase):
@@ -532,13 +591,15 @@ class SettingsModel(unittest.TestCase):
             json.dump(raw, f)
         return path
 
-    def test_an_old_bedrock_file_reads_its_model_as_bedrocks(self):
+    def test_bedrock_with_only_model_set_asks_for_a_bedrock_model(self):
+        """`model` is Claude's: a Bedrock file without `bedrock_model` is a problem, and the id is
+        never passed to Bedrock or read as its own."""
         with tempfile.TemporaryDirectory() as home:
             path = self.write(home, {"backend": "bedrock", "model": "us.openai.gpt-6.2-astra", "aws_profile": "p"})
             loaded = chat_core.load(path)
-            self.assertEqual((loaded.bedrock_model, loaded.model), ("us.openai.gpt-6.2-astra", "opus"))
-            with open(path, encoding="utf-8") as f:
-                self.assertEqual(json.load(f)["model"], "us.openai.gpt-6.2-astra")  # loading writes nothing
+            self.assertEqual((loaded.bedrock_model, loaded.model), (None, "us.openai.gpt-6.2-astra"))
+            self.assertIn("No Bedrock model ID is set. Set one in Settings.", chat_core.problems(loaded, None))
+            self.assertEqual(flag(chat_core.command(loaded, None, FUSION_RUN), "--model"), "")
 
     def test_no_migration_once_bedrock_has_its_own_model(self):
         with tempfile.TemporaryDirectory() as home:
@@ -571,6 +632,24 @@ class SettingsModel(unittest.TestCase):
             chat_core.write_keys(path, {"claude": "/c/claude"})
             with open(path, encoding="utf-8") as f:
                 self.assertEqual(json.load(f), {"backend": "bedrock", "model": "us.x", "other": 1, "claude": "/c/claude"})
+
+    def test_written_where_os_has_no_fchmod(self):
+        with tempfile.TemporaryDirectory() as home:
+            path = chat_core.settings_path(home)
+            with unittest.mock.patch.object(chat_core.os, "fchmod", create=True) as fchmod:
+                del chat_core.os.fchmod
+                chat_core.save(SETTINGS, path)
+            fchmod.assert_not_called()
+            self.assertTrue(hasattr(os, "fchmod"))
+            self.assertEqual(chat_core.load(path), SETTINGS)
+
+    def test_the_camkit_switch_is_kept_and_its_capability_decided_once(self):
+        self.assertEqual(chat_core.CAPABILITIES, {"camkit_server": False})
+        self.assertIn("camkit_server", chat_core.FORM_FIELDS)
+        with open(os.path.join(ROOT, "addin", "Toolpath", "Toolpath.py"), encoding="utf-8") as f:
+            shell = f.read()
+        self.assertIn('"capabilities": chat_core.CAPABILITIES', shell)
+        self.assertNotIn("CAMKIT_SERVER", shell)
 
     def test_a_failed_write_leaves_the_file(self):
         with tempfile.TemporaryDirectory() as home:
@@ -699,7 +778,7 @@ class ReviewFixes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             path = chat_core.settings_path(home)
             os.makedirs(os.path.dirname(path))
-            raw = {"claude": None, "python": "/usr/bin/python3", "kit_root": "/k", "workdir": "/w", "model": "us.x",
+            raw = {"claude": None, "python": "/usr/bin/python3", "kit_root": "/k", "workdir": "/w", "bedrock_model": "us.x",
                    "toolpath_api_url": None, "toolpath_api_key_file": None, "backend": "bedrock",
                    "aws_profile": "stage-admin", "aws_region": "us-east-1", "theme": "dark", "notes": ["a"]}
             with open(path, "w", encoding="utf-8") as f:
@@ -729,7 +808,7 @@ class Agents(unittest.TestCase):
         for name, backend in chat_core.BACKENDS.items():
             with self.subTest(name=name):
                 settings = dataclasses.replace(SETTINGS, backend=name, codex="/c/codex", bedrock_model="us.x")
-                self.assertEqual(chat_core.command(settings, None), backend.command(settings, None))
+                self.assertEqual(chat_core.command(settings, None, FUSION_RUN), backend.command(settings, None, FUSION_RUN))
 
     def test_an_unknown_agent_is_a_problem_not_claude(self):
         settings = chat_core.Settings(backend="gpt\nx")
@@ -737,7 +816,7 @@ class Agents(unittest.TestCase):
         self.assertEqual(lines[0], "Unknown agent 'gpt x' in chat.json. Choose Claude, Codex or Bedrock in Settings.")
         self.assertFalse(any("Claude Code" in line for line in lines))
         with self.assertRaises(ValueError):
-            chat_core.command(settings, None)
+            chat_core.command(settings, None, FUSION_RUN)
         self.assertEqual(chat_core.agent_label(settings), "Unknown agent")
 
     def test_codex_missing(self):
@@ -775,7 +854,7 @@ class Agents(unittest.TestCase):
     def test_codex_gets_the_same_toolpath_environment(self):
         settings = dataclasses.replace(SETTINGS, backend="codex", codex="/home/u/.nvm/bin/codex")
         env = chat_core.environment(settings, {"PATH": "/usr/bin", "HOME": "/home/u", "CODEX_HOME": "/home/u/.c",
-                                               "OPENAI_API_KEY": "k"})
+                                               "OPENAI_API_KEY": "k"}, FUSION_RUN)
         self.assertEqual((env["TOOLPATH_API_URL"], env["TOOLPATH_API_KEY_FILE"]),
                          ("https://api.example.test", "/home/u/.toolpath/key"))
         self.assertEqual((env["HOME"], env["CODEX_HOME"], env["OPENAI_API_KEY"]), ("/home/u", "/home/u/.c", "k"))
@@ -795,7 +874,7 @@ class Codex(unittest.TestCase):
     SETTINGS = dataclasses.replace(SETTINGS, backend="codex", codex="/opt/homebrew/bin/codex", workdir="/home/u/Toolpath Chat")
 
     def expected(self, head, model=()):
-        rules = chat_core.agent_instructions("/home/u/vibe-kit", "/home/u/Toolpath Chat")
+        rules = chat_core.agent_instructions("/home/u/vibe-kit", "/home/u/Toolpath Chat", "codex", FUSION_RUN)
         return [
             "/opt/homebrew/bin/codex", "exec", *head, "--json", "--skip-git-repo-check", "--ignore-user-config",
             "-c", 'sandbox_mode="workspace-write"',
@@ -814,22 +893,22 @@ class Codex(unittest.TestCase):
             self.assertEqual((event["id"], parser.session_id), (thread, thread))
 
     def test_a_new_conversation(self):
-        self.assertEqual(chat_core.command(self.SETTINGS, None), self.expected([]))
+        self.assertEqual(chat_core.command(self.SETTINGS, None, FUSION_RUN), self.expected([]))
 
     def test_a_resumed_conversation_with_a_model(self):
         settings = dataclasses.replace(self.SETTINGS, codex_model="gpt-6.1-codex")
-        self.assertEqual(chat_core.command(settings, "019a-thread"),
+        self.assertEqual(chat_core.command(settings, "019a-thread", FUSION_RUN),
                          self.expected(["resume", "019a-thread"], ["-m", "gpt-6.1-codex"]))
 
     def test_the_overrides_read_back_as_toml(self):
-        cmd = chat_core.command(self.SETTINGS, None)
+        cmd = chat_core.command(self.SETTINGS, None, FUSION_RUN)
         overrides = [cmd[i + 1] for i, a in enumerate(cmd) if a == "-c"]
         parsed = {}
         for override in overrides:
             key, _, value = override.partition("=")
             parsed[key] = tomllib.loads(f"v = {value}")["v"]
         self.assertEqual(parsed["developer_instructions"],
-                         chat_core.agent_instructions("/home/u/vibe-kit", "/home/u/Toolpath Chat"))
+                         chat_core.agent_instructions("/home/u/vibe-kit", "/home/u/Toolpath Chat", "codex", FUSION_RUN))
         self.assertEqual(parsed["mcp_servers.fusion.args"], ["/home/u/vibe-kit/fusion_mcp.py"])
         self.assertIs(parsed["sandbox_workspace_write.network_access"], True)
         self.assertEqual(parsed["sandbox_mode"], "workspace-write")
@@ -843,9 +922,10 @@ class Codex(unittest.TestCase):
                 self.assertNotIn("\n", encoded)
                 self.assertEqual(tomllib.loads(f"v = {encoded}")["v"], text)
 
-    def test_the_instructions_are_the_bedrock_prompt_as_it_was(self):
-        text = chat_core.agent_instructions("/k/it", "/w d")
-        self.assertEqual(text, chat_core.PANEL_RULES.replace("{kit_root}", "/k/it") + OLD_SKILLS_PARAGRAPH.format(k="/k/it", w="/w d"))
+    def test_the_instructions_are_the_rules_then_the_skills_and_the_folder(self):
+        text = chat_core.agent_instructions("/k/it", "/w d", "bedrock", FUSION_RUN)
+        self.assertEqual(text, chat_core.panel_rules("/k/it", "bedrock", FUSION_RUN)
+                         + OLD_SKILLS_PARAGRAPH.format(k="/k/it", w="/w d"))
         self.assertEqual(json.loads(chat_core.toml_string(text)), text)
 
 
@@ -960,7 +1040,9 @@ class CodexEvents(unittest.TestCase):
         self.assertEqual([e["kind"] for e in events], ["tool", "error", "error"])
 
     def test_eof_without_turn_completed(self):
-        parser, _ = self.feed(CODEX_TURN[:3])
+        parser = chat_core.BACKENDS["codex"].parser(SETTINGS)
+        for line in CODEX_TURN[:3]:
+            parser.feed(line)
         [done] = parser.finish(1, "boom")
         self.assertIn("Codex ended without a result (exit code 1). boom", done["error"])
 

@@ -146,9 +146,6 @@ function apply(event) {
     case "user":
       startTurn(event.text);
       break;
-    case "session":
-      if (event.mcp) drawDot(event.mcp === "connected", `Fusion connection: ${event.mcp}`);
-      break;
     case "text":
       if (!ui.segment || ui.segment.raw.length > MAX_SEGMENT) ui.segment = turn().appendChild(Object.assign(node("div", "text"), { raw: "" }));
       ui.segment.raw += event.delta;

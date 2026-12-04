@@ -4,7 +4,7 @@
   "id": "8e708f1d-32e4-4872-b10f-ad466daf0c9c",
   "author": "Toolpath",
   "description": {
-    "": "A chat palette that runs the Toolpath vibe kit through Claude Code"
+    "": "A chat palette that runs the Toolpath vibe kit through Claude Code, Codex or Amazon Bedrock"
   },
   "version": "0.1.0",
   "runOnStartup": false,

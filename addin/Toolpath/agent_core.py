@@ -18,8 +18,26 @@ from typing import Any
 Line = dict[str, Any]
 Message = dict[str, Any]
 
-FUSION_TOOL = "mcp__fusion__fusion_mcp_execute"
+# Autodesk's Fusion tools, as the kit's `fusion` server offers them on every server, and their names
+# in an agent's session.
+FUSION_TOOLS = ("fusion_mcp_execute", "fusion_mcp_read", "fusion_mcp_update")
+
+
+def mcp_tool(name: str) -> str:
+    return f"mcp__fusion__{name}"
+
+
+FUSION_TOOL = mcp_tool(FUSION_TOOLS[0])
 MAX_SLEEP_S = 60
+# The kit's own commands, each with what it is for: a script by its path from the kit root and its
+# arguments, else what follows `python3`. The only commands the Bedrock agent runs.
+KIT_COMMANDS = (
+    ("engine/toolpath.py <command> ...", "planning a part (the toolpath-plan skill)"),
+    ("fusion_run.py <command> ...", "working in Fusion from outside it (the toolpath-fusion skill)"),
+    ("verify_report.py <run dir>", "the gouge and uncut check of a run (the toolpath-verify skill)"),
+    ('-c "import time; time.sleep(N)"', f"a pause of N seconds, N at most {MAX_SLEEP_S}"),
+)
+KIT_SCRIPTS = tuple(usage.split()[0] for usage, _ in KIT_COMMANDS if usage.split()[0].endswith(".py"))
 MAX_PROGRESS = 200  # characters of a progress line
 USAGE_FIELDS = ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheWriteInputTokens")
 SESSION_ID = re.compile(r"[0-9a-f-]{8,64}")  # fullmatch: `$` would let a trailing newline in
@@ -39,11 +57,23 @@ def _tool(name: str, description: str, properties: dict[str, Any], required: lis
     return {"toolSpec": {"name": name, "description": description, "inputSchema": {"json": schema}}}
 
 
+def command_lines(kit_root: str) -> list[str]:
+    """Each of `KIT_COMMANDS` as it is written, with the kit's scripts under `kit_root`, and what it is for."""
+    return [f"python3 {kit_root}/{usage}   {purpose}" if usage.split()[0] in KIT_SCRIPTS
+            else f"python3 {usage}   {purpose}" for usage, purpose in KIT_COMMANDS]
+
+
+def allowed(kit_root: str) -> str:
+    """What the Bash tool runs, in words, for its description and its refusals."""
+    return ("Only the kit's own commands run, one at a time and with no shell (no cd, pipes, && or redirection):\n"
+            + "".join(f"  {line}\n" for line in command_lines(kit_root))
+            + "A kit script may be given by its absolute path or relative to the kit root. "
+              "Read files with the Read tool.")
+
+
 TOOLS = [
-    _tool("Bash", "Run one of the vibe kit's commands, written exactly as in the cheat sheet. There is no shell: "
-          "only `python3 <kit>/engine/toolpath.py ...`, `python3 -m verify.report ...` and "
-          "`python3 -c \"import time; time.sleep(N)\"` (N at most 60) run; no cd, pipes, && or other programs.",
-          {"command": {"type": "string"}}, ["command"]),
+    _tool("Bash", f"Run one of the vibe kit's commands. {allowed('<kit>')}", {"command": {"type": "string"}},
+          ["command"]),
     _tool("Read", "Read a text file under the working folder or the kit. offset is the first line (1-based), "
           "limit the number of lines (2000 at most).",
           {"file_path": {"type": "string"}, "offset": {"type": "integer"}, "limit": {"type": "integer"}},
@@ -81,19 +111,16 @@ def check_input(name: str, args: object) -> dict[str, Any]:
 
 
 def check_command(command: str, kit_root: str, python: str) -> list[str]:
-    """The argv to run for `command`, with `python` for its python3, when it is one of the kit's own
-    commands; `Refused` otherwise. Nothing goes through a shell, so nothing but these forms can run."""
-    script = os.path.join(kit_root, "engine", "toolpath.py")
-    allowed = (f"Only these run (no shell, no cd, pipes, && or redirection): `python3 {script} ...`, `python3 {kit_root}/fusion_run.py check <run dir>`, "
-               f"`python3 -m verify.report ...`, `python3 -c \"import time; time.sleep(N)\"` with N at most "
-               f"{MAX_SLEEP_S}. Read files with the Read tool.")
+    """The argv to run for `command`, with `python` for its python3, when it is one of `KIT_COMMANDS`;
+    `Refused` otherwise. A kit script given relative to the kit root (as the skills write it) is run
+    by its absolute path. Nothing goes through a shell, so nothing but these forms can run."""
     try:
         argv = shlex.split(command)
         operators = [t for t in shlex.shlex(command, posix=True, punctuation_chars=True) if OPERATOR.fullmatch(t)]
     except ValueError:
-        raise Refused(f"The command could not be read. {allowed}") from None
+        raise Refused(f"The command could not be read. {allowed(kit_root)}") from None
     if len(argv) < 2 or argv[0] not in ("python3", "python") or operators:
-        raise Refused(allowed)
+        raise Refused(allowed(kit_root))
     first = argv[1]
     if first == "-m":
         ok = argv[2:3] == ["verify.report"]
@@ -101,13 +128,14 @@ def check_command(command: str, kit_root: str, python: str) -> list[str]:
         match = SLEEP.fullmatch(argv[2]) if len(argv) == 3 else None
         ok = bool(match) and float(match.group(1)) <= MAX_SLEEP_S
     else:
-        scripts = (script, os.path.join(kit_root, "fusion_run.py"))
-        ok = os.path.isabs(first) and os.path.realpath(first) in map(os.path.realpath, scripts)
+        first = os.path.join(kit_root, first)  # an absolute path stays as it is
+        scripts = (os.path.join(kit_root, script) for script in KIT_SCRIPTS)
+        ok = os.path.realpath(first) in map(os.path.realpath, scripts)
     if not ok:
-        raise Refused(allowed)
+        raise Refused(allowed(kit_root))
     # -P for -m: without it Python looks for the module in the current folder first, which is the
     # working folder the model can write to, so a planted verify/report.py would run as code.
-    return [python, *(["-P"] if first == "-m" else []), *argv[1:]]
+    return [python, *(["-P"] if first == "-m" else []), first, *argv[2:]]
 
 
 def check_path(path: str, roots: Iterable[str], workdir: str) -> str:
