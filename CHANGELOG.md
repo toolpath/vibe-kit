@@ -1,0 +1,39 @@
+# Changelog
+
+## Unreleased: first build for internal testers
+
+### New
+
+- Works with three Fusion servers: Fusion's built-in MCP server, the Fusion-Essentials add-in, and
+  a CAM Kit server. The kit finds whichever is running.
+- `fusion_run.py` commands: `look`, `export-step`, `library`, `which`, `script`, `load`,
+  `generate` and `wait`, beside `check`.
+- Loading into your own assembly: a named part (or a copy of a part from a linked design), into
+  named setups, with your stock and fixtures.
+- Progress and logs: `progress.json` while a load runs, and `status-history.jsonl`,
+  `transport-errors.jsonl` and `timings.jsonl` after.
+- Codex install (`codex plugin add`).
+- The agent may create and change Fusion operations directly, in place, and checks its own work.
+- Plan summaries list long runs of back-to-back actions with one tool (`sameToolRuns`).
+- The Toolpath Chat add-in for Fusion, as a preview (see the README).
+
+### Changed
+
+- Removed: the region overlay, colour by feature, and the feature-planning skill.
+- The plugin's `fusion` entry is now a local helper (`fusion_mcp.py`) that reaches whichever Fusion
+  server is running, in place of a fixed address.
+- The gouge check runs as `python3 <kit>/verify_report.py out/<part>/run-N`, from your project.
+- Operation counts in summaries leave out notes, suppressed operations and protected operations.
+
+### Fixed
+
+- A reply from Fusion that never arrives no longer hangs `check`.
+- Operations you made by hand in your own setups survive loading the plan into them again.
+
+### Known gaps
+
+- The chat add-in is not packaged: it runs from a clone.
+- A part moved since its STEP was exported is not refused; its toolpaths land in the wrong place.
+- Not yet run in a live Fusion session: the items listed under "What a live run must still
+  confirm" in [docs/development.md](docs/development.md), among them full loads through a CAM Kit
+  server and Fusion-Essentials, and copying a part from a linked design.

@@ -9,17 +9,21 @@ A plan that reports no issues, and a Fusion operation that generates without a w
 been seen to leave material or cut into the part. This skill checks the motion itself against the
 part's geometry.
 
-It is one command, run from the kit root: `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a
+It is one command, run from the person's project (where `out/` is), with the kit's scripts by
+their absolute paths. The kit root is `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a
 Claude Code plugin, or, if that text shows here unexpanded (Codex, or a plain clone), the folder
-two levels above this file (the one holding `loader.py`). Give run folders as absolute paths if they live elsewhere.
+two levels above this file (the one holding `loader.py`). An installed kit's folder is a cache,
+not a place for results.
 
 ```sh
-python3 engine/toolpath.py mesh <part>            # once per part: the mesh the check runs against
-python3 -m verify.report out/<part>/run-N
+python3 <kit>/engine/toolpath.py mesh <part> --out out    # once per part: the mesh the check runs against
+python3 <kit>/verify_report.py out/<part>/run-N
 ```
 
-Needs Python 3.11+ with numpy, scipy and trimesh (`pip install -r requirements.txt`). A part takes
-from a few seconds to about a minute. It writes `out/<part>/run-N/report.json` and prints a table.
+It reads `part.json` and `mesh.stl` from the run's parent folder (`--part-json` and `--mesh` give
+others). It needs numpy, scipy and trimesh; without them it stops at once and prints the `pip
+install -r <kit>/requirements.txt` to run. It writes `out/<part>/run-N/report.json` and prints a
+table.
 
 ## What it checks
 

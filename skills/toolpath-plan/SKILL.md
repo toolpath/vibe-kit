@@ -41,9 +41,11 @@ python3 engine/toolpath.py toolpaths part                      # ...then its too
 python3 engine/toolpath.py diff part run-1 run-2        # what moved
 ```
 
-When the part is open in Fusion and there is no STEP file yet,
-`python3 fusion_run.py export-step part.step` writes one in Fusion's world coordinates (add
+When the part is open in Fusion and there is no STEP file to hand,
+`python3 fusion_run.py export-step <path>.step` writes one in Fusion's world coordinates (add
 `--part "Occurrence:1/Body"` to pick a body in an assembly; `python3 fusion_run.py look` lists them).
+The path is yours to choose: somewhere in the person's project (the chat panel's working folder
+keeps them in `step/`). If the person has the file already, its path will do.
 
 Each plan is saved under `out/<part>/run-N/` with the request that produced it, so runs are the
 history. Planning again never re-uploads or re-analyzes. Every plan is billed.
@@ -77,9 +79,11 @@ judgement on whether to say so, offer it, or do it.
 
 ## Changing a plan
 
-An overrides file is a JSON object merged over `engine/defaults.json`. The full set of recipes,
-with the exact JSON for each, is in `references/request-recipes.md`. Read it before writing an
-overrides file. In brief:
+An overrides file is a JSON object merged over `engine/defaults.json` at the top level. The
+defaults are Aluminum, a 10,000 rpm machine with no tool-change time, a synthetic vise per setup,
+Toolpath's own tools, and automatic flat-bar stock; the exact values are in
+`references/request-recipes.md`, "What the defaults are". The full set of recipes, with the exact
+JSON for each, is in that file. Read it before writing an overrides file. In brief:
 
 | To change | Field |
 | --- | --- |
@@ -89,6 +93,18 @@ overrides file. In brief:
 | The first setup's direction, or features it must machine | `setupPlan` or `planSpec` |
 | Which directions the planner may add | `planSpec.additionalDirections` |
 | Real tools from a Fusion library | `toolCrib` after `library` upload |
+
+To change the features of a plan already made (group regions into one feature, machine them from
+another setup, skip them, reserve them, add a setup), `python3 engine/toolpath.py spec <part>`
+edits the run's own spec and writes the overrides file; every flag, what it prints, and what a
+refusal means are in `references/request-recipes.md`, "Restating a plan with `spec`".
+
+## Order of operations
+
+The API cannot be told which operation runs last. When the person wants an order Toolpath does not
+give (a part-off last, say), planning again does not change that: plan once with the feature
+included, load it, and move the operations in Fusion (`operation.moveAfter(other)`; see the
+`toolpath-fusion` skill, `references/fusion-operations.md`). Say which ones were moved.
 
 ## 3+2 and other multi-axis requests
 
