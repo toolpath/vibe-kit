@@ -2,7 +2,7 @@
 (`load`; a new one where the open document does not hold the one part, or with `import_new`), start
 generation, read each operation's status, and post each operation's motion. Each step writes its
 result as JSON (UTF-8) to the path it is given and returns it, so a step can be rerun alone and a
-timed-out call loses nothing. A script runs one step as `fusion_run.loader_script(expression)`
+timed-out call loses nothing. A script runs one step as `kit_facts.loader_script(expression)`
 writes it, with `loader` this file:
 
     loader.load("<run>/cam-export.zip", "cron run-11", "<run>/fusion/import.json")
@@ -29,6 +29,7 @@ import inspect
 import json
 import os
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -43,14 +44,33 @@ importlib.invalidate_caches()
 POST_IN_APP = ("Libraries", "Applications", "CAM360", "Data", "Posts", "fanuc.cps")
 
 
+# Times, REPLACE_WAIT_S apart, a result is put in place while a reader holds the old one (Windows).
+REPLACE_TRIES = 10
+REPLACE_WAIT_S = 0.05
+
+
 def write(path: str, result: dict) -> dict:
-    """`result` written to `path` as JSON, whole: to a file beside it first, then put in its place,
-    so that a reader outside Fusion never finds it half written."""
+    """`result` written to `path` as JSON, whole: to a file of its own beside it first (removed if
+    anything fails), then put in its place, so that a reader outside Fusion never finds it half
+    written and two writers never share the file."""
     path = os.path.abspath(path)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(result, f, indent=1, ensure_ascii=False)
-    os.replace(path + ".tmp", path)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=os.path.basename(path) + ".", suffix=".tmp")
+    try:
+        with open(fd, "w", encoding="utf-8") as f:
+            json.dump(result, f, indent=1, ensure_ascii=False)
+        for attempt in range(REPLACE_TRIES):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                if attempt == REPLACE_TRIES - 1:
+                    raise
+                time.sleep(REPLACE_WAIT_S)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(tmp)
+        raise
     return result
 
 

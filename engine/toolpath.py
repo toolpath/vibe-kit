@@ -32,10 +32,12 @@ import uuid
 import zipfile
 from typing import Any, List, Optional
 
-import api
-import journal
-import region_mesh
-from api import Json
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True  # no __pycache__ in the kit, which may be a plugin's cache
+import api  # noqa: E402
+import journal  # noqa: E402
+import region_mesh  # noqa: E402
+from api import Json  # noqa: E402
 
 DEFAULTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "defaults.json")
 

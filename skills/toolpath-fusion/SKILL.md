@@ -43,13 +43,14 @@ The kit root is `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a Claude Co
 text shows here unexpanded (Codex, or a plain clone), the kit root is two folders above this file
 (the folder holding `loader.py`). Fusion needs it as an absolute path. A plan is a run folder made by
 the `toolpath-plan` skill: `<out>/<part>/run-N/`, holding `cam-export.zip`. Run the kit's commands
-from the person's project, with the kit's scripts by their absolute paths.
+from the person's project, with the kit's scripts by their absolute paths: `<kit>` below stands for
+the kit root's absolute path.
 
 ## Before the first call
 
 1. Fusion is open with a server that runs scripts: its own MCP server (Preferences > General > API),
    the Fusion-Essentials add-in with "Allow AI scripts" on, or a CAM Kit server.
-   `python3 fusion_run.py which` says which one the kit finds, or why it finds none. Setup details
+   `python3 <kit>/fusion_run.py which` says which one the kit finds, or why it finds none. Setup details
    and troubleshooting are in `references/fusion-mcp.md`.
 2. No dialog is open in Fusion. A modal dialog blocks every call; a command dialog (an operation
    being edited) blocks any script that changes the document.
@@ -64,7 +65,7 @@ Every step is one script run in Fusion, through whichever script tool the sessio
 | --- | --- |
 | The kit's `fusion` server (the Claude Code plugin's, and the chat panel's) | `fusion_mcp_execute` with `{featureType: "script", object: {script, readOnly}}`, on any of the three servers |
 | Fusion-Essentials registered directly | `sys_execute_script` with `{script, read_only, expect_document}` (`expect_document`: the active document's name, from the last read) |
-| No Fusion tool | Save the script to a file and run `python3 fusion_run.py script FILE [--read-only]` |
+| No Fusion tool | Save the script to a file and run `python3 <kit>/fusion_run.py script FILE [--read-only]` |
 
 Use this script and change only the last lines. A script defines `def run(_context):`. Through the
 kit's `fusion` server or `fusion_run.py`, a type annotation on `run`'s parameter is taken off before
@@ -92,7 +93,7 @@ def run(_context):
 | 3 | `loader.status(RUN + '/fusion/status.json')` | Reads every operation's state once. |
 | 4 | `loader.post_motion(RUN + '/fusion/nc', RUN + '/fusion/post.json')` | Posts each operation's motion to a file, for the `toolpath-verify` skill. |
 
-Step 1 can also be run outside Fusion as `python3 fusion_run.py load RUN` (options below). It runs
+Step 1 can also be run outside Fusion as `python3 <kit>/fusion_run.py load RUN` (options below). It runs
 the same `loader.load`, waits for its result file however long the import takes (900 s by default,
 `--timeout`), and prints the summary, the setups and any error; a long import cannot be lost to a
 script call's own time limit. While a load runs, `RUN/fusion/progress.json` shows how far it is
@@ -104,9 +105,9 @@ side while Fusion keeps working. Read the file; do not rerun the step to see wha
 Steps 1 and 2 can share a call. Generation takes from seconds to several minutes. Two ways to
 generate, as facts:
 
-- `loader.start_generation()` starts everything at once and returns; `python3 fusion_run.py wait
+- `loader.start_generation()` starts everything at once and returns; `python3 <kit>/fusion_run.py wait
   RUN` then reads `status` at intervals from outside Fusion and returns once nothing is generating.
-- `python3 fusion_run.py generate RUN` generates one setup at a time, in the document's order, and
+- `python3 <kit>/fusion_run.py generate RUN` generates one setup at a time, in the document's order, and
   prints a line as each setup finishes. Each setup after the first cuts from the stock the one
   before leaves, so a later setup generated first can be out of date.
 
@@ -120,15 +121,15 @@ the command makes them absolute.
 
 | Command | What it does |
 | --- | --- |
-| `python3 fusion_run.py load RUN [--name NAME] [--part PATH] [--local-copy [COMPONENT]] [--setups FILE] [--library LIB.json] [--hold SETUPS:DIRECTION ...] [--timeout S]` | Step 1 as one command that waits for the import. `--name` names a new document where one is made (default `<part> run-N`). `--library` is the file the `library` command wrote, so the plan's library tools are made as the library states them. `--hold 1,2,3,4:0,1,0` is a 3+2 hold (below); repeat `--hold` for more than one. |
-| `python3 fusion_run.py generate RUN [--timeout S]` | Generates one setup at a time, in order, and prints a line per setup as it finishes (`setup`, `operations`, `seconds`, `warnings`, `noToolpath`; `"started": 0` where nothing in it could be started), then a summary. When the time runs out (600 s in all by default) it names the setup still generating, lists `finished` and `notStarted`, and starts no other. |
-| `python3 fusion_run.py wait RUN [--timeout S]` | Returns once nothing is generating: `{"generating": 0, "seconds": ...}`, or at the timeout (600 s by default) an `error` and what is still generating. |
-| `python3 fusion_run.py check RUN [--timeout S]` | Waits for generation, applies the known fixes, and reports (see "After generating"). |
-| `python3 fusion_run.py look [--out FILE]` | One read of the open document: components, bodies, linked designs, setups, stock and fixture candidates, and which part a load would pick. Written to `FILE` (default `fusion-look.json` in the current folder) and printed. Use it when the open document is unfamiliar or is an assembly. |
-| `python3 fusion_run.py export-step OUT.step [--part "Part:1/Body"]` | The part as STEP in world coordinates, for `engine/toolpath.py analyze`, including a body inside an assembly or a linked design. Without `--part` it takes the document's one part, or refuses with the bodies to choose from (`choices`). |
-| `python3 fusion_run.py library "NAME or cloud://..." --out lib.json` | A Fusion tool library as JSON, ready for `engine/toolpath.py library` (see the `toolpath-plan` skill). |
-| `python3 fusion_run.py which` | Which Fusion server the kit finds, or why it finds none. |
-| `python3 fusion_run.py script FILE [--read-only]` | Runs a script file in Fusion and prints the server and the script's output. |
+| `python3 <kit>/fusion_run.py load RUN [--name NAME] [--part PATH] [--local-copy [COMPONENT]] [--setups FILE] [--library LIB.json] [--hold SETUPS:DIRECTION ...] [--timeout S]` | Step 1 as one command that waits for the import. `--name` names a new document where one is made (default `<part> run-N`). `--library` is the file the `library` command wrote, so the plan's library tools are made as the library states them. `--hold 1,2,3,4:0,1,0` is a 3+2 hold (below); repeat `--hold` for more than one. |
+| `python3 <kit>/fusion_run.py generate RUN [--timeout S]` | Generates one setup at a time, in order, and prints a line per setup as it finishes (`setup`, `operations`, `seconds`, `warnings`, `noToolpath`; `"started": 0` where nothing in it could be started), then a summary. When the time runs out (600 s in all by default) it names the setup still generating, lists `finished` and `notStarted`, and starts no other. |
+| `python3 <kit>/fusion_run.py wait RUN [--timeout S]` | Returns once nothing is generating: `{"generating": 0, "seconds": ...}`, or at the timeout (600 s by default) an `error` and what is still generating. |
+| `python3 <kit>/fusion_run.py check RUN [--timeout S]` | Waits for generation, applies the known fixes, and reports (see "After generating"). |
+| `python3 <kit>/fusion_run.py look [--out FILE]` | One read of the open document: components, bodies, linked designs, setups, stock and fixture candidates, and which part a load would pick. Written to `FILE` (default `fusion-look.json` in the current folder) and printed. Use it when the open document is unfamiliar or is an assembly. |
+| `python3 <kit>/fusion_run.py export-step OUT.step [--part "Part:1/Body"]` | The part as STEP in world coordinates, for `engine/toolpath.py analyze`, including a body inside an assembly or a linked design. Without `--part` it takes the document's one part, or refuses with the bodies to choose from (`choices`). |
+| `python3 <kit>/fusion_run.py library "NAME or cloud://..." --out lib.json` | A Fusion tool library as JSON, ready for `engine/toolpath.py library` (see the `toolpath-plan` skill). |
+| `python3 <kit>/fusion_run.py which` | Which Fusion server the kit finds, or why it finds none. |
+| `python3 <kit>/fusion_run.py script FILE [--read-only]` | Runs a script file in Fusion and prints the server and the script's output. |
 
 ## Which document it loads into
 
@@ -269,7 +270,7 @@ Beside these, the kit keeps logs:
 Do this after every load, without being asked. It is one command, run outside Fusion:
 
 ```sh
-python3 fusion_run.py check /abs/path/to/out/<part>/run-N
+python3 <kit>/fusion_run.py check /abs/path/to/out/<part>/run-N
 ```
 
 It waits for generation to finish (minutes on a large part), sets the known fix on each operation

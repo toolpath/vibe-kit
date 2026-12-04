@@ -71,7 +71,7 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(self.s["actionCount"], 4)
         self.assertEqual(
             self.s["setups"],
-            [{"index": 0, "direction": "+Z", "actions": 2, "seconds": 6.0}, {"index": 1, "direction": "−Z", "actions": 2, "seconds": 10.0}],
+            [{"index": 0, "direction": "+Z", "actions": 2, "seconds": 6.0}, {"index": 1, "direction": "-Z", "actions": 2, "seconds": 10.0}],
         )
         self.assertEqual(self.s["stock"], {"x": 10, "y": 5, "z": 5})
 
@@ -106,7 +106,7 @@ class BeforeLoading(unittest.TestCase):
         self.assertEqual(self.summary()["actionGroups"], [
             {"setup": 0, "direction": "+Z", "groups": [{"intent": "Rough", "tool": "T1", "actions": 2, "seconds": 6.0}],
              "groupsNotListed": 0},
-            {"setup": 1, "direction": "−Z", "groups": [{"intent": "Rough", "tool": "T1", "actions": 1, "seconds": 8.0},
+            {"setup": 1, "direction": "-Z", "groups": [{"intent": "Rough", "tool": "T1", "actions": 1, "seconds": 8.0},
                                                        {"intent": "Rough", "tool": "T2", "actions": 1, "seconds": 2.0}],
              "groupsNotListed": 0},
         ])
@@ -141,7 +141,7 @@ class BeforeLoading(unittest.TestCase):
         refused = {"kind": "OutOfPlay", "area": 1.0, "regionCount": 1,
                    "features": [{"featureTag": "1f", "cause": "ToolsRefused", "rejections": []}]}
         [flag] = self.summary(plan=dict(PLAN, issues=[*PLAN["issues"], refused]))["flags"]
-        self.assertEqual(flag, "No tool in the library can cut 2 feature(s): through_hole −Z, wall +X "
+        self.assertEqual(flag, "No tool in the library can cut 2 feature(s): through_hole -Z, wall +X "
                                "(ToolsRefused: DiameterTooSmall). A plan-only run with fallbackTools: true would name "
                                "the tools the Engine needs; it is a billed plan, so offer it to the person rather than "
                                "running it.")
@@ -176,7 +176,7 @@ class DiffTest(unittest.TestCase):
         d = toolpath.diff({"material": "Aluminum", "machine": {"maxRpm": 10000}}, {"material": "Aluminum", "machine": {"maxRpm": 12000}}, a, b)
         self.assertEqual(d["request"], {"machine": {"old": {"maxRpm": 10000}, "new": {"maxRpm": 12000}}})
         self.assertEqual(d["machiningSeconds"], {"old": 16.0, "new": 12.0, "delta": -4.0})
-        self.assertEqual(d["setups"], {"old": ["+Z", "−Z"], "new": ["+Z"]})
+        self.assertEqual(d["setups"], {"old": ["+Z", "-Z"], "new": ["+Z"]})
         self.assertEqual(d["tools"], {"added": ["T3"], "removed": ["T1", "T2"]})
         self.assertEqual(d["untouchedArea"], {"old": 1002.5, "new": 0})
         self.assertNotIn("toolChanges", toolpath.diff({}, {}, a, a))
@@ -233,7 +233,7 @@ class Restate(unittest.TestCase):
         self.assertEqual(first["features"], [{"regions": [9], "featureType": "through_hole"}])
         self.assertEqual(second["features"], [{"regions": [0, 1, 4, 6, 65]}])
         self.assertEqual(len(notes), 3)
-        self.assertIn("setup 2 (−X) must machine one feature of regions [0, 1, 4, 6, 65]", notes[-1])
+        self.assertIn("setup 2 (-X) must machine one feature of regions [0, 1, 4, 6, 65]", notes[-1])
         typed, _ = toolpath.restate(self.spec(), features=[("1", [9, 4], "pocket")])
         self.assertEqual(typed["setups"][0]["features"][-1], {"regions": [4, 9], "featureType": "pocket"})
         self.assertEqual(typed["setups"][1]["features"], [])
@@ -257,7 +257,7 @@ class Restate(unittest.TestCase):
         request = {"machine": {"maxRpm": 1}, "setupPlan": {}, "doneRegions": {}, "planSpec": {"old": 1}}
         self.assertEqual(toolpath.restated_request(request, {"new": 1}), {"machine": {"maxRpm": 1}, "planSpec": {"new": 1}})
         self.assertEqual(toolpath.spec_outline(self.spec())["setups"][1],
-                         {"setup": 2, "direction": "−X", "exclusiveRegions": [], "features": ["open_pocket regions 4, 6, 65"]})
+                         {"setup": 2, "direction": "-X", "exclusiveRegions": [], "features": ["open_pocket regions 4, 6, 65"]})
 
 
 class Directions(unittest.TestCase):

@@ -1,6 +1,8 @@
 # Request recipes
 
-Each recipe is an overrides file for `python3 engine/toolpath.py plan <part> --overrides FILE`.
+`<kit>` in a command is the kit root's absolute path (see the skill).
+
+Each recipe is an overrides file for `python3 <kit>/engine/toolpath.py plan <part> --overrides FILE`.
 The file is merged over `engine/defaults.json` at the top level, so an object you include replaces
 the default object whole: when you change `machine`, give all of its fields.
 
@@ -130,7 +132,7 @@ request for you, so a feature change needs no hand-written JSON and no search fo
 that matches what the person picked.
 
 ```sh
-python3 engine/toolpath.py spec <part> [run-N]     # default: the latest run
+python3 <kit>/engine/toolpath.py spec <part> [run-N]     # default: the latest run
 ```
 
 Without edits it prints the spec in a few lines: `preparationId`, `skippedRegions`, and `setups`,
@@ -202,8 +204,8 @@ direction, another reading of the same face, or a longer tool before concluding 
 plan from any direction once the part has been analyzed from it:
 
 ```sh
-python3 engine/toolpath.py directions <part>                 # candidates, and others found on the part (canAdd)
-python3 engine/toolpath.py directions <part> --add 0 1 0     # add one (any length; repeat --add for more)
+python3 <kit>/engine/toolpath.py directions <part>                 # candidates, and others found on the part (canAdd)
+python3 <kit>/engine/toolpath.py directions <part> --add 0 1 0     # add one (any length; repeat --add for more)
 ```
 
 `--add` analyzes the part again, rewrites `part.json`, and prints the new lists. Then:
@@ -246,13 +248,13 @@ cloud ones included, with Fusion open, write it out by name or address (it print
 and the file):
 
 ```sh
-python3 fusion_run.py library "Kennametal Milling (Metric)" --out "Kennametal Milling (Metric).json"
+python3 <kit>/fusion_run.py library "Kennametal Milling (Metric)" --out "Kennametal Milling (Metric).json"
 ```
 
 Upload each:
 
 ```sh
-python3 engine/toolpath.py library "Kennametal Milling (Metric).json"   # prints toolLibraryId
+python3 <kit>/engine/toolpath.py library "Kennametal Milling (Metric).json"   # prints toolLibraryId
 ```
 
 The default is to pass each library whole and let the Engine choose tools and work out feeds and

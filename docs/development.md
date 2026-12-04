@@ -8,7 +8,7 @@ kit.
 | Path | What |
 | --- | --- |
 | `skills/` | The three skills and their reference notes |
-| `.claude-plugin/`, `.mcp.json` | Claude Code plugin manifest, single-plugin marketplace, and the plugin's `fusion` MCP entry (`python3 ${CLAUDE_PLUGIN_ROOT}/fusion_mcp.py`) |
+| `.claude-plugin/`, `.mcp.json` | Claude Code plugin manifest, single-plugin marketplace, and the plugin's `fusion` MCP entry (`python3 -B ${CLAUDE_PLUGIN_ROOT}/fusion_mcp.py`) |
 | `engine/toolpath.py`, `engine/api.py` | Command-line runner for the Engine API, and its client (Python 3.9+, standard library only) |
 | `engine/defaults.json` | The request every plan starts from; overrides are merged over it at the top level |
 | `engine/region_mesh.py` | Where each region lies, from the analysis mesh |
@@ -16,6 +16,7 @@ kit.
 | `loader.py` | The one module a script run inside Fusion imports |
 | `fusion_transport.py` | Running a script in Fusion from outside it, on any of its servers |
 | `fusion_run.py` | The kit's Fusion commands, built on the transport |
+| `kit_facts.py` | The loader script and the longest command limit, with no imports: all the chat add-in loads of the kit's code |
 | `fusion_mcp.py` | The `fusion` MCP server (stdio): Autodesk's tools through `fusion_transport`, for the plugin, Codex and the chat |
 | `verify/`, `verify_report.py` | Gouge and uncut-surface check of tool motion against the part; its entry, runnable from any folder |
 | `tp_import/` | The importer: CAM export to Fusion setups, tools and operations |
@@ -47,35 +48,35 @@ claude plugin validate .
 ## The commands behind the skills
 
 The skills call these; run them directly when developing, from a project folder (results go to
-`./out`, or `--out`). Set `TOOLPATH_API_KEY` (or `TOOLPATH_API_KEY_FILE`) and, for an environment
+`./out`, or `--out`), with `<kit>` the path of your checkout. Set `TOOLPATH_API_KEY` (or `TOOLPATH_API_KEY_FILE`) and, for an environment
 other than production, `TOOLPATH_API_URL`.
 
 ```sh
-python3 engine/toolpath.py analyze part.step [--name NAME]
-python3 engine/toolpath.py plan part [--overrides change.json] [--plan-only]
-python3 engine/toolpath.py toolpaths part [run-N]              # a run planned with --plan-only
-python3 engine/toolpath.py summary part [run-N]
-python3 engine/toolpath.py diff part run-1 run-2
-python3 engine/toolpath.py directions part [--add X Y Z ...]
-python3 engine/toolpath.py regions part [--kind K] [--near-area MM2] [--region N] [--at X Y Z]
-python3 engine/toolpath.py spec part [run-N] [--feature SETUP|auto R ...] [--type T] [--skip R ...]
+python3 <kit>/engine/toolpath.py analyze part.step [--name NAME]
+python3 <kit>/engine/toolpath.py plan part [--overrides change.json] [--plan-only]
+python3 <kit>/engine/toolpath.py toolpaths part [run-N]              # a run planned with --plan-only
+python3 <kit>/engine/toolpath.py summary part [run-N]
+python3 <kit>/engine/toolpath.py diff part run-1 run-2
+python3 <kit>/engine/toolpath.py directions part [--add X Y Z ...]
+python3 <kit>/engine/toolpath.py regions part [--kind K] [--near-area MM2] [--region N] [--at X Y Z]
+python3 <kit>/engine/toolpath.py spec part [run-N] [--feature SETUP|auto R ...] [--type T] [--skip R ...]
                                      [--unskip R ...] [--exclusive SETUP|auto R ...] [--add-setup X Y Z]
-python3 engine/toolpath.py library tools.json
-python3 engine/toolpath.py mesh part
-python3 verify_report.py out/part/run-1 [--part-json PATH] [--mesh PATH]
+python3 <kit>/engine/toolpath.py library tools.json
+python3 <kit>/engine/toolpath.py mesh part
+python3 <kit>/verify_report.py out/part/run-1 [--part-json PATH] [--mesh PATH]
 ```
 
 ```sh
-python3 fusion_run.py which                                  # the Fusion server the kit finds
-python3 fusion_run.py look [--out FILE]
-python3 fusion_run.py export-step part.step [--part PATH]
-python3 fusion_run.py library NAME --out lib.json
-python3 fusion_run.py load out/part/run-1 [--name N] [--part P] [--local-copy [C]] [--setups F]
+python3 <kit>/fusion_run.py which                                  # the Fusion server the kit finds
+python3 <kit>/fusion_run.py look [--out FILE]
+python3 <kit>/fusion_run.py export-step part.step [--part PATH]
+python3 <kit>/fusion_run.py library NAME --out lib.json
+python3 <kit>/fusion_run.py load out/part/run-1 [--name N] [--part P] [--local-copy [C]] [--setups F]
                                           [--library L] [--hold SETUPS:DIRECTION ...]
-python3 fusion_run.py generate out/part/run-1                # one setup at a time, in order
-python3 fusion_run.py wait out/part/run-1                    # until nothing is generating
-python3 fusion_run.py check out/part/run-1                   # wait, fix what Fusion flags, report
-python3 fusion_run.py script some_script.py [--read-only]
+python3 <kit>/fusion_run.py generate out/part/run-1                # one setup at a time, in order
+python3 <kit>/fusion_run.py wait out/part/run-1                    # until nothing is generating
+python3 <kit>/fusion_run.py check out/part/run-1                   # wait, fix what Fusion flags, report
+python3 <kit>/fusion_run.py script some_script.py [--read-only]
 ```
 
 Each `fusion_run.py` command prints JSON on stdout (`generate` a line per setup, then one) and
@@ -140,8 +141,9 @@ Each of these is defined once; everything else uses it.
 
 | What | Where |
 | --- | --- |
-| The script that runs a loader step in Fusion | `fusion_run.loader_script` (the chat's rules embed it for `start_generation()`) |
-| Which operations Fusion generates, and so every operation count | `tp_import.fixes.generates` (not a note, not suppressed, not protected) |
+| The script that runs a loader step in Fusion, and the longest command limit | `kit_facts.loader_script` and `kit_facts.LOAD_S`, no imports (re-exported by `fusion_run`; the chat add-in loads only this file, and its rules embed the script for `start_generation()`) |
+| Which operations Fusion generates, and so which the kit starts and fixes | `tp_import.fixes.generates` (not a note, not suppressed, not protected) |
+| Which operations the kit counts and reports on (load summary, `check`, `generate`, verify) | `tp_import.fixes.counted` (not a note, not suppressed; protected ones count) |
 | The kit's commands an agent is told about, and the only ones Bedrock runs | `agent_core.KIT_COMMANDS` (`command_lines`, `allowed`, `check_command`) |
 | Autodesk's tools on any server | `fusion_transport.Fusion.call_tool` and `Fusion.tools` |
 | The event that ends a chat turn | `chat_core.done_event` |

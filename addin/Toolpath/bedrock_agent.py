@@ -114,14 +114,14 @@ class Agent:
         os.makedirs(self.sessions, 0o700, exist_ok=True)
         os.chmod(self.sessions, 0o700)
         self.load()
-        fusion_run = chat_core.kit_module(self.kit_root, "fusion_run")
-        self.timeout_s = chat_core.command_limit_s(fusion_run)
+        facts = chat_core.kit_facts(self.kit_root)
+        self.timeout_s = chat_core.command_limit_s(facts)
         self.fusion = Fusion(self.kit_root)
         emit(agent_core.init_line(self.session_id or "", self.args.model, self.fusion.start()))
         self.messages.append({"role": "user", "content": [{"text": message}]})
         self.save(self.messages)
         client = self.client()
-        system = [{"text": chat_core.agent_instructions(self.kit_root, self.workdir, "bedrock", fusion_run)}]
+        system = [{"text": chat_core.agent_instructions(self.kit_root, self.workdir, "bedrock", facts)}]
         while self.steps < MAX_STEPS:
             step, called = self.step(client, system)
             if called:

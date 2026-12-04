@@ -1,5 +1,7 @@
 # Producing 3+2 plans
 
+`<kit>` in a command is the kit root's absolute path (see the skill).
+
 The Engine API has no 3+2 process. Every setup is one direction with its own workholding, and the
 planner cannot be told that several directions share one hold or where the part is gripped. A 3+2
 plan is therefore produced by constraining an ordinary plan and then reading the result as holds.
@@ -25,7 +27,7 @@ the machine reach from there? With the part held on its −Y side on a trunnion,
 directions are +Y and the four sides (+X, −X, +Z, −Z); −Y is not.
 
 A tilt must be one of the part's `candidateDirections` (see `part.json`), but any direction can be
-made one: `python3 engine/toolpath.py directions <part> --add X Y Z` adds it to the part (see
+made one: `python3 <kit>/engine/toolpath.py directions <part> --add X Y Z` adds it to the part (see
 "A direction the part does not list" in `request-recipes.md`). Add the tilts the hold needs, such
 as a face's normal, or the hold's own direction for a zero-tilt cut.
 

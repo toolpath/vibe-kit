@@ -32,16 +32,28 @@ MAX_SLEEP_S = 60
 # The kit's own commands, each with what it is for: a script by its path from the kit root and its
 # arguments, else what follows `python3`. The only commands the Bedrock agent runs.
 KIT_COMMANDS = (
-    ("engine/toolpath.py <command> ...", "planning a part (the toolpath-plan skill)"),
+    ("engine/toolpath.py <command> ...",
+     "planning a part (the toolpath-plan skill); its results go under ./out: add `--out out` to each command that makes them"),
     ("fusion_run.py <command> ...", "working in Fusion from outside it (the toolpath-fusion skill)"),
     ("verify_report.py <run dir>", "the gouge and uncut check of a run (the toolpath-verify skill)"),
     ('-c "import time; time.sleep(N)"', f"a pause of N seconds, N at most {MAX_SLEEP_S}"),
 )
 KIT_SCRIPTS = tuple(usage.split()[0] for usage, _ in KIT_COMMANDS if usage.split()[0].endswith(".py"))
+SLEEP_FLAG, SLEEP_CODE = shlex.split(next(usage for usage, _ in KIT_COMMANDS if "sleep(N)" in usage))
 MAX_PROGRESS = 200  # characters of a progress line
 USAGE_FIELDS = ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheWriteInputTokens")
 SESSION_ID = re.compile(r"[0-9a-f-]{8,64}")  # fullmatch: `$` would let a trailing newline in
-SLEEP = re.compile(r"\s*import\s+time\s*;\s*time\s*\.\s*sleep\s*\(\s*(\d+(?:\.\d*)?|\.\d+)\s*\)\s*;?\s*")
+
+
+def _code_pattern(code: str) -> str:
+    """`code` as a regex: any spacing between its tokens (some between two words), N a number."""
+    tokens = re.findall(r"\w+|\S", code)
+    out = [r"(\d+(?:\.\d*)?|\.\d+)" if t == "N" else re.escape(t) for t in tokens]
+    return "".join(p + (r"\s+" if a[-1:].isalnum() and b[:1].isalnum() else r"\s*")
+                   for p, a, b in zip(out, tokens, tokens[1:] + [""]))
+
+
+SLEEP = re.compile(r"\s*" + _code_pattern(SLEEP_CODE) + r";?\s*")  # the sleep command's code, as the table writes it
 # A token the shell would have read as an operator; with no shell it would only confuse the command.
 OPERATOR = re.compile(r"[|&;<>()]+")
 # Put in history after a turn that was stopped, so a new message from the person can follow it.
@@ -112,8 +124,7 @@ def check_input(name: str, args: object) -> dict[str, Any]:
 
 def check_command(command: str, kit_root: str, python: str) -> list[str]:
     """The argv to run for `command`, with `python` for its python3, when it is one of `KIT_COMMANDS`;
-    `Refused` otherwise. A kit script given relative to the kit root (as the skills write it) is run
-    by its absolute path. Nothing goes through a shell, so nothing but these forms can run."""
+    `Refused` otherwise. A kit script given relative to the kit root is run by its absolute path. Nothing goes through a shell, so nothing but these forms can run."""
     try:
         argv = shlex.split(command)
         operators = [t for t in shlex.shlex(command, posix=True, punctuation_chars=True) if OPERATOR.fullmatch(t)]
@@ -122,9 +133,7 @@ def check_command(command: str, kit_root: str, python: str) -> list[str]:
     if len(argv) < 2 or argv[0] not in ("python3", "python") or operators:
         raise Refused(allowed(kit_root))
     first = argv[1]
-    if first == "-m":
-        ok = argv[2:3] == ["verify.report"]
-    elif first == "-c":
+    if first == SLEEP_FLAG:
         match = SLEEP.fullmatch(argv[2]) if len(argv) == 3 else None
         ok = bool(match) and float(match.group(1)) <= MAX_SLEEP_S
     else:
@@ -133,9 +142,7 @@ def check_command(command: str, kit_root: str, python: str) -> list[str]:
         ok = os.path.realpath(first) in map(os.path.realpath, scripts)
     if not ok:
         raise Refused(allowed(kit_root))
-    # -P for -m: without it Python looks for the module in the current folder first, which is the
-    # working folder the model can write to, so a planted verify/report.py would run as code.
-    return [python, *(["-P"] if first == "-m" else []), first, *argv[2:]]
+    return [python, first, *argv[2:]]
 
 
 def check_path(path: str, roots: Iterable[str], workdir: str) -> str:

@@ -420,14 +420,14 @@ def send(data):
     if not found.kit_root:
         return {"error": "The vibe kit was not found. Set `kit_root` in ~/.toolpath/chat.json."}
     try:
-        fusion_run = chat_core.kit_module(found.kit_root, "fusion_run")
+        facts = chat_core.kit_facts(found.kit_root)
     except Exception as e:
         return {"error": f"The vibe kit at {found.kit_root} could not be loaded: {e}"}
     if session_backend != found.backend:
         session_id, session_backend = None, found.backend
     message = chat_core.with_context(text, fusion_context())
     turn = Turn(
-        chat_core.command(found, session_id, fusion_run), chat_core.environment(found, os.environ, fusion_run),
+        chat_core.command(found, session_id, facts), chat_core.environment(found, os.environ, facts),
         os.path.expanduser(found.workdir), message, backend.parser(found),
     )
     threading.Thread(target=turn.run, daemon=True).start()

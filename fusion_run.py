@@ -35,16 +35,18 @@ import sys
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True  # no __pycache__ in the kit, which may be a plugin's cache
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from engine import journal  # noqa: E402
 from fusion_transport import Fusion, Outcome  # noqa: E402
+from kit_facts import LOAD_S, loader_script  # noqa: E402,F401  (re-exported for the kit's callers)
 from tp_import import fixes, plan, stated  # noqa: E402
 
 POLL_S = 5
 WAIT_S = 600  # a command's own timeout, across the transport's per-call one
-LOAD_S = 900  # a load's, the longest any command here waits: a large plan takes minutes to import
 SENDS = 3  # times a read-only call is sent when Fusion does not answer it
 NOTE_S = 30  # how often a wait for a write call's result says so on stderr
 HISTORY = "status-history.jsonl"
@@ -107,19 +109,6 @@ def recorded(outcome: Outcome, name: str, read_only: bool, result: Optional[str]
                     "unanswered": outcome.unanswered, "readOnly": read_only})
 
 
-def loader_script(expression: str) -> str:
-    """The script that runs `loader.<expression>` in Fusion, this kit's `loader.py` read afresh:
-    the one script every caller sends to run a loader step."""
-    return (
-        "import importlib.util\n\n"
-        "def run(_context):\n"
-        f"    spec = importlib.util.spec_from_file_location('loader', {os.path.join(HERE, 'loader.py')!r})\n"
-        "    loader = importlib.util.module_from_spec(spec)\n"
-        "    spec.loader.exec_module(loader)\n"
-        f"    loader.{expression}\n"
-    )
-
-
 def loader_call(fusion: Fusion, expression: str, read_only: bool = False, result: Optional[str] = None,
                 wait_s: float = 0) -> None:
     """Run `loader.<expression>` in Fusion. The loader writes its result to the path it is
@@ -167,9 +156,9 @@ def generating(rows: List[Dict[str, Any]]) -> List[str]:
 
 
 def tally(rows: List[Dict[str, Any]]) -> Dict[str, int]:
-    """`loader.status` rows counted: the operations Fusion generates (`fixes.generates`), those
+    """`loader.status` rows counted: the operations the kit reports on (`fixes.counted`), those
     generating, those it has a warning or error for, and those done with no toolpath."""
-    made = [r for r in rows if fixes.generates(r)]
+    made = [r for r in rows if fixes.counted(r)]
     return {"generating": sum(1 for r in rows if r.get("isGenerating")),
             "warnings": sum(1 for r in made if r.get("hasWarning") or r.get("hasError")),
             "noToolpath": sum(1 for r in made if not r.get("isGenerating") and not r.get("hasToolpath")),
@@ -345,14 +334,14 @@ def read_setups(path: str, job_setups: List[Dict[str, Any]], holds: Optional[Lis
 
 def compact(result: Dict[str, Any], path: str) -> Dict[str, Any]:
     """A load's result as the command prints it: the importer's summary as a row per setup (its
-    `operations` those Fusion generates, `fixes.generates`), and where the whole result is; the
+    `operations` those the kit reports on, `fixes.counted`, as `check` counts them), and where the whole result is; the
     rest, `cleared` and `removedOwn` among it, as the loader wrote it."""
     out = {k: v for k, v in result.items() if k != "summary"}
     rows = []
     for row in result.get("summary") or []:
         ops = [op for p in row["passes"] for op in p["operations"]]
         line = {"setup": row["setup"], "fusionSetup": row.get("fusion_setup"), "passes": len(row["passes"]),
-                "operations": sum(1 for op in ops if fixes.generates(op)),
+                "operations": sum(1 for op in ops if fixes.counted(op)),
                 "notes": sum(1 for op in ops if op.get("strategy") == "manual")}
         for key in ("failed", "unmapped"):
             count = sum(1 for p in row["passes"] if key in p)

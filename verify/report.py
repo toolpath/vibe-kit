@@ -20,7 +20,11 @@ import re
 import sys
 import time
 
-import trimesh
+if __name__ == "__main__":  # run as `python3 -m verify.report`: say what is missing before importing it
+    from verify import require
+
+    require()
+import trimesh  # noqa: E402
 
 from tp_import import fixes
 from tp_import import plan as tp_plan
@@ -156,7 +160,7 @@ def import_findings(summary: list | None, status: dict | None, post: dict | None
                 if "was not made in Fusion" in op.get("note", ""):
                     out.append({"side": "importer", "check": "not made", "operation": op["name"], "detail": op["note"]})
     for op in (status or {}).get("operations", []):
-        if not fixes.generates(op):
+        if not fixes.counted(op):
             continue
         problems = [k for k in ("hasError", "hasWarning") if op.get(k)]
         if not op.get("isGenerating") and not (op.get("hasToolpath") and op.get("isToolpathValid")):

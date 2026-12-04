@@ -7,6 +7,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -253,7 +254,19 @@ class Plugin(unittest.TestCase):
     def test_the_plugins_fusion_server_is_this_helper(self):
         with open(os.path.join(ROOT, ".mcp.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f), {"mcpServers": {"fusion": {
-                "command": "python3", "args": ["${CLAUDE_PLUGIN_ROOT}/fusion_mcp.py"]}}})
+                "command": "python3", "args": ["-B", "${CLAUDE_PLUGIN_ROOT}/fusion_mcp.py"]}}})
+
+    def test_the_kits_commands_write_no_bytecode_into_the_kit(self):
+        """Run from a plugin's cache, the entry scripts leave no __pycache__ beside the kit's modules."""
+        with tempfile.TemporaryDirectory() as tmp:
+            kit = os.path.join(tmp, "kit")
+            shutil.copytree(ROOT, kit, ignore=shutil.ignore_patterns(
+                ".git", "__pycache__", "tests", "docs", "addin", "fusion_tests", "devtools"))
+            env = {k: v for k, v in os.environ.items() if k not in ("PYTHONDONTWRITEBYTECODE", "PYTHONPATH")}
+            for script in ("fusion_run.py", os.path.join("engine", "toolpath.py"), "verify_report.py"):
+                subprocess.run([sys.executable, os.path.join(kit, script), "--help"], cwd=tmp, env=env,
+                               capture_output=True, timeout=60)
+            self.assertEqual([d for d, _, _ in os.walk(kit) if os.path.basename(d) == "__pycache__"], [])
 
 
 if __name__ == "__main__":

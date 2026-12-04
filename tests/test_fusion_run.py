@@ -510,7 +510,7 @@ class LoadCommand(Folder):
         code, value = self.cli(["load", self.run], self.fusion({"error": "Name the part.", "choices": ["A", "B"]}))
         self.assertEqual((code, value), (1, {"error": "Name the part.", "choices": ["A", "B"], "result": self.result}))
 
-    def test_the_operations_counted_are_those_fusion_generates_and_what_went_with_a_setup_is_printed(self):
+    def test_the_operations_counted_are_those_the_kit_reports_on_and_what_went_with_a_setup_is_printed(self):
         summary = [dict(SUMMARY[0], passes=SUMMARY[0]["passes"] + [
             {"name": "3 Pocket", "kind": "pocket", "operations": [
                 {"name": "3 Pocket", "strategy": "pocket2d", "isSuppressed": True},
@@ -519,7 +519,8 @@ class LoadCommand(Folder):
         code, value = self.cli(["load", self.run], self.fusion({"document": "d", "summary": summary,
                                                                 "removedOwn": removed}))
         self.assertEqual(code, 0)
-        self.assertEqual((value["summary"][0]["operations"], value["summary"][0]["notes"]), (1, 1))
+        # the protected one counts, as `check` counts it; the suppressed one and the note do not
+        self.assertEqual((value["summary"][0]["operations"], value["summary"][0]["notes"]), (2, 1))
         self.assertEqual(value["removedOwn"], removed)
 
     def test_frame_notes_are_printed_and_an_error_exits_non_zero(self):
@@ -608,13 +609,13 @@ class Generating(Folder):
         with open(path, encoding="utf-8") as f:
             return [json.loads(line) for line in f]
 
-    def test_the_order_is_the_documents_notes_suppressed_and_protected_aside(self):
+    def test_the_order_is_the_documents_notes_suppressed_and_protected_aside_protected_counted(self):
         rows = [{"setup": s, "name": n, "strategy": k} for s, n, k in OPS]
         rows.append({"setup": "Op4", "name": "8 Off", "strategy": "face", "isSuppressed": True})
         rows.append({"setup": "Op5", "name": "9 Note", "strategy": "manual"})
         rows.append({"setup": "Op6", "name": "10 (MW)", "strategy": "cld", "isProtected": True})
         self.assertEqual(fusion_run.generation_order(rows), ["Op2", "Op1", "Op3"])
-        self.assertEqual(fusion_run.tally(rows)["operations"], 6)
+        self.assertEqual(fusion_run.tally(rows)["operations"], 7)  # the protected one counts (`fixes.counted`)
 
     def test_generate_reports_each_setup_as_it_finishes_then_a_summary(self):
         document = Document(OPS, warned={"7 Contour"})

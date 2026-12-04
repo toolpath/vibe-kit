@@ -10,7 +10,7 @@ been seen to leave material or cut into the part. This skill checks the motion i
 part's geometry.
 
 It is one command, run from the person's project (where `out/` is), with the kit's scripts by
-their absolute paths. The kit root is `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a
+their absolute paths: `<kit>` below stands for the kit root's. The kit root is `${CLAUDE_PLUGIN_ROOT}` when the kit is installed as a
 Claude Code plugin, or, if that text shows here unexpanded (Codex, or a plain clone), the folder
 two levels above this file (the one holding `loader.py`). An installed kit's folder is a cache,
 not a place for results.

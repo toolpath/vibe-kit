@@ -75,6 +75,7 @@ DOCUMENT_CHANGED = ("The active document changed before the script ran; nothing 
                     "they mean before running it again.")
 NO_DOCUMENT = "No document is open in Fusion."  # kit_context's refusal, word for word
 READ_ONLY_CHANGED = "The script was marked read-only but changed the document. Nothing was rolled back."
+NO_RESULT = "Fusion's built-in MCP server answered with no result."
 SOMETHING_ELSE = ("Something else is answering on the Toolpath add-in's port. Restart the ToolpathCAMKit add-in "
                   "in Fusion.")
 
@@ -758,12 +759,17 @@ class Fusion:
     def call_tool(self, name: str, arguments: Dict[str, Any], timeout: float = CALL_S) -> Dict[str, Any]:
         """The MCP tool result of Autodesk's tool `name`: on Autodesk's server, its own, the call
         passed through unchanged; on the others, `TOOLS`' behaviour (see the module's doc). Every
-        failure is a result with `isError`, in this module's words; nothing is sent twice."""
-        if self.is_autodesk():
+        failure is a result with `isError`, in this module's words; nothing is sent twice. Fusion is
+        looked for once per call, so a Fusion that does not answer is waited on once."""
+        try:
+            backend = self.connect()
+        except NotConnected as e:
+            return tool_result(str(e), True)
+        if isinstance(backend, Autodesk):
             reply = self._forward("tools/call", {"name": name, "arguments": arguments}, timeout)
             if "error" in reply:
                 return tool_result(answered_error(Autodesk.label, reply["error"]), True)
-            return reply.get("result") or {}
+            return reply.get("result") or tool_result(NO_RESULT, True)
         if name == READ:
             query = arguments.get("queryType", arguments.get("type"))
             query = query.lower() if isinstance(query, str) else ""
