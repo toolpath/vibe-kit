@@ -201,12 +201,10 @@ class PlannedJob(unittest.TestCase):
         [read] = planned.setups()[0]["passes"]
         self.assertEqual(plan.failure_note(read), f"tp-rs could not plan {read['name']}: refused")
         [read] = reader([p]).setups()[0]["passes"]
-        self.assertEqual(plan.failure_note(read), f"tp-rs did not calculate {read['name']}: refused")
-        spec = {"name": "1 Rough", "failed": "refused"}
-        self.assertEqual(
-            plan.failure_note(dict(spec, is_planned=True)),
-            "tp-rs did not calculate 1 Rough, and the operations after this note are unchecked: refused",
-        )
+        note = f"tp-rs did not calculate {read['name']}, so no operation was made for it: refused"
+        self.assertEqual(plan.failure_note(read), note)
+        # A pass planned far enough to rebuild says the same: it is not rebuilt.
+        self.assertEqual(plan.failure_note(dict(read, is_planned=True)), note)
 
 
 # The identity WCS: part coordinates as they are.
