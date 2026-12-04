@@ -157,7 +157,7 @@ class Plan:
         }
         if "failed" in pass_:
             p["failed"] = pass_["failed"]
-            # How far it got, where it was planned: read as any pass, to rebuild it anyway.
+            # How far it got, where it was planned: read as any pass. It is not rebuilt (`fusion.prepare`).
             if "tactic" not in pass_:
                 # In a job nothing calculated, that is all a failure can be.
                 if not self.is_calculated:
@@ -917,9 +917,7 @@ def wcs_z(wcs, p):
 
 
 def failure_note(spec):
-    """What a pass that failed in tp-rs says of itself, before its operations where it was planned
-    far enough to make them, or in their place."""
+    """What a pass that failed in tp-rs says of itself, in place of its operations."""
     if spec.get("is_refused_plan"):
         return f"tp-rs could not plan {spec['name']}: {spec['failed']}"
-    after = ", and the operations after this note are unchecked" if spec.get("is_planned") else ""
-    return f"tp-rs did not calculate {spec['name']}{after}: {spec['failed']}"
+    return f"tp-rs did not calculate {spec['name']}, so no operation was made for it: {spec['failed']}"
