@@ -7,7 +7,7 @@ kit.
 
 | Path | What |
 | --- | --- |
-| `skills/` | The four skills and their reference notes |
+| `skills/` | The three skills and their reference notes |
 | `.claude-plugin/`, `.mcp.json` | Claude Code plugin manifest, single-plugin marketplace, and the Fusion MCP entry |
 | `engine/` | Command-line runner for the Engine API (Python 3.9+, standard library only) |
 | `loader.py` | The one module a script run inside Fusion imports |

@@ -42,13 +42,12 @@ Or, inside Claude Code:
 /plugin install vibe-kit@vibe-kit
 ```
 
-That is the whole install. It adds four skills, available in every project:
+That is the whole install. It adds three skills, available in every project:
 
 | Skill | What your agent can now do |
 | --- | --- |
 | `toolpath-plan` | Analyze a part, plan it, change the plan, compare plans, produce 3+2 plans |
 | `toolpath-fusion` | Load a plan into Fusion and report what Fusion made of it |
-| `toolpath-feature-planning` | Feature planning: show Toolpath's regions and features on the part in Fusion, point at one, and say how to machine it |
 | `toolpath-verify` | Check a plan and its Fusion document for gouges and uncut surface |
 
 To confirm, type `/` in Claude Code and look for entries starting with `/vibe-kit:`. You don't
@@ -68,7 +67,7 @@ CLI, Gemini CLI, Cursor and VS Code Copilot can use them. This has not been test
 1. Clone this repository somewhere permanent.
 2. Tell your agent where the skills are: the `skills/` folder of the clone. Each agent has its own
    place to register skills (for example `~/.agents/skills/` for Codex CLI, Gemini CLI and
-   Copilot, or `.cursor/skills/` for Cursor). Link the four folders there; don't copy them out of
+   Copilot, or `.cursor/skills/` for Cursor). Link the three folders there; don't copy them out of
    the clone, because the skills rely on the files beside them.
 3. Add Fusion's MCP server in your agent's MCP settings, as in Step 3.
 

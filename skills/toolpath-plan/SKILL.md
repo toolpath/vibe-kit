@@ -53,7 +53,7 @@ plan got worse, and it took two more runs to find which one did it.
 `plan` plans and calculates toolpaths in one job. `--plan-only` stops at the plan: setups,
 directions, features, tools and issues, in seconds, with no machining time and nothing to load
 into Fusion yet. Use it when the person wants to see or shape how the part will be machined
-before committing (the `toolpath-feature-planning` skill), then `toolpaths` to calculate that
+before committing, then `toolpaths` to calculate that
 plan as it stands. `summary` says which kind a run is (`toolpaths`).
 
 ## Reading a plan
