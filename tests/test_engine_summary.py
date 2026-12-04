@@ -144,6 +144,25 @@ class BeforeLoading(unittest.TestCase):
         [flag] = self.summary(plan=dict(PLAN, issues=[refused]))["flags"]
         self.assertIn("(ToolsRefused). A plan-only run", flag)
 
+    def test_long_runs_of_back_to_back_actions_with_one_tool_are_listed_per_setup(self):
+        def run(tool, intents):
+            return [dict(action(0, tool, ["abc"], 1.0), intent=i) for i in intents]
+
+        first = run("T2", ["TraditionalRough"] * 5 + ["FinishWall"] * 4 + ["AdaptiveRough"])
+        # One action with another tool ends the run; the same tool again starts a new one, too short.
+        actions = first + run("T3", ["FinishFloor"]) + run("T2", ["FinishWall"] * 7)
+        second = run("T2", ["FinishFloor"] * toolpath.SAME_TOOL_RUN)  # a setup change ends a run too
+        machining = dict(MACHINING, setups=[{"idx": 0, "actions": actions}, {"idx": 1, "actions": second}])
+        self.assertEqual(self.summary(machining)["sameToolRuns"], [
+            {"setup": 0, "tool": "T2", "actions": 10, "kinds": {"TraditionalRough": 5, "FinishWall": 4, "AdaptiveRough": 1}},
+            {"setup": 1, "tool": "T2", "actions": toolpath.SAME_TOOL_RUN, "kinds": {"FinishFloor": toolpath.SAME_TOOL_RUN}},
+        ])
+
+    def test_no_long_run_leaves_the_key_out(self):
+        short = [dict(action(i, "T1", ["abc"], 1.0)) for i in range(toolpath.SAME_TOOL_RUN - 1)]
+        self.assertNotIn("sameToolRuns", self.summary())
+        self.assertNotIn("sameToolRuns", self.summary(dict(MACHINING, setups=[{"idx": 0, "actions": short}])))
+
 
 class DiffTest(unittest.TestCase):
     def test_diff(self) -> None:

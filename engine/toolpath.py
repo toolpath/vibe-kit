@@ -20,6 +20,8 @@ URL come from the environment; see api.py.
 from __future__ import annotations
 
 import argparse
+import collections
+import itertools
 import json
 import math
 import os
@@ -90,6 +92,8 @@ MANY_GROUP_ACTIONS = 8
 MANY_PLAN_ACTIONS = 60
 # How many (intent, tool) groups `actionGroups` lists per setup.
 GROUPS_PER_SETUP = 8
+# How many back-to-back actions with one tool `sameToolRuns` lists, at least.
+SAME_TOOL_RUN = 8
 # An issue feature's cause where no tool in the crib could cut it.
 TOOLS_REFUSED = "ToolsRefused"
 
@@ -113,6 +117,17 @@ def action_groups(actions: List[Any], directions: Json, calculated: bool) -> Lis
         }
         for s, by_group in groups.items()
     ]
+
+
+def same_tool_runs(actions: List[Any]) -> List[Json]:
+    """Per setup, each run of at least `SAME_TOOL_RUN` consecutive actions with one tool: its setup,
+    tool, length and how many actions of each intent it holds. Facts only, in plan order."""
+    out = []
+    for (s, tool), run in itertools.groupby(actions, key=lambda sa: (sa[0], sa[1].get("toolName"))):
+        intents = [a.get("intent") for _, a in run]
+        if tool and len(intents) >= SAME_TOOL_RUN:
+            out.append({"setup": s, "tool": tool, "actions": len(intents), "kinds": dict(collections.Counter(intents))})
+    return out
 
 
 def flags(groups: List[Json], action_count: int, issues: List[Json]) -> List[str]:
@@ -199,6 +214,7 @@ def summarize(part: Json, plan: Json, machining: Optional[Json]) -> Json:
     ]
     groups = action_groups(actions, directions, calculated)
     action_count = machining.get("actionCount", len(actions))
+    runs = same_tool_runs(actions)
 
     return {
         "toolpaths": "calculated" if calculated else "not calculated: no times yet (run `toolpaths <part>`)",
@@ -247,6 +263,7 @@ def summarize(part: Json, plan: Json, machining: Optional[Json]) -> Json:
             for s in groups
         ],
         "flags": flags(groups, action_count, issues),
+        **({"sameToolRuns": runs} if runs else {}),
     }
 
 
