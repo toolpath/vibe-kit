@@ -508,7 +508,7 @@ class Setups(InFusion):
 
     def test_a_setup_an_earlier_load_made_is_stated_by_name_alone(self):
         why = str(self.refused(part="Part:1", setups=[{"direction": [0, 0, 1], "setup": "1 +Z"}]))
-        self.assertIn("'1 +Z' was made by an earlier load", why)
+        self.assertIn("'1 +Z' carries the kit's mark, so this load replaces it", why)
 
     def test_a_named_setup_facing_elsewhere_or_off_its_stated_frame_is_refused_before_any_change(self):
         self.cam.frames["Op1"] = BOTTOM
@@ -824,6 +824,148 @@ class Deleting(InFusion):
         made, users = Setup("2 −Z", self.cam, made=True), Setup("Op1", self.cam)
         with mock.patch.object(self.fusion, "body_setups", lambda body: [made, users]):
             self.assertEqual(self.fusion.made_beside(self.part, [users]), [made])
+
+
+class ExistingSetups(InFusion):
+    """A document with the person's own setups and workholding: Op1 holds the vise as its fixture and
+    its jaw as its stock; an agent made "Agent rough" and an operation in Op1."""
+
+    def setUp(self):
+        super().setUp()
+        op1 = self.setup("Op1")
+        op1.params["job_fixtureGroup"].value.value = True
+        op1.params["job_fixture"].value.value = [self.vise]
+        op1.params["job_stockMode"].expression = "'solid'"
+        op1.params["job_stockSolid"].value.value = [self.vise]
+        op1.operations.append(Operation("my contour", "contour2d", holder=op1.operations, cam=self.cam))
+        op1.operations.append(Operation("agent drill", "drill", holder=op1.operations, cam=self.cam))
+        self.agent = Setup("Agent rough", self.cam)
+        self.agent.operations.append(Operation("agent adaptive", "adaptive", holder=self.agent.operations, cam=self.cam))
+        self.setups.append(self.agent)
+        self.out = os.path.join(os.path.dirname(self.result), "mark.json")
+
+    def written_to(self, path):
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+
+    def state(self, setup):
+        """Everything a load could change on `setup`: its operations and each parameter's value and expression."""
+        return self.names(setup), {n: (p.expression, list(p.value.value) if isinstance(p.value.value, list)
+                                       else p.value.value) for n, p in setup.params.items()}
+
+    def test_look_says_whose_each_setup_is_which_way_it_faces_and_how_it_is_held(self):
+        rows = {r["name"]: r for r in loader.setup_facts(self.cam)}
+        op1 = rows["Op1"]
+        self.assertEqual((op1["madeBy"], op1["kitOperations"], op1["ownOperations"], op1["direction"]),
+                         ("person", 0, 2, [0.0, 0.0, 1.0]))
+        self.assertEqual((op1["stock"], op1["fixtures"]), ({"mode": "solid", "body": "Vise:1"}, ["Vise:1"]))
+        self.assertEqual((rows["1 +Z"]["madeBy"], rows["Op9"]["wcsMode"], rows["Agent rough"]["madeBy"]),
+                         ("kit", "modelOrientation", "person"))
+        self.assertIn("3 setups here are the person's own (Op1, Op9, Agent rough); 1 has fixtures (Op1)",
+                      stated.cam_note(list(rows.values())))
+
+    def test_only_what_is_named_is_marked_as_an_agents(self):
+        value = loader.mark_made(self.out, setups=["Agent rough"], operations=[["Op1", "agent drill"]])
+        self.assertEqual(value, {"marked": {"setups": ["Agent rough"], "operations": [["Op1", "agent drill"]]},
+                                 "goesWith": [{"setup": "Agent rough", "operations": ["agent adaptive"]}],
+                                 "note": loader.GOES_WITH, "document": "Fixture plate v3"})
+        self.assertEqual(self.written_to(self.out), value)
+        op1 = self.setup("Op1")
+        self.assertEqual(stated.attribute(self.agent, stated.MADE), "agent")
+        self.assertEqual([stated.is_made(o) for o in self.agent.operations + op1.operations], [False, False, True])
+        self.assertFalse(stated.is_made(op1))
+        again = loader.mark_made(self.out, setups=["1 +Z"])
+        self.assertEqual((again["marked"]["setups"], again["alreadyMarked"]), (["1 +Z"], ["1 +Z"]))
+        self.assertEqual(stated.attribute(self.setup("1 +Z"), stated.MADE), "import")
+        rows = {r["name"]: r for r in loader.setup_facts(self.cam)}
+        self.assertEqual((rows["Agent rough"]["madeBy"], rows["1 +Z"]["madeBy"]), ("agent", "kit"))
+
+    def test_marking_that_fails_part_way_says_what_it_had_marked(self):
+        with mock.patch.object(stated, "mark", side_effect=[True, RuntimeError("3 : boom")]):
+            value = loader.mark_made(self.out, setups=["Agent rough"], operations=[["Op1", "agent drill"]])
+        self.assertEqual(value["error"], "marking stopped before it finished: RuntimeError: 3 : boom")
+        self.assertEqual(value["partial"], {"marked": {"setups": ["Agent rough"], "operations": []}})
+        self.assertEqual(self.written_to(self.out), value)
+
+    def test_an_agents_mark_can_be_taken_off_and_a_loads_cannot(self):
+        loader.mark_made(self.out, setups=["Agent rough"])
+        value = loader.unmark(self.out, setups=["Agent rough"], operations=[["Op1", "my contour"]])
+        self.assertEqual(value, {"unmarked": {"setups": ["Agent rough"], "operations": []},
+                                 "notMarked": [["Op1", "my contour"]], "document": "Fixture plate v3"})
+        self.assertFalse(stated.is_made(self.agent))
+        loader.mark_made(self.out, setups=["Agent rough"])
+        refused = loader.unmark(self.out, setups=["Agent rough", "1 +Z"])
+        self.assertEqual(refused["error"], "nothing was unmarked: a load made 1 +Z, and only an agent's mark can be "
+                                           "taken off")
+        self.assertTrue(stated.is_made(self.agent))
+
+    def test_a_setup_that_cannot_be_read_is_listed_with_its_error(self):
+        class Broken(Setup):
+            @property
+            def allOperations(self):
+                raise RuntimeError("3 : InternalValidationError")
+        self.setups.append(Broken("Broken", self.cam))
+        rows = loader.setup_facts(self.cam)
+        self.assertEqual(rows[-1], {"name": "Broken", "error": "3 : InternalValidationError"})
+        self.assertEqual(rows[0]["name"], "Op1")
+
+    def test_setups_that_cannot_be_read_after_a_load_do_not_fail_it(self):
+        with mock.patch.object(loader, "setup_facts", side_effect=RuntimeError("3 : boom")):
+            value = self.load()
+        self.assertEqual(value["workholdingNote"], "the document's setups could not be read: 3 : boom")
+        self.assertNotIn("workholding", value)
+        self.assertNotIn("error", value)
+        self.assertEqual([r["name"] for r in value["setups"]], ["1 +Z", "2 −Z"])
+        self.assertIn("summary", value)
+
+    def test_a_name_that_is_not_one_setups_or_operations_marks_nothing(self):
+        self.setups.append(Setup("Op1", self.cam))
+        value = loader.mark_made(self.out, setups=["Agent rough", "Op1"], operations=[["Agent rough", "nope"]])
+        self.assertIn("2 setups named 'Op1'", value["error"])
+        self.assertIn("no operations named 'nope' in setup 'Agent rough'", value["error"])
+        self.assertNotIn("marked", value)
+        self.assertFalse(stated.is_made(self.agent))
+
+    def test_a_mark_fusion_refuses_is_said(self):
+        self.agent.attributes.refuse = True
+        value = loader.mark_made(self.out, setups=["Agent rough"])
+        self.assertEqual(value["marked"]["setups"], [])
+        self.assertIn("Fusion did not take the kit's mark on Agent rough", value["error"])
+
+    def test_the_next_load_replaces_what_was_marked_and_leaves_the_persons_setup_as_it_was(self):
+        loader.mark_made(self.out, setups=["Agent rough"], operations=[["Op1", "agent drill"]])
+        op1 = self.setup("Op1")
+        names, params = self.state(op1)
+        value = self.load()
+        self.assertTrue(self.agent.deleted)
+        self.assertEqual(value["removedOwn"], [{"setup": "Agent rough", "operations": ["agent adaptive"]}])
+        self.assertEqual(value["cleared"], [{"setup": "Op1", "operations": ["agent drill"]}])
+        self.assertEqual(self.state(op1), ([n for n in names if n != "agent drill"], params))
+        self.assertEqual(value["workholding"]["setupsWithFixtures"], ["Op1"])
+        self.assertEqual(value["workholding"]["personSetups"], ["Op1", "Op9"])
+        self.assertFalse(value["workholding"]["consideredByToolpath"])
+        self.assertEqual(self.written()["workholding"], value["workholding"])
+
+    def test_a_plain_load_leaves_an_unmarked_persons_setup_untouched(self):
+        before = self.state(self.setup("Op1"))
+        value = self.load()
+        self.assertEqual(self.state(self.setup("Op1")), before)
+        self.assertNotIn("cleared", value)
+        self.assertIn("Agent rough", value["workholding"]["personSetups"])
+
+    def test_a_persons_setup_filled_keeps_its_stock_and_fixtures(self):
+        op1 = self.setup("Op1")
+        _, params = self.state(op1)
+        value = self.load(part="Part:1", setups=[{"direction": [0, 0, 1], "setup": "Op1"}])
+        self.assertEqual(self.state(op1)[1], params)
+        [row] = [r for r in value["setups"] if r["name"] == "Op1"]
+        self.assertEqual((row["filled"], row["stock"], row["fixtures"], "changed" in row), (True, "kept", "kept", False))
+        self.assertEqual(self.names(op1), ["my contour", "agent drill", "Not calculated (note)"])
+
+    def test_no_person_setup_and_no_fixtures_is_no_workholding(self):
+        for name in ("Op1", "Op9", "Agent rough"):
+            self.setups.remove(self.setup(name))
+        self.assertNotIn("workholding", self.load())
 
 
 if __name__ == "__main__":

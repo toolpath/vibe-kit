@@ -13,12 +13,15 @@ writes it, with `loader` this file:
     loader.post_motion("<run>/fusion/nc", "<run>/fusion/post.json")
     loader.fix_warnings("<run>/fusion/fixes.json")        # then settle_fixes; `fusion_run.py check` runs both
     loader.look("<out>/look.json")                        # the open document, read only
+    loader.mark_made("<out>/mark.json", setups=["Op3"], operations=[["Op1", "My drill"]])  # the next load replaces them
+    loader.unmark("<out>/mark.json", setups=["Op3"])      # an agent's mark taken off again
     loader.export_step("<out>/part.step", "<out>/export.json", part="Bracket:1/Body1")   # world coordinates
     loader.read_library("Brother Alu", "<out>/library.json", "<out>/read-library.json")
 
 `verify.report` reads them from those paths. A step that changes Fusion checks that the active
 document is the same one when it ends (`keeps_document`); only `import_new` makes another one active,
-a new one. `look`, `export_step` and `read_library` write a refusal as `{"error": ...}` and do not raise.
+a new one. `look`, `export_step`, `read_library`, `mark_made` and `unmark` write a refusal as
+`{"error": ...}` and do not raise.
 """
 
 import contextlib
@@ -303,12 +306,14 @@ def load(export_zip: str, name: str, result_path: str, holds: list | None = None
     later load with them replaces what earlier loads made there and leaves the person's own
     operations. Every refusal of these is a result `{"error": ...}`, written before anything
     changes; a setup whose stated WCS Fusion reads otherwise takes no operations, and stock or
-    fixtures Fusion would not take are put back; the result's `error` says so. Where the load
+    fixtures Fusion would not take are put back; the result's `error` says so. Where any setup has
+    fixtures selected after the load, or any of the person's own is there, the result's
+    `workholding` says Toolpath did not consider them (`stated.workholding`). Where the load
     raises, the result says so first (`failure_written`)."""
     progress = progress_writer(result_path)
     import adsk.core
 
-    from tp_import import fusion, plan
+    from tp_import import fusion, plan, stated
 
     partial: dict = {}
     if part is None and local_copy is None and setups is None:
@@ -336,6 +341,10 @@ def load(export_zip: str, name: str, result_path: str, holds: list | None = None
                                   stated=prepared["stated"], clear_stated=bool(prepared["stated"]),
                                   progress=progress, report=partial)
         said = outcome(summary, partial, prepared["said"])
+        try:
+            held = {"workholding": stated.workholding(setup_facts(cam()))}
+        except Exception as e:
+            held = {"workholdingNote": f"the document's setups could not be read: {stated.one_line(e)}"}
         return write(result_path, {
             "document": adsk.core.Application.get().activeDocument.name,
             "reused": True,
@@ -346,6 +355,7 @@ def load(export_zip: str, name: str, result_path: str, holds: list | None = None
             **library_report(export_zip, tools, matched),
             "summary": summary,
             **said,
+            **{k: v for k, v in held.items() if v},
         })
 
 
@@ -447,7 +457,7 @@ def resolve_setups(entries: list, design) -> tuple:
             elif named[0].operationType != adsk.cam.OperationTypes.MillingOperation:
                 problems.append(f"{where}: '{entry['setup']}' is not a milling setup")
             elif fusion.is_made(named[0]):
-                problems.append(f"{where}: '{entry['setup']}' was made by an earlier load, which this one replaces: "
+                problems.append(f"{where}: '{entry['setup']}' carries the kit's mark, so this load replaces it: "
                                 "state it by name alone, without setup")
             else:
                 mode = named[0].parameters.itemByName("wcs_orientation_mode")
@@ -860,11 +870,13 @@ def look(result_path: str) -> dict:
     name, units and whether it is saved; the active component; the root's occurrences as a tree
     (`assembly.occurrence_tree`), linked ones naming their design; every solid body with its path,
     its box in world mm and its volume; names that suggest stock or workholding, as hints only;
-    the CAM setups; and what `open_part` would pick. Long lists are capped, saying how many more."""
+    the CAM setups, whose each is and how it is held (`setup_facts`), with a `camNote` on the
+    person's own (`stated.cam_note`); and what `open_part` would pick. Long lists are capped,
+    saying how many more."""
     import adsk.cam
     import adsk.core
 
-    from tp_import import assembly
+    from tp_import import assembly, stated
 
     doc = adsk.core.Application.get().activeDocument
     design = active_design()
@@ -893,13 +905,14 @@ def look(result_path: str) -> dict:
         cam_product = adsk.cam.CAM.cast(doc.products.itemByProductType("CAMProductType"))
     except RuntimeError:
         cam_product = None
-    setups = None
+    setups, cam_said = None, "no CAM product"
     if cam_product is not None:
-        setups = []
-        for setup in cam_product.setups:
-            wcs = setup.parameters.itemByName("wcs_orientation_mode")
-            setups.append({"name": setup.name, "operations": setup.allOperations.count,
-                           "wcsMode": assembly.bare_value(wcs.expression) if wcs is not None else None})
+        try:
+            setups = setup_facts(cam_product)
+            cam_said = {"setups": setups}
+        except Exception as e:
+            cam_said = {"error": f"the document's setups could not be read: {stated.one_line(e)}"}
+    note = stated.cam_note(setups or [])
     active = design.activeOccurrence
     return write(result_path, {
         "document": doc.name,
@@ -910,9 +923,105 @@ def look(result_path: str) -> dict:
         "occurrences": {"tree": tree, "listed": listed, "notListed": len(occurrences) - listed},
         "bodies": {"solid": bodies, "notListed": more},
         "hints": assembly.named_hints([(b.name, p) for b, p in solids], [(o.name, path_of(o)) for o in occurrences]),
-        "cam": {"setups": setups} if setups is not None else "no CAM product",
+        "cam": cam_said,
+        **({"camNote": note} if note else {}),
         "openPart": assembly.open_part_verdict([path_of(p) for p in part_candidates(design)]),
     })
+
+
+def setup_facts(cam_product) -> list:
+    """Each setup of a CAM product as `look` lists it (`stated.all_setup_facts`): one that cannot
+    be read is listed with its `error`."""
+    from tp_import import fusion, stated
+
+    return stated.all_setup_facts(list(cam_product.setups), fusion.setup_frame, path_of)
+
+
+def cam_setups() -> list:
+    """The active document's CAM setups, which a mark names."""
+    c = cam()
+    if c is None:
+        raise ValueError("the active document has no CAM setups")
+    return list(c.setups)
+
+
+def as_text(said) -> str:
+    """A setup's name, or an operation's `[setup, operation]` as "setup/operation"."""
+    return said if isinstance(said, str) else "/".join(said)
+
+
+# What `mark_made` says of the operations that go with the setups it marked.
+GOES_WITH = "The next load replaces these setups whole, with these operations."
+
+
+@refusing
+@keeps_document
+def mark_made(result_path: str, setups: list | None = None, operations: list | None = None) -> dict:
+    """Marks as the kit's what an agent made in Fusion, so that the next load replaces it as it
+    replaces what loads made: `setups`, setup names, and `operations`, `[setup name, operation
+    name]` pairs, matched exactly (`stated.mark_targets`). Only what is named is marked: a setup
+    marked is the setup alone, but the next load deletes it whole, with every operation in it,
+    whoever made them, which the result lists as `goesWith`; an operation marked in a setup that
+    stays is deleted from it (`cleared`). A name that is not one setup's, or one operation's in its
+    setup, is refused with nothing marked; `unmark` takes an agent's mark off again. The result:
+    `{marked: {setups, operations}, document}`, with `alreadyMarked`, what carried the mark before,
+    `goesWith` and its `note`, and an `error` naming what Fusion would not take the mark on. Where
+    marking fails part way, the refusal's `partial` lists what was marked by then."""
+    from tp_import import stated
+
+    targets = stated.mark_targets(cam_setups(), setups, operations)
+    already = [said for _, said, entity in targets if stated.is_made(entity)]
+    marked, refused = {"setups": [], "operations": []}, []
+    try:
+        for kind, said, entity in targets:
+            if said not in already and not stated.mark(entity, stated.BY_AGENT):
+                refused.append(as_text(said))
+                continue
+            marked[kind].append(said)
+        goes = [{"setup": said, "operations": stated.own_operations(entity)}
+                for kind, said, entity in targets if kind == "setups"]
+    except Exception as e:
+        raise Refusal(f"marking stopped before it finished: {type(e).__name__}: {e}",
+                      partial={"marked": marked}) from e
+    goes = [g for g in goes if g["operations"]]
+    return write(result_path, {
+        "marked": marked,
+        **({"alreadyMarked": already} if already else {}),
+        **({"goesWith": goes, "note": GOES_WITH} if goes else {}),
+        **({"error": f"Fusion did not take the kit's mark on {', '.join(refused)}: a later load leaves them as "
+                     "the person's"} if refused else {}),
+        "document": active_document_name(),
+    })
+
+
+@refusing
+@keeps_document
+def unmark(result_path: str, setups: list | None = None, operations: list | None = None) -> dict:
+    """Takes an agent's mark (`mark_made`) off the setups and operations named, as `mark_made`
+    names them, so a later load leaves them as the person's. What a load made (marked "import")
+    is refused, with nothing changed; what carries no mark is listed as `notMarked`. The result:
+    `{unmarked: {setups, operations}, document}`. Where unmarking fails part way, the refusal's
+    `partial` lists what was unmarked by then."""
+    from tp_import import stated
+
+    targets = stated.mark_targets(cam_setups(), setups, operations, doing="unmark")
+    loads = [said for _, said, entity in targets if stated.made_by(entity) == "kit"]
+    if loads:
+        raise ValueError(f"nothing was unmarked: a load made {', '.join(map(as_text, loads))}, and only an "
+                         "agent's mark can be taken off")
+    unmarked, not_marked = {"setups": [], "operations": []}, []
+    try:
+        for kind, said, entity in targets:
+            if not stated.is_made(entity):
+                not_marked.append(said)
+                continue
+            stated.unmark(entity)
+            unmarked[kind].append(said)
+    except Exception as e:
+        raise Refusal(f"unmarking stopped before it finished: {type(e).__name__}: {e}",
+                      partial={"unmarked": unmarked}) from e
+    return write(result_path, {"unmarked": unmarked, **({"notMarked": not_marked} if not_marked else {}),
+                               "document": active_document_name()})
 
 
 @refusing
