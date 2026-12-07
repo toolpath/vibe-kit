@@ -7,6 +7,7 @@ standard library only.
     python3 fusion_run.py generate <run dir> [--timeout SECONDS]
     python3 fusion_run.py wait <run dir> [--timeout SECONDS]
     python3 fusion_run.py look [--out FILE]
+    python3 fusion_run.py mark [--unmark] [--setup NAME ...] [--operation SETUP OPERATION ...]
     python3 fusion_run.py export-step OUT.step [--part "Occurrence:1/Body"]
     python3 fusion_run.py library "NAME or cloud://... URL" --out LIB.json
     python3 fusion_run.py which
@@ -31,7 +32,9 @@ import json
 import math
 import os
 import shlex
+import shutil
 import sys
+import tempfile
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -283,6 +286,23 @@ def look(fusion: Fusion, out: str, wait_s: float = WAIT_S) -> Dict[str, Any]:
     return loader_result(fusion, f"look({out!r})", out, True, wait_s)
 
 
+def mark(fusion: Fusion, setups: Optional[List[str]], operations: Optional[List[List[str]]], unmark: bool = False,
+         wait_s: float = WAIT_S) -> Dict[str, Any]:
+    """`loader.mark_made` (with `unmark`, `loader.unmark`) of the setups and the `[setup, operation]`
+    pairs named, passed as given, its result in a folder of its own, removed after."""
+    if not setups and not operations:
+        raise ValueError("name what to mark: --setup NAME or --operation SETUP OPERATION")
+    call = "unmark" if unmark else "mark_made"
+    folder = tempfile.mkdtemp(prefix="toolpath-mark-")
+    try:
+        result = os.path.join(folder, "fusion-mark.json")
+        pairs = [list(o) for o in operations] if operations else None
+        return loader_result(fusion, f"{call}({result!r}, setups={setups or None!r}, operations={pairs!r})",
+                             result, False, wait_s)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def export_step(fusion: Fusion, out: str, part: Optional[str] = None, wait_s: float = WAIT_S) -> Dict[str, Any]:
     out = os.path.abspath(out)
     result = os.path.join(os.path.dirname(out), "fusion-export-step.json")
@@ -434,6 +454,12 @@ def main(argv: Optional[List[str]] = None, fusion: Optional[Fusion] = None) -> i
 
     c = loader_command("look", "one read of the open document: components, bodies, setups, stock and fixtures")
     c.add_argument("--out", default="fusion-look.json", help="result file (default ./fusion-look.json)")
+    c = loader_command("mark", "mark setups or operations you made as the kit's, so the next load replaces them")
+    c.add_argument("--setup", action="append", metavar="NAME", help="a setup to mark: the next load replaces it whole "
+                                                                   "(repeatable)")
+    c.add_argument("--operation", action="append", nargs=2, metavar=("SETUP", "OPERATION"),
+                   help="an operation to mark, by its setup's name and its own (repeatable)")
+    c.add_argument("--unmark", action="store_true", help="take an agent's mark off instead")
     c = loader_command("export-step", "the part as STEP, in world coordinates")
     c.add_argument("out")
     c.add_argument("--part", help='occurrence path, optionally with a body: "Part:1/Rail_Bottom" (default: the one part)')
@@ -465,6 +491,8 @@ def command(args: argparse.Namespace, fusion: Fusion) -> int:
                          args.hold, args.timeout)
         elif args.command == "look":
             value = look(fusion, args.out, args.timeout)
+        elif args.command == "mark":
+            value = mark(fusion, args.setup, args.operation, args.unmark, args.timeout)
         elif args.command == "export-step":
             value = export_step(fusion, args.out, args.part, args.timeout)
         elif args.command == "library":
