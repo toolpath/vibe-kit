@@ -88,7 +88,7 @@ JSON for each, is in that file. Read it before writing an overrides file. In bri
 | --- | --- |
 | Spindle limit, tool-change time | `machine` |
 | Stock size or grip allowance | `stock` |
-| Vise, vacuum table, or nothing | `workholding` |
+| Vise, vacuum table, or nothing (the API has no custom workholding: a plan never accounts for fixtures in the person's Fusion document) | `workholding` |
 | The first setup's direction, or features it must machine | `setupPlan` or `planSpec` |
 | Which directions the planner may add | `planSpec.additionalDirections` |
 | Real tools from a Fusion library | `toolCrib` after `library` upload |
@@ -146,6 +146,8 @@ Read `references/api-notes.md` when a result surprises you. The ones that bite m
   comparing times.
 - **The API has no 3+2 process.** Each setup is one direction with its own workholding. A 3+2 plan
   is produced by constraining directions and reading the result as holds.
+- **The API has no custom workholding.** A plan is made with a synthetic vise, a vacuum table or
+  nothing, and never accounts for fixtures in the person's Fusion document.
 - **Material is a class** (`Aluminum`, `LowCarbonSteel`, `StainlessSteel`), not a grade.
 
 ## Reporting to the person

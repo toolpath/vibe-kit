@@ -28,7 +28,8 @@ that creates operations, read `references/fusion-operations.md`.
 - **A later load removes what you added to a setup the kit made.** Loading a plan again deletes the
   setups earlier loads made, with every operation in them, yours included; the load's result
   lists those under `removedOwn`. Say so when you add operations to such a setup. Operations in the
-  person's own setups (loaded into with `setups`, below) stay.
+  person's own setups (loaded into with `setups`, below) stay, unless they were marked (`mark`, see
+  "A document that already has setups or workholding").
 - **Order.** Toolpath's API cannot be told which operation runs last. To run operations in another
   order (a part-off last, say), move them in Fusion with `operation.moveAfter(other)` after the
   load, rather than planning again, and say which ones you moved.
@@ -125,7 +126,8 @@ the command makes them absolute.
 | `python3 <kit>/fusion_run.py generate RUN [--timeout S]` | Generates one setup at a time, in order, and prints a line per setup as it finishes (`setup`, `operations`, `seconds`, `warnings`, `noToolpath`; `"started": 0` where nothing in it could be started), then a summary. When the time runs out (600 s in all by default) it names the setup still generating, lists `finished` and `notStarted`, and starts no other. |
 | `python3 <kit>/fusion_run.py wait RUN [--timeout S]` | Returns once nothing is generating: `{"generating": 0, "seconds": ...}`, or at the timeout (600 s by default) an `error` and what is still generating. |
 | `python3 <kit>/fusion_run.py check RUN [--timeout S]` | Waits for generation, applies the known fixes, and reports (see "After generating"). |
-| `python3 <kit>/fusion_run.py look [--out FILE]` | One read of the open document: components, bodies, linked designs, setups, stock and fixture candidates, and which part a load would pick. Written to `FILE` (default `fusion-look.json` in the current folder) and printed. Use it when the open document is unfamiliar or is an assembly. |
+| `python3 <kit>/fusion_run.py look [--out FILE]` | One read of the open document: components, bodies, linked designs, setups, stock and fixture candidates, and which part a load would pick. Each setup lists `madeBy` (`"person"`; `"kit"`, made by a load, or `"agent"`, marked with `mark`: the next load replaces both), `kitOperations` and `ownOperations`, `direction` and `frame` (its WCS; `frameNote` where Fusion will not read it, and a `wcsMode` of model orientation may read unflipped), `stock` (`mode`, and the `body` selected for solid stock), `fixtures` (the paths selected, `"?"` for one Fusion will not name, `[]` when off) and `suppressed`; a setup Fusion will not read is listed with its `error`; `camNote` sums up the person's own. Written to `FILE` (default `fusion-look.json` in the current folder) and printed. Use it when the open document is unfamiliar, is an assembly, or has setups. |
+| `python3 <kit>/fusion_run.py mark [--unmark] [--setup NAME ...] [--operation SETUP OPERATION ...]` | Marks setups or operations made directly in Fusion as the kit's, so the next load replaces them as it replaces its own. Only what is named is marked; a marked setup is replaced whole, with every operation in it, whoever made them. Names are matched exactly as Fusion shows them; a name that is not exactly one setup, or one operation in its setup, is refused and nothing is marked. Prints `{"marked": {"setups", "operations"}, "document"}`, with `alreadyMarked` for what carried the mark before and `goesWith` (with a `note`): the operations without the mark in each setup marked, which the next load deletes with it. `--unmark` takes an agent's mark off (`{"unmarked": ...}`, `notMarked`); a load's own mark is refused. |
 | `python3 <kit>/fusion_run.py export-step OUT.step [--part "Part:1/Body"]` | The part as STEP in world coordinates, for `engine/toolpath.py analyze`, including a body inside an assembly or a linked design. Without `--part` it takes the document's one part, or refuses with the bodies to choose from (`choices`). |
 | `python3 <kit>/fusion_run.py library "NAME or cloud://..." --out lib.json` | A Fusion tool library as JSON, ready for `engine/toolpath.py library` (see the `toolpath-plan` skill). |
 | `python3 <kit>/fusion_run.py which` | Which Fusion server the kit finds, or why it finds none. |
@@ -135,8 +137,8 @@ the command makes them absolute.
 
 `loader.load` works in the document the person has open when that document holds exactly one part:
 one solid body or one component at the root, not counting the importer's helpers (or the kit's
-copy of a linked part, below). Each later load replaces the setups earlier loads made and leaves the
-person's own setups as they are. The result's `reused` is true.
+copy of a linked part, below). Each later load replaces the setups earlier loads made (and those
+marked with `mark`) and leaves the person's own setups as they are. The result's `reused` is true.
 
 The load takes the part where it stands and does not check that it stands where the planned STEP
 had it. That is the case when the STEP was exported from this document; a part moved since then
@@ -174,6 +176,42 @@ orientation and that operation needs checking.
 
 Without `holds`, every plan setup becomes its own Fusion setup, which is correct for toolpaths but
 not how a 3+2 job is run. Use holds when the person asked for 3+2 or a single setup.
+
+## A document that already has setups or workholding
+
+`look` shows each setup's `madeBy` (`"person"`, `"kit"` for one a load made, `"agent"` for one an
+agent marked), its `direction`, its `stock` and its `fixtures`. A load never deletes or changes a
+setup whose `madeBy` is `"person"` unless that setup is named in `setups`; it only removes from
+such setups operations that carry the kit's mark (listed in the result's `cleared`). Setups whose
+`madeBy` is `"kit"` or `"agent"` are both replaced by the next load.
+
+There are two ways to bring a plan in. Beside the person's setups is what `load` does by default:
+the plan's setups are made next to theirs. Into theirs is `setup` in `setups` (next section): it
+needs each plan setup's direction to match the direction of the person's setup it fills. A plan
+can be made to match by stating those directions when planning (the `toolpath-plan` skill:
+`setupPlan` or `planSpec` directions, `directions --add` for one the part does not list). Which
+fits depends on what the person asked and what `look` shows.
+
+**Two statements are required**, because the person cannot know these otherwise:
+
+1. **Workholding.** Toolpath does not know the person's fixtures or vise: it plans with its own
+   synthetic vise, a vacuum table or nothing. Whenever the load's result has `workholding`, or
+   `look` shows a setup with a non-empty `fixtures` (a `"?"` is a fixture Fusion would not name),
+   tell the person that their workholding was not considered by Toolpath and that clearance from
+   it is unchecked. Fusion's own collision checking against fixtures applies only where the setup
+   has them selected.
+2. **Setups a load will replace.** Before a load that will replace setups, say which: those `look`
+   reports with `madeBy` `"kit"` or `"agent"`.
+
+**Iterating.** Setups and operations the kit loaded are replaced by the next load. Ones made
+directly in Fusion carry no mark, so a load treats them as the person's and leaves them beside
+the new plan. `python3 <kit>/fusion_run.py mark --setup NAME` or `--operation SETUP OP` (or
+`loader.mark_made(result_path, setups=[...], operations=[[setup, op], ...])`) marks them, and the
+next load replaces them. A marked setup is replaced whole, with every operation in it, whoever
+made them: `mark` lists those operations under `goesWith`. A marked operation in a setup that
+stays is removed from it. A load replaces every marked setup in the document, whatever part it
+holds, not only those for the part being loaded. `mark --unmark` takes an agent's mark off again;
+a load's own mark cannot be taken off this way.
 
 ## Loading into the person's setups, stock and fixtures
 
@@ -238,6 +276,7 @@ These come from crashes and hangs, each of which cost a restart. The reasons are
 | `setups` | Each setup made or filled, with its frame, stock and fixtures; `frameNote` where Fusion reads the plan's own frame otherwise. The printed result gathers these as `frameNotes`. |
 | `cleared` | Operations earlier loads made that were removed from the person's own setups. |
 | `removedOwn` | Operations the kit did not make (yours or the person's) that went with the setups earlier loads made, deleted with them. |
+| `workholding`, `workholdingNote` | `workholding` is present when, after the load, any setup has fixtures selected or any of the person's own setups is there: `consideredByToolpath` (false), `setupsWithFixtures`, `personSetups` and a `note`; it is one of the two required statements (see "A document that already has setups or workholding"). `workholdingNote` says the setups could not be read after the load. |
 | `unmarked`, `unmarkedNote` | How many operations Fusion would not take the kit's mark on: a later load cannot tell them from the person's own and leaves them. |
 | `libraryTools` | With `--library`, how the plan's tools matched the library, and any numbered otherwise. |
 | `error` | What went wrong. A load that stopped part way also has `partial`: what it had made by then. |
