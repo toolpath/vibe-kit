@@ -16,7 +16,7 @@ A statement is a list of setups, each a dict:
 
 import math
 
-from . import plan
+from . import assembly, plan
 
 KEYS = ("direction", "name", "wcs", "setup", "stock", "fixtures")
 WCS_KEYS = ("origin", "x_axis", "z_axis")
@@ -37,6 +37,10 @@ UNTRUSTED_WCS = ("the setup's WCS is set by model orientation, which Fusion does
 ATTRIBUTES = "Toolpath"
 MADE = "made"
 COPY_OF = "copyOf"
+# The values of `MADE`: made by an import, or by an agent that marked it (`loader.mark_made`).
+# `is_made` takes either; a later load replaces both alike.
+BY_IMPORT = "import"
+BY_AGENT = "agent"
 
 
 def vector(value, what, problems, unit=True):
@@ -298,18 +302,19 @@ def attribute(entity, name):
     return None if found is None else found.value
 
 
-def mark(entity):
-    """Marks a setup or an operation as one an import made: whether Fusion took the mark. A
-    refusal, raised or answered, is answered False and never raised: an operation without the
-    mark is kept, and only a later load cannot tell it from the person's."""
+def mark(entity, by=BY_IMPORT):
+    """Marks a setup or an operation as one the kit made, `by` an import or an agent: whether
+    Fusion took the mark. A refusal, raised or answered, is answered False and never raised: an
+    operation without the mark is kept, and only a later load cannot tell it from the person's."""
     try:
-        return entity.attributes.add(ATTRIBUTES, MADE, "import") is not None
+        return entity.attributes.add(ATTRIBUTES, MADE, by) is not None
     except Exception:
         return False
 
 
 def is_made(entity):
-    """Whether an import made `entity`, a setup or an operation, rather than the user."""
+    """Whether the kit made `entity`, a setup or an operation, an import or an agent that marked
+    it (`BY_IMPORT`, `BY_AGENT`), rather than the user."""
     return entity.attributes.itemByName(ATTRIBUTES, MADE) is not None
 
 
@@ -338,6 +343,74 @@ def clear_made(setup):
             raise RuntimeError(f"Fusion did not delete {name} from {setup.name}")
         deleted.append(name)
     return deleted
+
+
+def mark_targets(setups, names, pairs, doing="mark"):
+    """What `loader.mark_made` marks (or `loader.unmark` unmarks: `doing`), every name resolved
+    among `setups` (a CAM's setups) and nothing changed: `(kind, said, entity)` for each setup of
+    `names` ("setups", its name) and each operation of `pairs`, `[setup name, operation name]`, at
+    any depth in its setup ("operations", the pair). Names are matched exactly as Fusion has them,
+    spaces included. Each name must be one setup's, and each operation one of its setup's; every
+    problem is raised at once in one ValueError."""
+    problems = []
+    if not names and not pairs:
+        raise ValueError(f"name the setups or operations to {doing}")
+    for what, given in (("setups", names), ("operations", pairs)):
+        if given is not None and not isinstance(given, (list, tuple)):
+            problems.append(f"{what} is a list, not {type(given).__name__}")
+    refused = f"nothing was {doing}ed: "
+    if problems:
+        raise ValueError(refused + "; ".join(problems))
+
+    def exact(value, what):
+        if isinstance(value, str) and value:
+            return value
+        problems.append(f"{what} is not a name: {value!r}")
+        return None
+
+    def one(found, what, name, among, where=""):
+        if len(found) == 1:
+            return found[0]
+        problems.append(f"{len(found) or 'no'} {what}s named {name!r}{where} ({what}s: {', '.join(among) or 'none'})")
+        return None
+
+    out = []
+    for k, name in enumerate(names or []):
+        name = exact(name, f"setups[{k}]")
+        setup = name and one([s for s in setups if s.name == name], "setup", name, [s.name for s in setups])
+        if setup:
+            out.append(("setups", name, setup))
+    for k, pair in enumerate(pairs or []):
+        if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+            problems.append(f"operations[{k}] is not [setup name, operation name]: {pair!r}")
+            continue
+        setup_name, op_name = (exact(v, f"operations[{k}]") for v in pair)
+        setup = setup_name and one([s for s in setups if s.name == setup_name], "setup", setup_name,
+                                   [s.name for s in setups])
+        if not (setup and op_name):
+            continue
+        ops = all_operations(setup)
+        op = one([o for o in ops if o.name == op_name], "operation", op_name, [o.name for o in ops],
+                 f" in setup {setup_name!r}")
+        if op:
+            out.append(("operations", [setup_name, op_name], op))
+    if problems:
+        raise ValueError(refused + "; ".join(problems))
+    return out
+
+
+def unmark(entity):
+    """Takes the kit's mark off `entity`, which must carry an agent's (`BY_AGENT`)."""
+    found = entity.attributes.itemByName(ATTRIBUTES, MADE)
+    if found is not None and not found.deleteMe():
+        raise RuntimeError("Fusion did not take the mark off")
+
+
+def made_by(entity):
+    """Who made a setup or an operation, as `look` says it: "person" where it carries no mark,
+    "agent" where an agent marked it (`BY_AGENT`), else "kit"."""
+    value = attribute(entity, MADE)
+    return "person" if value is None else "agent" if value == BY_AGENT else "kit"
 
 
 def copy_of(bodies, source):
@@ -427,3 +500,146 @@ def all_or_nothing(apply, before, expressions=None):
         except Exception as e:
             why += f"; putting it back failed too: {e}"
     return why
+
+
+WCS_MODE = "wcs_orientation_mode"
+
+
+def parameter(setup, name):
+    """The setup's parameter `name`, or None where this Fusion has none or will not answer."""
+    try:
+        return setup.parameters.itemByName(name)
+    except Exception:
+        return None
+
+
+def selected(selection, path):
+    """The paths (`path`, as `look` prints them) of what a selection parameter selects."""
+    return [path(entity) for entity in list(selection.value.value)]
+
+
+def setup_stock(setup, path):
+    """A setup's stock as `look` lists it: `{mode, body}`, `mode` the bare value of `STOCK_MODE`
+    and `body` the path of the solid it selects where `mode` is "solid" (a list where it selects
+    several), else None; None where the setup has no `STOCK_MODE` or Fusion will not read it."""
+    mode = parameter(setup, STOCK_MODE)
+    try:
+        mode = assembly.bare_value(mode.expression) if mode is not None else None
+    except Exception:
+        mode = None
+    if mode is None:
+        return None
+    body = None
+    solid = parameter(setup, STOCK_SOLID) if mode == "solid" else None
+    if solid is not None:
+        try:
+            paths = selected(solid, path)
+        except Exception:
+            paths = []
+        body = paths[0] if len(paths) == 1 else paths or None
+    return {"mode": mode, "body": body}
+
+
+# What `look` lists for a fixture, or fixtures, Fusion selects but will not say what they are.
+UNREAD = "?"
+
+
+def setup_fixtures(setup, path):
+    """The paths of the fixtures a setup selects (`FIXTURE_SELECTION`) where `FIXTURE_ON` is on,
+    else []; None only where it has either parameter not. One whose path cannot be read is
+    `UNREAD`, and so is the whole selection where Fusion will not read it: a fixture not named
+    still warns (`workholding`)."""
+    on, selection = parameter(setup, FIXTURE_ON), parameter(setup, FIXTURE_SELECTION)
+    if on is None or selection is None:
+        return None
+
+    def named(entity):
+        try:
+            return path(entity)
+        except Exception:
+            return UNREAD
+
+    try:
+        return [named(entity) for entity in list(selection.value.value)] if on.value.value else []
+    except Exception:
+        return [UNREAD]
+
+
+def setup_facts(setup, frame_of, path):
+    """A CAM setup as `loader.look` lists it: `{name, operations, wcsMode, madeBy, kitOperations,
+    ownOperations, direction, frame, stock, fixtures, suppressed}`. `madeBy` is `made_by`'s
+    ("person", "kit" or "agent"); the operations are counted at any depth
+    (`all_operations`), those with the mark and those without. `frame` is `frame_of(setup)`
+    (`fusion.setup_frame`) and `direction` its z axis, both rounded; both None, with why in
+    `frameNote`, where Fusion will not read it (a WCS set by model orientation may read unflipped:
+    `wcsMode` says which it is). `stock` and `fixtures` are `setup_stock`'s and
+    `setup_fixtures`'s, paths given by `path`."""
+    ops = all_operations(setup)
+    kit = sum(1 for op in ops if is_made(op))
+    mode = parameter(setup, WCS_MODE)
+    row = {"name": setup.name, "operations": len(ops),
+           "wcsMode": assembly.bare_value(mode.expression) if mode is not None else None,
+           "madeBy": made_by(setup), "kitOperations": kit, "ownOperations": len(ops) - kit}
+    note = None
+    try:
+        frame = {k: [round(c, 6) for c in v] for k, v in frame_of(setup).items()}
+        row.update(direction=frame["z_axis"], frame=frame)
+    except Exception as e:
+        row.update(direction=None, frame=None)
+        note = f"Fusion did not read this setup's WCS: {one_line(e)}"
+    row.update(stock=setup_stock(setup, path), fixtures=setup_fixtures(setup, path),
+               suppressed=getattr(setup, "isSuppressed", None))
+    if note:
+        row["frameNote"] = note
+    return row
+
+
+def all_setup_facts(setups, frame_of, path):
+    """`setup_facts` of each of `setups`, one that raises listed as `{name, error}` (its name "?"
+    where that cannot be read either), so the rest are still reported."""
+    rows = []
+    for setup in setups:
+        try:
+            rows.append(setup_facts(setup, frame_of, path))
+        except Exception as e:
+            try:
+                name = setup.name
+            except Exception:
+                name = UNREAD
+            rows.append({"name": name, "error": one_line(e)})
+    return rows
+
+
+def one_line(e):
+    """An exception in one line."""
+    return " ".join((str(e) or type(e).__name__).split())
+
+
+def cam_note(rows):
+    """What `look` says of the person's own setups among `setup_facts` rows, as a fact; None where
+    there are none."""
+    own = [r for r in rows if r.get("madeBy") == "person"]
+    if not own:
+        return None
+    held = [r["name"] for r in own if r.get("fixtures")]
+    count = len(own)
+    fixtures = (f"{len(held)} {'has' if len(held) == 1 else 'have'} fixtures ({', '.join(held)})" if held
+                else "none has fixtures selected")
+    return (f"{count} setup{'s' if count > 1 else ''} here {'are' if count > 1 else 'is'} the person's own "
+            f"({', '.join(r['name'] for r in own)}); {fixtures}. A load deletes or changes none of them unless its "
+            "setups name it, and removes from them only operations the kit made.")
+
+
+def workholding(rows):
+    """A load's `workholding`, from the document's `setup_facts` rows after it: Toolpath did not
+    consider the fixtures selected in any setup, nor the workholding of the person's own setups;
+    None where there are neither."""
+    held = [r["name"] for r in rows if r.get("fixtures")]
+    own = [r["name"] for r in rows if r.get("madeBy") == "person"]
+    if not held and not own:
+        return None
+    what = (f"the fixtures selected in {', '.join(held)}" if held
+            else f"any workholding of the person's own setups ({', '.join(own)})")
+    return {"consideredByToolpath": False, "setupsWithFixtures": held, "personSetups": own,
+            "note": f"Toolpath planned this without {what}: it plans with its own synthetic vise, a vacuum "
+                    "table or nothing, so the plan does not check clearance from them."}
