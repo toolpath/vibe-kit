@@ -69,6 +69,7 @@ python3 <kit>/verify_report.py out/part/run-1 [--part-json PATH] [--mesh PATH]
 ```sh
 python3 <kit>/fusion_run.py which                                  # the Fusion server the kit finds
 python3 <kit>/fusion_run.py look [--out FILE]
+python3 <kit>/fusion_run.py mark [--unmark] [--setup NAME ...] [--operation SETUP OP ...]   # what the agent made, as the kit's
 python3 <kit>/fusion_run.py export-step part.step [--part PATH]
 python3 <kit>/fusion_run.py library NAME --out lib.json
 python3 <kit>/fusion_run.py load out/part/run-1 [--name N] [--part P] [--local-copy [C]] [--setups F]
@@ -81,7 +82,22 @@ python3 <kit>/fusion_run.py script some_script.py [--read-only]
 
 Each `fusion_run.py` command prints JSON on stdout (`generate` a line per setup, then one) and
 `{"error": ...}` with a non-zero exit on failure; progress goes to stderr. `look`, `export-step`,
-`library` and the waiting commands take `--timeout` (600 s), `load` too (900 s).
+`library`, `mark` and the waiting commands take `--timeout` (600 s), `load` too (900 s).
+
+`look` lists each CAM setup as `stated.setup_facts` reads it: `name`, `operations`, `wcsMode`,
+`madeBy` (`stated.made_by`: `"person"` with no `Toolpath`/`made` attribute, `"agent"` where it is
+`"agent"`, else `"kit"`), `kitOperations` and `ownOperations`, `direction` and `frame`
+(`fusion.setup_frame`; None with a `frameNote` where Fusion will not read it), `stock` (`{mode,
+body}`), `fixtures` (paths, `"?"` for one that cannot be named, `[]` when off) and `suppressed`; a
+setup that raises is `{name, error}` (`stated.all_setup_facts`); and a `camNote` on the person's own
+setups (`stated.cam_note`). `mark` (`loader.mark_made`) sets that attribute to `"agent"` on the
+setups and operations named, matched exactly (an import's carry `"import"`; `stated.is_made` takes
+either), so the next load replaces them, and lists as `goesWith` the unmarked operations in each
+setup marked; `mark --unmark` (`loader.unmark`) takes an agent's mark off and refuses a load's.
+Their result is written to a folder of its own under the system's temporary folder and removed
+after. A load's result carries `workholding` (`stated.workholding`) where, after it, any setup has
+fixtures selected or any of the person's own setups is there: Toolpath plans with no knowledge of
+them; where the setups cannot be read then, `workholdingNote` instead, and the load stands.
 
 Each command with a part or run appends `{command, started, seconds, ok}` to `out/<part>/timings.jsonl`,
 and each status `fusion_run.py` reads goes to `run-N/fusion/status-history.jsonl` (`engine/journal.py`);
@@ -167,6 +183,9 @@ Each of these is defined once; everything else uses it.
   shows it, also into a moved component (`Occurrence.transform2` on a nested occurrence), with its
   mark found again through the copy's occurrence.
 - A stated `wcs` on a setup the load makes.
+- `look` reading `job_fixture` and `job_stockSolid` selections back as paths (occurrences and
+  bodies through `path_of`), and `setup_frame` on a person's setup in each WCS mode (by axes, by a
+  coordinate system, by model orientation with and without a flip).
 - The thinned chat rules (`chat_core.PANEL_RULES`, pointing at skill sections) in a real turn.
 - That Claude Code fills `${CLAUDE_PLUGIN_ROOT}` in `.mcp.json` when it starts the plugin's
   `fusion` server.

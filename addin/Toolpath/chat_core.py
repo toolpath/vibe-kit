@@ -98,6 +98,11 @@ or `generate` to go setup by setup. What `check` prints: section "After generati
 load, <run dir>/fusion/progress.json) before anything else, and ask the person about an open \
 dialog only when Fusion is idle and still not answering (section "Rules that keep Fusion alive").
 - Gouges and uncut surface: {kit_root}/skills/toolpath-verify/SKILL.md.
+- A document that already has setups or fixtures, and marking what you make so a later load \
+replaces it: section "A document that already has setups or workholding" of the Fusion skill. Two \
+statements there are required: when a load's result has `workholding` or `look` shows a setup with \
+`fixtures`, that the person's workholding was not considered by Toolpath and clearance from it is \
+unchecked; and before a load that will replace setups, which ones (`madeBy` "kit" or "agent").
 
 Working directly in Fusion: when the person asks for something Toolpath's planner does not produce \
 (operations or strategies of their own choosing, another tool, changed parameters, another order), \

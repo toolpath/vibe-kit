@@ -16,6 +16,11 @@
 - The agent may create and change Fusion operations directly, in place, and checks its own work.
 - Plan summaries list long runs of back-to-back actions with one tool (`sameToolRuns`).
 - The Toolpath Chat add-in for Fusion, as a preview (see the README).
+- A document that already has setups or workholding: `look` says whose each setup is (`madeBy`),
+  which way it faces, its stock and its fixtures, with a `camNote` on the person's own; a load's
+  result carries `workholding` saying Toolpath did not consider them; and `fusion_run.py mark`
+  (`loader.mark_made`) marks setups and operations the agent made so the next load replaces them,
+  listing what goes with them; `mark --unmark` takes an agent's mark off.
 
 ### Changed
 
