@@ -221,6 +221,13 @@ class Marks(unittest.TestCase):
             self.assertFalse(stated.mark(op))
             self.assertFalse(stated.is_made(op))
 
+    def test_an_agents_mark_is_the_kits_too(self):
+        op = Operation("agent drill")
+        self.assertTrue(stated.mark(op, stated.BY_AGENT))
+        self.assertTrue(stated.is_made(op))
+        self.assertEqual(stated.attribute(op, stated.MADE), "agent")
+        self.assertEqual(stated.attribute(Operation("1 Face", made=True), stated.MADE), "import")
+
     def test_operations_left_unmarked_are_counted(self):
         summary = [{"passes": [{"operations": [{"name": "a"}, {"name": "b", "unmarked": True}]},
                                {"operations": [{"name": "c", "unmarked": True}]}]}]
@@ -290,6 +297,142 @@ class Stock(unittest.TestCase):
     def test_a_fusion_without_the_parameters_sets_nothing(self):
         setup, _ = setup_with(job_stockMode=Parameter(expression="'default'"))
         self.assertIn("no parameter job_stockSolid", stated.choose_stock(setup, "Stock:1"))
+
+
+def cam_setup(name, ops=(), made=False, **params):
+    """A setup as `look` reads it: its operations, the kit's mark where `made`, and `params`."""
+    return SimpleNamespace(name=name, attributes=Attributes(**({stated.MADE: "import"} if made else {})),
+                           allOperations=Items(ops), parameters=SimpleNamespace(itemByName=params.get),
+                           isSuppressed=False)
+
+
+def path(entity):
+    return f"{entity}:1"
+
+
+def frame_of(setup):
+    return {"origin": [0.0, 0.0, 20.0000004], "x_axis": [1.0, 0.0, 0.0], "z_axis": [0.0, 0.0, 1.0]}
+
+
+class MarkTargets(unittest.TestCase):
+    def setUp(self):
+        self.ops = [Operation("1 Face", made=True), Operation("My drill")]
+        self.setups = [cam_setup("Op1", self.ops), cam_setup("Op2"), cam_setup("Twin"), cam_setup("Twin")]
+
+    def test_named_setups_and_operations_are_resolved(self):
+        out = stated.mark_targets(self.setups, ["Op2"], [["Op1", "My drill"]])
+        self.assertEqual(out, [("setups", "Op2", self.setups[1]), ("operations", ["Op1", "My drill"], self.ops[1])])
+
+    def test_every_unknown_or_ambiguous_name_is_refused_at_once(self):
+        with self.assertRaises(ValueError) as caught:
+            stated.mark_targets(self.setups, ["Op7", "Twin"], [["Op1", "Drill"], ["Op1"]])
+        why = str(caught.exception)
+        self.assertTrue(why.startswith("nothing was marked: "))
+        self.assertIn("no setups named 'Op7' (setups: Op1, Op2, Twin, Twin)", why)
+        self.assertIn("2 setups named 'Twin'", why)
+        self.assertIn("no operations named 'Drill' in setup 'Op1' (operations: 1 Face, My drill)", why)
+        self.assertIn("operations[1] is not [setup name, operation name]", why)
+
+    def test_nothing_named_or_not_a_list_is_refused(self):
+        for names, pairs in ((None, None), ([], []), ("Op1", None)):
+            with self.assertRaises(ValueError):
+                stated.mark_targets(self.setups, names, pairs)
+
+    def test_names_are_matched_exactly_as_fusion_has_them(self):
+        spaced = cam_setup(" Op1/a ", [Operation(" drill ")])
+        out = stated.mark_targets(self.setups + [spaced], [" Op1/a "], [[" Op1/a ", " drill "]])
+        self.assertEqual([said for _, said, _ in out], [" Op1/a ", [" Op1/a ", " drill "]])
+        with self.assertRaisesRegex(ValueError, "^nothing was unmarked: no setups named 'Op1/a'"):
+            stated.mark_targets(self.setups + [spaced], ["Op1/a"], None, doing="unmark")
+
+    def test_who_made_it_and_an_agents_mark_taken_off(self):
+        agent = Operation("agent drill")
+        stated.mark(agent, stated.BY_AGENT)
+        made = [stated.made_by(e) for e in (Operation("mine"), Operation("1 Face", made=True), agent)]
+        self.assertEqual(made, ["person", "kit", "agent"])
+        odd = SimpleNamespace(attributes=Attributes(made="other"))
+        self.assertEqual(stated.made_by(odd), "kit")
+        stated.unmark(agent)
+        self.assertEqual(stated.made_by(agent), "person")
+
+
+class SetupFacts(unittest.TestCase):
+    def test_a_persons_setup_with_fixtures_and_solid_stock(self):
+        setup = cam_setup("Op1", [Operation("1 Face", made=True), Operation("my contour")],
+                          wcs_orientation_mode=Parameter(expression="'axesZX'"),
+                          job_stockMode=Parameter(expression="'solid'"), job_stockSolid=Parameter(["Stock"]),
+                          job_fixtureGroup=Parameter(True), job_fixture=Parameter(["Vise", "Jaw"]))
+        self.assertEqual(stated.setup_facts(setup, frame_of, path), {
+            "name": "Op1", "operations": 2, "wcsMode": "axesZX", "madeBy": "person", "kitOperations": 1,
+            "ownOperations": 1, "direction": [0.0, 0.0, 1.0],
+            "frame": {"origin": [0.0, 0.0, 20.0], "x_axis": [1.0, 0.0, 0.0], "z_axis": [0.0, 0.0, 1.0]},
+            "stock": {"mode": "solid", "body": "Stock:1"}, "fixtures": ["Vise:1", "Jaw:1"], "suppressed": False})
+
+    def test_what_fusion_will_not_read_is_none_and_fixtures_off_are_none_selected(self):
+        def no_frame(setup):
+            raise RuntimeError("3 : no WCS")
+        setup = cam_setup("1 +Z", made=True, job_stockMode=Parameter(expression="'default'"),
+                          job_fixtureGroup=Parameter(False), job_fixture=Parameter(["Vise"]))
+        row = stated.setup_facts(setup, no_frame, path)
+        self.assertEqual((row["madeBy"], row["wcsMode"], row["direction"], row["frame"], row["frameNote"]),
+                         ("kit", None, None, None, "Fusion did not read this setup's WCS: 3 : no WCS"))
+        self.assertEqual((row["stock"], row["fixtures"]), ({"mode": "default", "body": None}, []))
+        bare = stated.setup_facts(cam_setup("Op2"), frame_of, path)
+        self.assertEqual((bare["stock"], bare["fixtures"]), (None, None))
+        several = cam_setup("Op3", job_stockMode=Parameter(expression="'solid'"), job_stockSolid=Parameter(["A", "B"]))
+        self.assertEqual(stated.setup_stock(several, path), {"mode": "solid", "body": ["A:1", "B:1"]})
+
+    def test_a_fixture_whose_path_cannot_be_read_is_a_question_mark_and_still_warns(self):
+        def some(entity):
+            if entity == "Ghost":
+                raise RuntimeError("3 : no path")
+            return path(entity)
+        setup = cam_setup("Op1", job_fixtureGroup=Parameter(True), job_fixture=Parameter(["Vise", "Ghost"]))
+        self.assertEqual(stated.setup_fixtures(setup, some), ["Vise:1", "?"])
+        unread = cam_setup("Op2", job_fixtureGroup=Parameter(True), job_fixture=Parameter(None))
+        self.assertEqual(stated.setup_fixtures(unread, some), ["?"])
+        held = stated.workholding([{"name": "Op2", "madeBy": "kit", "fixtures": ["?"]}])
+        self.assertEqual(held["setupsWithFixtures"], ["Op2"])
+
+    def test_a_setup_that_raises_is_listed_with_its_error_and_the_rest_are_read(self):
+        class Broken:
+            name = "Op1"
+            attributes = Attributes()
+
+            @property
+            def allOperations(self):
+                raise RuntimeError("3 : InternalValidationError\n  at line 2")
+        rows = stated.all_setup_facts([Broken(), cam_setup("Op2")], frame_of, path)
+        self.assertEqual(rows[0], {"name": "Op1", "error": "3 : InternalValidationError at line 2"})
+        self.assertEqual((rows[1]["name"], rows[1]["madeBy"]), ("Op2", "person"))
+        self.assertIsNone(stated.cam_note(rows[:1]))
+        self.assertIsNone(stated.workholding(rows[:1]))
+
+    def rows(self):
+        return [{"name": "Op1", "madeBy": "person", "fixtures": ["Vise:1"]},
+                {"name": "Op2", "madeBy": "person", "fixtures": []},
+                {"name": "1 +Z", "madeBy": "kit", "fixtures": ["Clamp:1"]},
+                {"name": "Agent rough", "madeBy": "agent", "fixtures": []}]
+
+    def test_the_cam_note_names_the_persons_setups_and_their_fixtures(self):
+        self.assertEqual(stated.cam_note(self.rows()),
+                         "2 setups here are the person's own (Op1, Op2); 1 has fixtures (Op1). A load deletes or "
+                         "changes none of them unless its setups name it, and removes from them only operations "
+                         "the kit made.")
+        self.assertIn("1 setup here is the person's own (Op2); none has fixtures selected", stated.cam_note(self.rows()[1:]))
+        self.assertIsNone(stated.cam_note(self.rows()[2:]))  # a kit's or an agent's setup is not the person's
+
+    def test_workholding_says_toolpath_did_not_consider_it(self):
+        held = stated.workholding(self.rows())
+        self.assertEqual({k: v for k, v in held.items() if k != "note"},
+                         {"consideredByToolpath": False, "setupsWithFixtures": ["Op1", "1 +Z"],
+                          "personSetups": ["Op1", "Op2"]})
+        self.assertEqual(held["note"], "Toolpath planned this without the fixtures selected in Op1, 1 +Z: it plans "
+                                       "with its own synthetic vise, a vacuum table or nothing, so the plan does not "
+                                       "check clearance from them.")
+        self.assertIn("without any workholding of the person's own setups (Op2)",
+                      stated.workholding(self.rows()[1:2])["note"])
+        self.assertIsNone(stated.workholding([{"name": "1 +Z", "madeBy": "kit", "fixtures": []}]))
 
 
 class SetupRows(unittest.TestCase):

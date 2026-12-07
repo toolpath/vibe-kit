@@ -303,6 +303,40 @@ class Commands(Folder):
         self.assertEqual((value["tools"], value["library"]), (2, path))
         self.assertIn("engine/toolpath.py library " + path, value["next"])
 
+    def test_mark(self):
+        calls = []
+
+        def loader(name, args, kwargs):
+            calls.append((name, args, kwargs))
+            write(args[0], {"marked": {"setups": kwargs["setups"], "operations": kwargs["operations"]},
+                            "document": "d"})
+        code, value = self.cli(["mark", "--setup", " Agent rough", "--setup", "Op3", "--operation", "1 +Z/a", "Bore 1/4 in"],
+                               FakeFusion(loader))
+        self.assertEqual((code, value["marked"]), (0, {"setups": [" Agent rough", "Op3"],
+                                                       "operations": [["1 +Z/a", "Bore 1/4 in"]]}))
+        [(name, [result], kwargs)] = calls
+        self.assertEqual(name, "mark_made")
+        self.assertFalse(os.path.exists(os.path.dirname(result)))  # its own folder, removed after
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            self.cli(["mark", "--operation", "Bore"], FakeFusion(loader))
+        self.assertEqual(self.cli(["mark"], FakeFusion(loader))[0], 1)
+        self.assertEqual(len(calls), 1)
+
+    def test_unmark(self):
+        calls = []
+
+        def loader(name, args, kwargs):
+            calls.append((name, kwargs))
+            write(args[0], {"unmarked": {"setups": kwargs["setups"], "operations": []}, "document": "d"})
+        code, value = self.cli(["mark", "--unmark", "--setup", "Agent rough"], FakeFusion(loader))
+        self.assertEqual((code, calls), (0, [("unmark", {"setups": ["Agent rough"], "operations": None})]))
+
+    def test_a_mark_refused_is_an_error(self):
+        def loader(name, args, kwargs):
+            write(args[0], {"error": "nothing was marked: no setups named 'Op7'"})
+        self.assertEqual(self.cli(["mark", "--setup", "Op7"], FakeFusion(loader)),
+                         (1, {"error": "nothing was marked: no setups named 'Op7'"}))
+
     def test_a_loader_error_is_an_error(self):
         def loader(name, args, kwargs):
             write(args[-1], {"error": "Name the part.", "choices": ["Part:1/Rail_Bottom"]})
@@ -522,6 +556,12 @@ class LoadCommand(Folder):
         # the protected one counts, as `check` counts it; the suppressed one and the note do not
         self.assertEqual((value["summary"][0]["operations"], value["summary"][0]["notes"]), (2, 1))
         self.assertEqual(value["removedOwn"], removed)
+
+    def test_the_workholding_fact_is_printed(self):
+        held = {"consideredByToolpath": False, "setupsWithFixtures": ["Op1"], "personSetups": ["Op1"], "note": "n"}
+        code, value = self.cli(["load", self.run], self.fusion({"document": "d", "summary": SUMMARY,
+                                                                "workholding": held}))
+        self.assertEqual((code, value["workholding"]), (0, held))
 
     def test_frame_notes_are_printed_and_an_error_exits_non_zero(self):
         rows = [{"name": "2 −Z", "made": True, "frameNote": "setup '2 −Z': Fusion reads its WCS as ..."},

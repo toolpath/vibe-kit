@@ -39,6 +39,12 @@ script that ran in a chat session (Fusion 2706, document in mm). Anything else i
    from an operation still carries a preset is **unverified**.
 7. Start generation and return (below). Never wait in the script.
 
+What a script creates carries no mark of the kit's, so a later load of a plan treats it as the
+person's and leaves it beside the new plan. `python3 <kit>/fusion_run.py mark --setup NAME` or
+`--operation SETUP OP` marks setups and operations, and the next load replaces them; a marked
+setup goes whole, with every operation in it (`mark` lists those without the mark as
+`goesWith`). `mark --unmark` takes an agent's mark off again.
+
 Expressions: lengths with their unit (`'0.1 mm'`); booleans `'true'`/`'false'`; choices quoted
 inside the string (`"'from stock top'"`); formulas over other parameters (`'tool_diameter * 0.4'`;
 Fusion separates function arguments with `;`: `'Math.min(tool_fluteLength * 0.75; tool_diameter * 2.5)'`).
@@ -219,10 +225,12 @@ returns `None` from `itemByName` (the importer checks this before setting option
 - A reload removes what you added to a setup the kit made: loading the plan again deletes the
   setups earlier loads made, whole, with any operation you added there (the load's result lists
   them under `removedOwn`). Operations you add to the person's own setups stay through a load into
-  them. A setup the kit made carries the attribute `Toolpath`/`made`.
-- Never delete a setup the person made (no `setup.attributes.itemByName('Toolpath', 'made')`), a
-  body, or an occurrence named `tp-rs geometry: …` or `tp-rs faces: …`: operations still select
-  that geometry and deleting it crashes Fusion.
+  them, unless they were marked (`mark`), which a load removes. A setup the kit made, or an agent
+  marked, carries the attribute `Toolpath`/`made` (valued `"import"` or `"agent"`).
+- Never delete a setup the person made (those `look` reports as `madeBy: "person"`: no
+  `setup.attributes.itemByName('Toolpath', 'made')`), a body, or an occurrence named
+  `tp-rs geometry: …` or `tp-rs faces: …`: operations still select that geometry and deleting it
+  crashes Fusion.
 - `setup.duplicate()` copies every operation and the setup's Toolpath `made` attribute, so the
   loader counts the copy as a setup it made (`stated.is_made`) and a later load may replace it. In the session, duplicating a
   187-operation setup and suppressing each copy ran past the 180 s call limit.
@@ -250,6 +258,8 @@ returns `None` from `itemByName` (the importer checks this before setting option
    (`op.tool.description`), and `topHeight_value`/`bottomHeight_value`; compare with the request.
 4. Done means: each new operation `hasToolpath` and `isToolpathValid`, `hasError` false, and every
    value reads as intended. Fix, regenerate, and read again until it does.
+5. What is marked (`fusion_run.py mark`, above) is replaced by the next load; what is not stays
+   beside the new plan as the person's. `look` lists marked setups as `madeBy: "agent"`.
 
 Messages seen and what fixed them:
 

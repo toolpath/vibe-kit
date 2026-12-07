@@ -27,7 +27,8 @@ class Attributes:
 
     def itemByName(self, group, name):
         value = self.values.get((group, name))
-        return None if value is None else SimpleNamespace(value=value)
+        return None if value is None else SimpleNamespace(
+            value=value, deleteMe=lambda: self.values.pop((group, name), None) is not None)
 
     def add(self, group, name, value):
         if self.refuse == "raise":
