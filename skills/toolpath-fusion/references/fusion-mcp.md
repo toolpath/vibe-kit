@@ -52,12 +52,18 @@ Without the plugin, register the helper for Claude Code with the kit's absolute 
 claude mcp add fusion --scope user -- python3 /abs/path/to/vibe-kit/fusion_mcp.py
 ```
 
-and for Codex, in its config: `mcp_servers.fusion.command = "python3"` and
-`mcp_servers.fusion.args = ["/abs/path/to/vibe-kit/fusion_mcp.py"]`. Registering a Fusion server by
-its address instead (`claude mcp add --transport http fusion http://127.0.0.1:27182/mcp`) gives
-that one server's own tools, with no finding of the others. A server registered from another
-directory, without `--scope user`, does not appear in the session. With no Fusion tool in the
-session, run a script with `python3 <kit>/fusion_run.py script FILE`.
+and for Codex, from a clone kept somewhere permanent
+(`git clone https://github.com/toolpath/vibe-kit.git`):
+
+```sh
+codex mcp add fusion -- python3 -B /abs/path/to/vibe-kit/fusion_mcp.py
+```
+
+Registering a Fusion server by its address instead
+(`claude mcp add --transport http fusion http://127.0.0.1:27182/mcp`) gives that one server's own
+tools, with no finding of the others. A server registered from another directory, without
+`--scope user`, does not appear in the session. With no Fusion tool in the session, run a script
+with `python3 <kit>/fusion_run.py script FILE`.
 
 ### Time limits
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased: first build for internal testers
+## Unreleased: first public build
 
 ### New
 
@@ -39,6 +39,5 @@
 
 - The chat add-in is not packaged: it runs from a clone.
 - A part moved since its STEP was exported is not refused; its toolpaths land in the wrong place.
-- Not yet run in a live Fusion session: the items listed under "What a live run must still
-  confirm" in [docs/development.md](docs/development.md), among them full loads through a CAM Kit
-  server and Fusion-Essentials, and copying a part from a linked design.
+- Not yet run in a live Fusion session: full loads through a CAM Kit server and Fusion-Essentials,
+  and copying a part from a linked design, among others.

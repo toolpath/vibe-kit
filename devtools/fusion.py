@@ -29,6 +29,8 @@
 
 Exit status is nonzero when the job raised, or a test failed. A checkout's session is in
 `.fusion-session`, or in `FUSION_SESSION` (`<pid>:<token>`), so each worktree holds its own.
+`FUSION_HOST` (the ssh login, `user@host`) and `FUSION_APPDATA` (the host user's
+`C:/Users/<user>/AppData/Roaming`) must be set.
 `bridge/TpBridge/bridge_core.py` states the protocol.
 """
 
@@ -42,8 +44,8 @@ import tempfile
 import time
 import uuid
 
-HOST = os.environ.get("FUSION_HOST", "user@host")
-APPDATA = os.environ.get("FUSION_APPDATA", "C:/Users/user/AppData/Roaming")
+HOST = os.environ.get("FUSION_HOST", "")
+APPDATA = os.environ.get("FUSION_APPDATA", "")
 BRIDGE = f"{APPDATA}/TpBridge"
 # Where Fusion keeps each user's data, its document recovery among it.
 FUSION_DATA = os.environ.get("FUSION_DATA", f"{os.path.dirname(APPDATA)}/Local/Autodesk/Autodesk Fusion 360")
@@ -94,6 +96,20 @@ class SessionError(Exception):
 
 class SessionDead(SessionError):
     pass
+
+
+def require_settings():
+    """Stop, naming what to set, when the host or its user's AppData folder is not given."""
+    missing = [
+        f"{name} (e.g. {name}={example})"
+        for name, value, example in (
+            ("FUSION_HOST", HOST, "user@host"),
+            ("FUSION_APPDATA", APPDATA, "C:/Users/<user>/AppData/Roaming"),
+        )
+        if not value
+    ]
+    if missing:
+        raise SessionError("set " + " and ".join(missing))
 
 
 def win(path):
@@ -615,6 +631,7 @@ def print_sessions():
 
 
 def main():
+    require_settings()
     cmd, args = sys.argv[1], sys.argv[2:]
     if cmd == "deploy":
         deploy()

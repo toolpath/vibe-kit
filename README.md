@@ -12,7 +12,7 @@ You set your agent up once. After that you just talk to it:
 >
 > Check it for gouges and anything left unmachined.
 
-This is an early version for internal testers, used so far with Claude Code on a Mac. Read
+This is an early version, used so far with Claude Code on a Mac. Read
 [What to expect](#what-to-expect) before relying on it. What changed in this version is in
 [CHANGELOG.md](CHANGELOG.md).
 
@@ -21,26 +21,17 @@ This is an early version for internal testers, used so far with Claude Code on a
 | | |
 | --- | --- |
 | Claude Code | [Claude Code](https://claude.com/claude-code) 2.1.275 or later is what this has been used with. [Codex](#codex-cli) and [other agents](#other-agents) are covered below. |
-| Access to this repository | It is private; see [Step 1](#step-1-install-the-kit). |
 | A Toolpath API key | From your organization's Toolpath Portal. Only an organization admin can create keys, and the key needs Core and Quoting access. API docs: <https://developers.toolpath.com> |
-| Python 3.9 or later | Planning, the Fusion commands and the check all run on it; your agent runs them, you don't. On a Mac, `python3` is there, but on a clean Mac the first `python3` asks to install the Command Line Tools: accept, or install Python another way. `python3` has to run from your project folder: with asdf or pyenv and no global version set it stops with "No version is set", so set one (`asdf set -u python <version>`, `pyenv global <version>`). The gouge check also needs three packages (numpy, scipy, trimesh): `pip install -r <kit>/requirements.txt`, where `<kit>` is the kit's folder. If they are missing, the check says so and prints that command. |
+| Python 3.9 or later | Planning, the Fusion commands and the check all run on it; your agent runs them, you don't. On a Mac, `python3` is there, but on a clean Mac the first `python3` asks to install the Command Line Tools: accept, or install Python another way. `python3` has to run from your project folder: with asdf or pyenv and no global version set it stops with "No version is set", so set one (`asdf set -u python <version>`, `pyenv global <version>`). The gouge check also needs three packages (numpy, scipy, trimesh): `pip install -r <kit>/requirements.txt`, where `<kit>` is the kit's folder: for a Claude Code plugin install, the plugin folder under `~/.claude/plugins/cache/vibe-kit/vibe-kit/` (one subfolder per installed version); for a clone, the clone. If they are missing, the check says so and prints that command. |
 | Autodesk Fusion | Only if you want plans loaded into Fusion. See [Step 3](#step-3-connect-fusion). |
 
 ## Step 1: Install the kit
 
-The repository is private, so the install needs your GitHub login. Once, in a terminal:
+In a terminal:
 
 ```sh
-gh auth login
-gh auth setup-git
-```
-
-`gh auth setup-git` lets `git`, which the install uses, reach private repositories with that login.
-
-Then, in a terminal:
-
-```sh
-claude plugin install vibe-kit --marketplace toolpath/vibe-kit
+claude plugin marketplace add toolpath/vibe-kit
+claude plugin install vibe-kit@vibe-kit
 ```
 
 Or, inside Claude Code:
@@ -49,6 +40,8 @@ Or, inside Claude Code:
 /plugin marketplace add toolpath/vibe-kit
 /plugin install vibe-kit@vibe-kit
 ```
+
+After installing from inside a running session, run `/reload-plugins` or start a new session.
 
 That is the whole install. It adds three skills, available in every project, and the `fusion`
 connection described in Step 3:
@@ -65,7 +58,15 @@ need to call the skills by name; the agent picks the right one from what you ask
 To get the latest version later:
 
 ```sh
+claude plugin marketplace update vibe-kit
 claude plugin update vibe-kit@vibe-kit
+```
+
+To remove it:
+
+```sh
+claude plugin uninstall vibe-kit@vibe-kit
+claude plugin marketplace remove vibe-kit
 ```
 
 ## Step 2: Give your agent your API key
@@ -221,7 +222,7 @@ Know before you rely on it:
 | What you see | What to do |
 | --- | --- |
 | The agent says there is no API key | Set `TOOLPATH_API_KEY` in the terminal and start the agent again. |
-| The install cannot reach the repository | Run `gh auth login`, then `gh auth setup-git`, and try again. |
+| `/mcp` in Claude Code shows `fusion` as failed | In the folder you started Claude Code from, run `python3 --version`. If that fails, fix Python as [What you need](#what-you-need) describes, then reconnect with `/mcp` or restart Claude Code. The helper needs only Python itself and starts whether Fusion is running or not, so a failure to start is Python. |
 | "No Fusion connection found" | Open Fusion and turn on one of the servers in Step 3. Ask "Which Fusion server did the kit find?" to check. |
 | "Fusion-Essentials is running but its script tool is off" | In Fusion-Essentials settings > MCP Server, turn on "Allow AI scripts (unsafe)", then Stop and Run the add-in. |
 | The agent's Fusion steps hang or time out | Look at Fusion: dismiss any dialog. Then tell the agent to continue. A step that timed out may still finish in Fusion; the agent reads its result file. |
@@ -230,8 +231,8 @@ Know before you rely on it:
 
 ## Codex CLI
 
-The same plugin installs in Codex CLI (0.167 or later). This is less tested: it has been installed
-and its skills listed; a full session has not been run.
+The same plugin installs in Codex CLI (0.167 or later). This is less tested: it has been installed,
+its skills listed and its `fusion` tools reached from a session; a full session has not been run.
 
 ```sh
 codex plugin marketplace add toolpath/vibe-kit && codex plugin add vibe-kit@vibe-kit
@@ -243,9 +244,11 @@ The skills are listed as `vibe-kit:toolpath-plan` and so on. Two things to know:
   sandbox blocks by default. Allow network access: `sandbox_workspace_write.network_access = true`
   in Codex's config, or `-c sandbox_workspace_write.network_access=true` on the command line.
 - Have Codex work in your project folder, so results land there.
-- Whether Codex starts the plugin's `fusion` helper has not been checked. If Codex has no `fusion`
-  tools, add the helper to Codex's config: `mcp_servers.fusion.command = "python3"` and
-  `mcp_servers.fusion.args = ["<kit>/fusion_mcp.py"]`, with the kit's absolute path.
+- Codex starts the plugin's `fusion` helper with `python3`, from the plugin's own folder. If Codex
+  has no `fusion` tools, check that `python3 --version` works outside your project folder too. Failing
+  that, clone this repository somewhere permanent
+  (`git clone https://github.com/toolpath/vibe-kit.git`) and add the helper from the clone:
+  `codex mcp add fusion -- python3 -B /absolute/path/to/vibe-kit/fusion_mcp.py`.
 
 To get the latest version later:
 
@@ -298,6 +301,7 @@ Each agent needs its own program and login:
 > **Remove**. Fusion's Remove deletes the folder's files, which for an add-in added from your clone
 > means files in the clone.
 
-## Working on the kit itself
+## License
 
-See [`docs/development.md`](docs/development.md).
+MIT; see [`LICENSE`](LICENSE). The fonts bundled in `addin/Toolpath/palette/fonts` are under the
+SIL Open Font License, whose text sits beside them.

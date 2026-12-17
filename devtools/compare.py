@@ -241,6 +241,7 @@ def fmt(s):
 
 
 def main():
+    fusion.require_settings()
     job = plan.Plan(sys.argv[1])
     if not job.is_calculated:
         sys.exit("this job was only planned: it holds no toolpaths to compare with")
