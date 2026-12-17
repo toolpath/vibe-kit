@@ -1,5 +1,6 @@
 {
   "name": "vibe-kit",
   "description": "Plan a part with Toolpath, load the plan into Autodesk Fusion, and check the result",
-  "author": { "name": "Toolpath" }
+  "author": { "name": "Toolpath" },
+  "license": "MIT"
 }

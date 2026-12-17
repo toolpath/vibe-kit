@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "fusion": { "command": "python3", "args": ["-B", "fusion_mcp.py"], "cwd": "." }
+  }
+}
