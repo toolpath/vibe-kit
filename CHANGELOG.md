@@ -29,6 +29,8 @@
   server is running, in place of a fixed address.
 - The gouge check runs as `python3 <kit>/verify_report.py out/<part>/run-N`, from your project.
 - Operation counts in summaries leave out notes, suppressed operations and protected operations.
+- The agent no longer warns about token usage while planning. When asked, it answers from the rules
+  now in `skills/toolpath-plan/references/api-notes.md`: what uses a token and what does not.
 
 ### Fixed
 

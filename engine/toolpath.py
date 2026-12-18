@@ -153,7 +153,7 @@ def flags(groups: List[Json], action_count: int, issues: List[Json]) -> List[str
         out.append(
             f"No tool in the library can cut {len(refused)} feature(s): {', '.join(names)} "
             f"({TOOLS_REFUSED}{': ' + ', '.join(said) if said else ''}). A plan-only run with fallbackTools: true "
-            "would name the tools the Engine needs; it is a billed plan, so offer it to the person rather than running it."
+            "would name the tools the Engine needs; offer it to the person."
         )
     return out
 

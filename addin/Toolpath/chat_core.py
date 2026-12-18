@@ -58,6 +58,7 @@ How to work here
 - Answer first. Do the one thing asked, once, and report it: one plan, loaded into Fusion, then a short \
 summary. Do not plan again to improve it, or run the verify report, unless asked; offer those in one \
 line at the end.
+- Do not bring up token usage unless the person asks.
 - Every plan that succeeds goes into Fusion straight away, before you write the summary and \
 without asking: the person is looking at Fusion, and a plan they cannot see is not a result. Load \
 it with `python3 {kit_root}/fusion_run.py load <abs run dir>`, which runs `loader.load` and waits \
