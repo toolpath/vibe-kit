@@ -21,7 +21,7 @@ This is an early version, used so far with Claude Code on a Mac. Read
 | | |
 | --- | --- |
 | Claude Code | [Claude Code](https://claude.com/claude-code) 2.1.275 or later is what this has been used with. [Codex](#codex-cli) and [other agents](#other-agents) are covered below. |
-| A Toolpath API key | From your organization's Toolpath Portal. Only an organization admin can create keys, and the key needs Core and Quoting access. API docs: <https://developers.toolpath.com> |
+| A Toolpath API key | From your organization's Toolpath Portal. Only an organization admin can create keys, and the key needs Core, DFM and Quoting access. API docs: <https://developers.toolpath.com> |
 | Python 3.9 or later | Planning, the Fusion commands and the check all run on it; your agent runs them, you don't. On a Mac, `python3` is there, but on a clean Mac the first `python3` asks to install the Command Line Tools: accept, or install Python another way. `python3` has to run from your project folder: with asdf or pyenv and no global version set it stops with "No version is set", so set one (`asdf set -u python <version>`, `pyenv global <version>`). The gouge check also needs three packages (numpy, scipy, trimesh): `pip install -r <kit>/requirements.txt`, where `<kit>` is the kit's folder: for a Claude Code plugin install, the plugin folder under `~/.claude/plugins/cache/vibe-kit/vibe-kit/` (one subfolder per installed version); for a clone, the clone. If they are missing, the check says so and prints that command. |
 | Autodesk Fusion | Only if you want plans loaded into Fusion. See [Step 3](#step-3-connect-fusion). |
 
@@ -127,7 +127,9 @@ Results go under `out/` there.
 > Plan ~/parts/bracket.step with Toolpath and summarize it.
 
 The agent uploads the part, has Toolpath analyze and plan it, and reports the setups, tools,
-machining time, and anything the plan leaves unmachined. Each plan is a billed API call.
+machining time, and anything the plan leaves unmachined. Planning a part uses one of your
+organization's Toolpath DFM tokens, and that token also covers planning the same part again (up to
+20 calls on it within 7 days). The Usage page of the Toolpath Portal shows where you stand.
 
 If the part is open in Fusion and you have no STEP file, ask it to plan the part that is open: it
 exports one from Fusion first.

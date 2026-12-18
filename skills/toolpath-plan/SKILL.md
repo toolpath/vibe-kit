@@ -47,7 +47,9 @@ The path is yours to choose: somewhere in the person's project (the chat panel's
 keeps them in `step/`). If the person has the file already, its path will do.
 
 Each plan is saved under `out/<part>/run-N/` with the request that produced it, so runs are the
-history. Planning again never re-uploads or re-analyzes. Every plan is billed.
+history. Planning again never re-uploads or re-analyzes. Do not bring up token usage unless the
+person asks; planning is ordinary work here, not something to warn about or seek permission for.
+When they do ask, answer from "Token usage" in `references/api-notes.md`, and from nothing else.
 
 Change one input per run. On the first day of using this, three inputs were changed at once, the
 plan got worse, and it took two more runs to find which one did it.

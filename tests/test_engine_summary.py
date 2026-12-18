@@ -143,8 +143,7 @@ class BeforeLoading(unittest.TestCase):
         [flag] = self.summary(plan=dict(PLAN, issues=[*PLAN["issues"], refused]))["flags"]
         self.assertEqual(flag, "No tool in the library can cut 2 feature(s): through_hole -Z, wall +X "
                                "(ToolsRefused: DiameterTooSmall). A plan-only run with fallbackTools: true would name "
-                               "the tools the Engine needs; it is a billed plan, so offer it to the person rather than "
-                               "running it.")
+                               "the tools the Engine needs; offer it to the person.")
         [flag] = self.summary(plan=dict(PLAN, issues=[refused]))["flags"]
         self.assertIn("(ToolsRefused). A plan-only run", flag)
 

@@ -10,7 +10,29 @@ trust the API's own `/v1/openapi.json` and update this file.
 - Results expire: retention is 15 days, and download URLs last about 15 minutes. The runner saves
   everything at once for that reason.
 - The rate limit is 100 requests per minute per key by default.
-- Metered calls: analysis, feature datasheets, plans and toolpaths. Each re-plan is billed.
+
+## Token usage
+
+For when the person asks; do not raise it yourself. Toolpath counts usage in tokens of two kinds,
+DFM and Quoting, against the organization's plan. Read from the Engine API's code on 2026-12-18; the
+counts below are its settings then and may change.
+
+- **Uses a DFM token:** analyzing a part, changing its features, measuring feature datasheets, and
+  planning.
+- **Uses a Quoting token:** calculating toolpaths.
+- **Uses no token:** uploading a file or part, reading or downloading any result, listing, waiting
+  on a job, and anything to do with tool libraries or holders.
+- **One token covers a part for a while.** After a part's first DFM token, the next 19 DFM calls on
+  that part within 7 days use no further token; planning it again with other inputs is among them.
+  After its first Quoting token, the next 4 toolpath calculations on it within 7 days use none. Once
+  the count or the 7 days run out, the next call uses a token and covers the part afresh.
+- **Cover follows the part, not the file.** Uploading the same STEP again makes a new part, which
+  uses its own tokens. Planning again through the runner stays on the part already uploaded.
+- **Nothing done, nothing used.** A request refused before its job starts, and a job that fails, use
+  no token. Sending a request again with the same Idempotency-Key, as the runner does on a retry,
+  uses none.
+- **How much is used or left** is on the Usage page of the Toolpath Portal. The API does not report
+  it, so never state a count, a balance or a price; point the person there.
 
 ## What a plan does and does not tell you
 
