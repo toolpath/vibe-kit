@@ -74,8 +74,9 @@ report (`python3 {kit_root}/verify_report.py <run dir>`: gouges and uncut surfac
 the document the person has open: it replaces the setups earlier loads made and leaves the \
 person's own setups alone. The plans you do not load are one that failed, and one made with \
 `--plan-only` ("do not load toolpaths yet"): load only after `toolpaths` when the person says to go ahead.
-- A plan summary says: holds or setups with their directions, machining time plus tool changes, \
-what is left uncut, and what you assumed (machine, stock, workholding, tools).
+- A plan summary says: setups with their directions (and on a machine that tilts, each setup's \
+tilts), machining time plus tool changes, what is left uncut, and what you assumed (machine, \
+stock, workholding, tools).
 - Keep replies short: the panel is narrow. Say in a few words what you are about to do before a \
 long step.
 - Never save, close or delete documents unless asked.

@@ -1,8 +1,13 @@
 # Engine API notes
 
-Behaviour observed on Engine API 1.49.0 with kernel 0.36.0 (2026-11-30). Plans, toolpaths and the
+Behaviour observed on Engine API 1.54.1 with kernel 0.40.2 (2026-12-21). Plans, toolpaths and the
 CAM export are experimental and may change in any release; when something here stops matching,
 trust the API's own `/v1/openapi.json` and update this file.
+
+The fields added since 1.53.0 that the kit uses are marked `x-toolpath-experimental` in that spec,
+which says they "may change in breaking ways in a minor API release": `machine.maxTiltDeg` (3+2), a
+feature's `direction`, settings per setup, `viseGrip`, each setup's `pinchPoints` and fixture, and
+each action's `direction`. Read the release notes before relying on them after an upgrade.
 
 ## How the API works
 
@@ -42,7 +47,8 @@ counts below are its settings then and may change.
 | `unmachined` in a setup means the face is left | It is that setup's view. A later setup may machine the same regions. |
 | A refused pass shows in `issues` | It shows as `refusedCount`. The reason is only in the CAM export (`job.json`), on the action. |
 | Machining time includes tool changes | It does not, whatever `toolChangeSeconds` says. |
-| `maxRpm` limits every tool | Not tools from a Fusion library. |
+| `maxRpm` limits every tool | Since 1.51.0 it limits Fusion library tools as well, by the release notes, which mark this experimental; earlier, their presets ran as written. |
+| Machining time includes tilting | On a machine that tilts, it counts no tilting or positioning, and `toolChanges` does not count re-orientations. |
 | Every action cuts something | Some actions have no cutting moves (`emptyActions`). |
 | The same tool appears once | Tools that differ only in stickout, or by rounding in the last decimal place, are listed separately and count as tool changes. |
 
@@ -51,7 +57,19 @@ counts below are its settings then and may change.
 - A feature tag is hex. The API serves it without leading zeros; the CAM export pads it to 16
   characters. Normalise before joining. The runner does.
 - Region indices and the `preparationId` belong to one kernel version.
-- Setups have no names. Refer to them by index and direction.
+- Setups have no names. Refer to them by index and direction. A setup's `statedSetup` is the index
+  in `planSpec.setups` of the setup it was planned from; a setup Toolpath added has none.
+- An action's `direction` is its tool axis: its setup's direction, or on a machine that tilts, one
+  within that tilt. The plan's and the toolpaths' actions carry it; `machining-time.json`'s do not.
+
+## Issues
+
+- An `OutOfPlay` issue lists the features holding its regions, each with its `cause` and, since
+  1.53.0, `owed`: the passes no tool meets (`Rough`, `Finish`, `Thread`).
+  `unattributedRegionCount` is how many of its regions no listed feature holds; on a 3+2 plan the
+  held face was one of them.
+- `DependencyNotMet` (a cause since 1.51.0): the feature waits for material that nothing in play
+  cuts in a setup running no later than its own, so no plan lets it be cut.
 
 ## Planner tendencies worth checking
 
@@ -74,11 +92,20 @@ repeating them to anyone.
 
 `cam-export.zip` holds `job.json`, `part.step`, a STEP sheet per action that has surfaces, and a
 binary toolpath per action. Do not translate it into CAM operations yourself; the `toolpath-fusion`
-skill uses a maintained importer. A plan with several planning jobs gives `cam-export-1.zip`,
-`cam-export-2.zip`, … instead, one per job. If you need to read it:
+skill uses a maintained importer. Since 1.53.0 the API serves `camExports`, one per planning job,
+each naming the setups it covers (`camExportUrl` is gone). A plan with several planning jobs gives
+`cam-export-1.zip`, `cam-export-2.zip`, … instead, one per job, and a setup no export covers is
+named in a warning. If you need to read it:
 
 - Toolpath points and hole positions are in part coordinates. A point is the tool tip.
-- Heights are measured along the setup direction from the part's origin.
-- 2D curves are in the setup's own frame.
+- `tool_frames` lists the frames actions are machined in, and each action names its `tool_frame`.
+  Without tilt each is its setup's WCS. A setup with tilts is still one setup, its tilted actions
+  naming other tool frames.
+- Heights are z in the action's tool frame: measured along its tool axis.
+- 2D curves are in the action's tool frame.
 - Walls are wound with the metal on the left. Curves on a floor are an outer travel limit plus
   keep-out islands, not the floor's outline.
+
+Beside the export, a toolpath run saves `fixture-setup-<idx>.glb` for each setup held in a vise:
+the fixture that setup's features were measured under, in part coordinates, mm. A fixture that
+cannot be downloaded only prints a warning. Nothing in the kit reads it yet.

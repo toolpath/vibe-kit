@@ -2,7 +2,7 @@
 standard library only.
 
     python3 fusion_run.py load <run dir> [--name NAME] [--part PATH] [--local-copy [COMPONENT]]
-                               [--setups FILE.json] [--library LIB.json] [--hold SETUPS:DIRECTION ...]
+                               [--setups FILE.json] [--library LIB.json]
     python3 fusion_run.py check <run dir> [--timeout SECONDS]
     python3 fusion_run.py generate <run dir> [--timeout SECONDS]
     python3 fusion_run.py wait <run dir> [--timeout SECONDS]
@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import os
 import shlex
 import shutil
@@ -318,28 +317,7 @@ def library(fusion: Fusion, name: str, out: str, wait_s: float = WAIT_S) -> Dict
                              "its toolLibraryId"}
 
 
-def parse_hold(text: str) -> Dict[str, Any]:
-    """`--hold SETUPS[:DIRECTION]` as `loader.load`'s `holds` take one: "1,2,3,4:0,1,0" is
-    `{"setups": [1, 2, 3, 4], "direction": [0.0, 1.0, 0.0]}`, "1,2" one with no direction. A
-    direction is made unit length; one of no length is refused."""
-    members, _, direction = text.partition(":")
-    try:
-        hold = {"setups": [int(s) for s in members.split(",")],
-                "direction": [float(c) for c in direction.split(",")] if direction.strip() else None}
-    except ValueError:
-        hold = None
-    if hold is None or (hold["direction"] is not None and len(hold["direction"]) != 3):
-        raise ValueError(f"--hold {text!r} is not SETUPS:DIRECTION, as 1,2,3,4:0,1,0 (plan setup indices from 0, "
-                         "then the Fusion setup's Z), or SETUPS alone")
-    if hold["direction"] is not None:
-        length = math.hypot(*hold["direction"])
-        if not length or not math.isfinite(length):
-            raise ValueError(f"--hold {text!r}: the direction has no length")
-        hold["direction"] = [c / length for c in hold["direction"]]
-    return hold
-
-
-def read_setups(path: str, job_setups: List[Dict[str, Any]], holds: Optional[List[Dict[str, Any]]]) -> List[Any]:
+def read_setups(path: str, job_setups: List[Dict[str, Any]]) -> List[Any]:
     """The `--setups` file's list, checked as the loader checks it (`stated.check`)."""
     try:
         with open(path, encoding="utf-8") as f:
@@ -348,7 +326,7 @@ def read_setups(path: str, job_setups: List[Dict[str, Any]], holds: Optional[Lis
         raise ValueError(f"--setups: {e}") from e
     except ValueError as e:
         raise ValueError(f"--setups: {path} is not JSON: {e}") from e
-    stated.check(entries, job_setups, holds)
+    stated.check(entries, job_setups)
     return entries
 
 
@@ -380,26 +358,23 @@ def compact(result: Dict[str, Any], path: str) -> Dict[str, Any]:
 
 def load(fusion: Fusion, run_dir: str, name: Optional[str] = None, part: Optional[str] = None,
          local_copy: Any = None, setups: Optional[str] = None, library: Optional[str] = None,
-         holds: Optional[List[str]] = None, wait_s: float = LOAD_S) -> Dict[str, Any]:
+         wait_s: float = LOAD_S) -> Dict[str, Any]:
     """`loader.load` of the run folder's export, its result in `<run>/fusion/import.json`; named
-    "<part> run-N" from the folders unless `name` is given. The holds and the setups file are
-    checked here first, against the export, as the loader checks them."""
+    "<part> run-N" from the folders unless `name` is given. The setups file is checked here first,
+    against the export, as the loader checks it."""
     run_dir = os.path.abspath(run_dir)
     export = os.path.join(run_dir, "cam-export.zip")
     if not os.path.isfile(export):
         raise ValueError(f"no cam-export.zip in {run_dir}: pass a run folder the toolpath-plan skill made")
     job_setups = plan.Plan(export).job["setups"]
-    held = [parse_hold(h) for h in holds] if holds else None
-    entries = read_setups(os.path.abspath(setups), job_setups, held) if setups else None
-    if held:
-        plan.check_holds(held, job_setups)
+    entries = read_setups(os.path.abspath(setups), job_setups) if setups else None
     name = name or f"{os.path.basename(os.path.dirname(run_dir))} {os.path.basename(run_dir)}"
     result = os.path.join(run_dir, "fusion", "import.json")
     progress = os.path.join(run_dir, "fusion", "progress.json")
     library = os.path.abspath(library) if library else None
     before = state(progress)
     try:
-        loader_call(fusion, f"load({export!r}, {name!r}, {result!r}, holds={held!r}, library={library!r}, "
+        loader_call(fusion, f"load({export!r}, {name!r}, {result!r}, library={library!r}, "
                             f"part={part!r}, local_copy={local_copy!r}, setups={entries!r})", result=result,
                     wait_s=wait_s)
     except Failed as e:
@@ -449,8 +424,6 @@ def main(argv: Optional[List[str]] = None, fusion: Optional[Fusion] = None) -> i
                    help='program a copy of a linked part, in a new "Toolpath part" component or the occurrence named')
     c.add_argument("--setups", help="a JSON file: the setups to put the plan into (tp_import/stated.py)")
     c.add_argument("--library", help="a tool library JSON file the library command wrote")
-    c.add_argument("--hold", action="append", metavar="SETUPS:DIRECTION",
-                   help="plan setups to hold as one Fusion setup, as 1,2,3,4:0,1,0 (repeatable)")
 
     c = loader_command("look", "one read of the open document: components, bodies, setups, stock and fixtures")
     c.add_argument("--out", default="fusion-look.json", help="result file (default ./fusion-look.json)")
@@ -488,7 +461,7 @@ def command(args: argparse.Namespace, fusion: Fusion) -> int:
             value = wait_idle(args.run_dir, args.timeout, fusion)
         elif args.command == "load":
             value = load(fusion, args.run_dir, args.name, args.part, args.local_copy, args.setups, args.library,
-                         args.hold, args.timeout)
+                         args.timeout)
         elif args.command == "look":
             value = look(fusion, args.out, args.timeout)
         elif args.command == "mark":

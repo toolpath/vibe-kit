@@ -1,6 +1,6 @@
 ---
 name: toolpath-plan
-description: Plan how to machine a part with the Toolpath Engine API and iterate on that plan. Use this whenever someone has a STEP file or CAD part and wants a machining plan, cycle time, setup count, tool list, or a quote basis from Toolpath, or wants to change an existing Toolpath plan (different machine, stock, workholding, tool library, a forced or forbidden setup direction, "machine this face from that side"), and for any 3+2, 3+1 or 5-axis positional request, such as a single-setup plan or "hold this face and machine the rest". Also use it to compare two plans or to find out why a face is not machined.
+description: Plan how to machine a part with the Toolpath Engine API and iterate on that plan. Use this whenever someone has a STEP file or CAD part and wants a machining plan, cycle time, setup count, tool list, or a quote basis from Toolpath, or wants to change an existing Toolpath plan (different machine, stock, workholding, tool library, a forced or forbidden setup direction, "machine this face from that side"), and for any 3+2, 3+1 or 5-axis positional request, such as a machine that tilts its tool, a single-setup plan or "hold this face and machine the rest". Also use it to compare two plans or to find out why a face is not machined.
 ---
 
 # Planning a part with Toolpath
@@ -72,7 +72,8 @@ plan as it stands. `summary` says which kind a run is (`toolpaths`).
    small parts that, not cycle time, drives cost. Report setups and holding separately from time.
 3. **`machiningSeconds`, `toolChanges`, `longestActions`.** Tool-change time is not included in the
    machining time even when the request states it, so add `toolChanges × seconds per change`
-   yourself and say that you did.
+   yourself and say that you did. On a machine that tilts, a setup also lists its `tilts` and
+   `reorientations`, which `toolChanges` does not count.
 
 `sameToolRuns`, when present, lists long runs of back-to-back actions with one tool; such a run can
 often be one or two Fusion operations (a 3D Adaptive rough and a Flat or contour finish): use your
@@ -88,10 +89,12 @@ JSON for each, is in that file. Read it before writing an overrides file. In bri
 
 | To change | Field |
 | --- | --- |
-| Spindle limit, tool-change time | `machine` |
+| Spindle limit, tool-change time, tilt for 3+2 | `machine` |
 | Stock size or grip allowance | `stock` |
-| Vise, vacuum table, or nothing (the API has no custom workholding: a plan never accounts for fixtures in the person's Fusion document) | `workholding` |
+| Vise, vacuum table, or nothing (the API has no custom workholding: a plan never accounts for fixtures in the person's Fusion document); how high the vise grips | `workholding`, `viseGrip` |
 | The first setup's direction, or features it must machine | `setupPlan` or `planSpec` |
+| The direction a feature is machined from, on a machine that tilts | `planSpec.setups[].features[].direction` |
+| A machine, tools or workholding for one setup only | `planSpec.setups[]` |
 | Which directions the planner may add | `planSpec.additionalDirections` |
 | Real tools from a Fusion library | `toolCrib` after `library` upload |
 
@@ -110,9 +113,10 @@ included, load it, and move the operations in Fusion (`operation.moveAfter(other
 ## 3+2 and other multi-axis requests
 
 When someone asks for a 3+2 plan, a single-setup plan on a 5-axis machine, or "hold it here and
-machine the rest", read `references/three-plus-two.md` and follow it. It covers the two request
-shapes, how to regroup the result into holds, the four checks to make (above all, how the held face
-gets machined), and the limits that belong in every 3+2 answer.
+machine the rest", read `references/three-plus-two.md` and follow it. The planner does 3+2 itself
+when the machine states how far it tilts (`machine.maxTiltDeg`); that file covers choosing the
+tilt, the request for a single setup, reading `tilts` and what is left, stating a face's direction,
+the held face, loading into Fusion, and the limits that belong in every 3+2 answer.
 
 ## "This face" requests
 
@@ -143,11 +147,12 @@ Read `references/api-notes.md` when a result surprises you. The ones that bite m
 - **A feature you pin can come back unmachined with no reason given**, and if you also reserved
   its regions for that setup, nothing else cuts them. State the feature first, confirm it is
   machined, and only then reserve regions.
-- **The machine's rpm limit does not apply to tools from a Fusion library.** Their presets are
-  used as written, so a plan can run at 20,000 rpm on a machine you stated as 12,000. Say so when
-  comparing times.
-- **The API has no 3+2 process.** Each setup is one direction with its own workholding. A 3+2 plan
-  is produced by constraining directions and reading the result as holds.
+- **Tools from a Fusion library are held under the machine's rpm limit since Engine API 1.51.0**,
+  by its release notes, which mark this experimental; before, their presets ran as written, at
+  20,000 rpm on a machine stated as 12,000. Report the highest spindle speed a plan uses next to
+  its time.
+- **3+2 is experimental and leaves things unsaid.** The time counts no tilting, re-orientations
+  are not tool changes, and a face the setup could reach can be left with no issue raised.
 - **The API has no custom workholding.** A plan is made with a synthetic vise, a vacuum table or
   nothing, and never accounts for fixtures in the person's Fusion document.
 - **Material is a class** (`Aluminum`, `LowCarbonSteel`, `StainlessSteel`), not a grade.

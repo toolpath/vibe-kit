@@ -1,11 +1,11 @@
 """Command-line runner for the Toolpath Engine API, standard library only (Python 3.9+).
 
     python3 engine/toolpath.py analyze <step-file> [--name NAME]
-    python3 engine/toolpath.py directions <part> [--add X Y Z ...]
+    python3 engine/toolpath.py directions <part> [--add X Y Z ...] [--tilt DEG]
     python3 engine/toolpath.py plan <part> [--overrides FILE.json] [--plan-only]
     python3 engine/toolpath.py toolpaths <part> [RUN]
     python3 engine/toolpath.py spec <part> [RUN] [--feature SETUP R ...] [--skip R ...] [--exclusive SETUP R ...]
-                                   [--add-setup X Y Z] [--unskip R ...] [--type TYPE]
+                                   [--add-setup X Y Z] [--unskip R ...] [--type TYPE] [--direction X Y Z]
     python3 engine/toolpath.py mesh <part>
     python3 engine/toolpath.py library <tool-library.json>
     python3 engine/toolpath.py summary <part> [RUN]
@@ -158,6 +158,39 @@ def flags(groups: List[Json], action_count: int, issues: List[Json]) -> List[str
     return out
 
 
+def setup_facts(setup: Json, planned: Json, calculated: bool) -> Json:
+    """One setup in numbers: `setup` as machining-time.json (or, untimed, plan.json) gives it and
+    `planned`, the plan's own setup, for what only the plan states: the setup's workholding and,
+    on each action, the direction its tool machines from. A setup whose tool leaves its own
+    direction lists its `tilts`, each direction in the order the setup first uses it with its
+    actions and seconds, and its `reorientations`, the times one action's direction differs from
+    the one before, empty actions (which cut nothing) passed over."""
+    actions = setup.get("actions") or []
+    own = direction(planned.get("direction"))
+    axes = {a.get("idx"): a.get("direction") for a in planned.get("actions") or []}
+    named = [direction(a.get("direction") or axes.get(a.get("idx"))) or own for a in actions]
+    tilts: dict = {}
+    for d, a in zip(named, actions):
+        t = tilts.setdefault(d, [0, 0.0])
+        t[0] += 1
+        t[1] += a.get("machiningTime") or 0
+    cutting = [d for d, a in zip(named, actions) if not a.get("empty")]
+    seconds = lambda t: {"seconds": round(t, 1)} if calculated else {}  # noqa: E731
+    return {
+        "index": setup["idx"],
+        "direction": own,
+        **({"statedSetup": planned["statedSetup"]} if planned.get("statedSetup") is not None else {}),
+        "actions": len(actions),
+        **seconds(sum(a.get("machiningTime") or 0 for a in actions)),
+        **{k: planned[k] for k in ("workholding", "viseGrip") if planned.get(k) is not None},
+        **({"pinchPoints": planned["pinchPoints"]} if planned.get("pinchPoints") else {}),
+        **({
+            "tilts": [{"direction": d, "actions": n, **seconds(t)} for d, (n, t) in tilts.items()],
+            "reorientations": sum(1 for a, b in zip(cutting, cutting[1:]) if a != b),
+        } if set(tilts) - {own} else {}),
+    }
+
+
 def summarize(part: Json, plan: Json, machining: Optional[Json]) -> Json:
     """One run in numbers, from part.json, plan.json and machining-time.json. A run planned without
     toolpaths has no machining-time.json (`machining` None): its setups, actions, tools and issues
@@ -172,7 +205,8 @@ def summarize(part: Json, plan: Json, machining: Optional[Json]) -> Json:
     # feature that lost regions to one.
     features = {tag(f["featureTag"]): f for f in [*(part.get("features") or []), *(plan.get("trimmedFeatures") or [])]}
     regions = {r["idx"]: r for r in part.get("regions") or []}
-    directions = {s["idx"]: s.get("direction") for s in plan.get("setups") or []}
+    planned = {s["idx"]: s for s in plan.get("setups") or []}
+    directions = {i: s.get("direction") for i, s in planned.items()}
     actions = [(s["idx"], a) for s in machining.get("setups") or [] for a in s.get("actions") or []]
 
     unknown: set = set()
@@ -209,8 +243,10 @@ def summarize(part: Json, plan: Json, machining: Optional[Json]) -> Json:
             "kind": i.get("kind"),
             "area": round(i.get("area") or 0, 1),
             "regionCount": i.get("regionCount"),
+            **({"unattributedRegionCount": i["unattributedRegionCount"]} if i.get("unattributedRegionCount") else {}),
             "features": [
-                dict(feature(f["featureTag"]), cause=f.get("cause"), rejections=f.get("rejections") or [])
+                dict(feature(f["featureTag"]), cause=f.get("cause"), rejections=f.get("rejections") or [],
+                     **({"owed": f["owed"]} if f.get("owed") else {}))
                 for f in i.get("features") or []
             ],
         }
@@ -226,16 +262,7 @@ def summarize(part: Json, plan: Json, machining: Optional[Json]) -> Json:
         "setupCount": machining.get("setupCount", len(directions)),
         "actionCount": action_count,
         "refusedCount": machining.get("refusedCount", 0),
-        "setups": [
-            {
-                "index": s["idx"],
-                "direction": direction(directions.get(s["idx"])),
-                "actions": len(s.get("actions") or []),
-                **({"seconds": round(sum(a.get("machiningTime") or 0 for a in s.get("actions") or []), 1)}
-                   if calculated else {}),
-            }
-            for s in machining.get("setups") or []
-        ],
+        "setups": [setup_facts(s, planned.get(s["idx"]) or {}, calculated) for s in machining.get("setups") or []],
         "tools": tools,
         "toolChanges": changes,
         "issues": issues,
@@ -354,13 +381,16 @@ PLAN_STATEMENTS = ("planSpec", "setupPlan", "doneRegions")
 
 def spec_outline(spec: Json) -> Json:
     """A plan's spec in a few lines: its setups, numbered from 1 as a person counts them, each
-    with its direction and features, and the regions it skips."""
+    with its direction and features (and the direction a feature is machined from where it is
+    stated), and the regions it skips."""
     return {
         "preparationId": spec.get("preparationId"),
         "skippedRegions": spec.get("skippedRegions") or [],
         "setups": [
             {"setup": i + 1, "direction": direction(s.get("direction")), "exclusiveRegions": s.get("exclusiveRegions") or [],
-             "features": [f"{f.get('featureType') or 'custom'} {regions_text(f['regions'])}" for f in s.get("features") or []]}
+             "features": [f"{f.get('featureType') or 'custom'} {regions_text(f['regions'])}"
+                          + (f" from {direction(f['direction'])}" if f.get("direction") else "")
+                          for f in s.get("features") or []]}
             for i, s in enumerate(spec.get("setups") or [])
         ],
     }
@@ -373,14 +403,18 @@ def restate(
     unskip: Optional[List[int]] = None,
     exclusive: Optional[List[tuple]] = None,
     add_setups: Optional[List[Json]] = None,
+    tool_direction: Optional[Json] = None,
 ) -> tuple:
     """A plan's completed spec edited, as the quoting planner edits one, and what changed in words.
 
     `add_setups` appends setups in those directions. `features` are `(setup, regions, type)`: one
     feature of exactly those regions that the setup must machine, the setup numbered from 1, or
     "auto" for the setup that already machines most of them; `type` None reads the regions as the
-    narrowest type they make. `skip` regions no setup machines; `unskip` takes regions back off
-    that list. `exclusive` are `(setup, regions)` no other setup may machine.
+    narrowest type they make; `tool_direction`, where given, is the direction each of them is
+    machined from, which the setup's machine must tilt to. `skip` regions no setup machines;
+    `unskip` takes regions back off that list. `exclusive` are `(setup, regions)` no other setup
+    may machine. All else in the spec, a feature's direction and a setup's own settings among it,
+    is kept as it is.
 
     A region is stated once, so a stated feature that holds a region a new feature or `skip`
     takes is no longer stated. Its other regions are not restated either: what is left of a
@@ -424,12 +458,14 @@ def restate(
         notes.append(f"regions {sorted(regions)} no longer skipped")
     for ref, regions, kind in features or []:
         index = setup_at(ref, regions)
-        feature = {"regions": sorted(set(regions)), **({"featureType": kind} if kind else {})}
+        feature = {"regions": sorted(set(regions)), **({"featureType": kind} if kind else {}),
+                   **({"direction": tool_direction} if tool_direction else {})}
         take(regions)
         setups[index].setdefault("features", []).append(feature)
         spec["skippedRegions"] = [r for r in spec.get("skippedRegions") or [] if r not in set(regions)]
         notes.append(f"setup {index + 1} ({direction(setups[index].get('direction'))}) must machine "
-                     f"{kind or 'one feature'} of regions {feature['regions']}")
+                     f"{kind or 'one feature'} of regions {feature['regions']}"
+                     + (f" from {direction(tool_direction)}" if tool_direction else ""))
     if skip:
         take(skip)
         spec["skippedRegions"] = sorted(set(spec.get("skippedRegions") or []) | set(skip))
@@ -460,10 +496,13 @@ def spec_command(part_dir: str, run: Optional[str], args: argparse.Namespace) ->
     numbers = lambda values: [int(v) for v in values]  # noqa: E731
     features = [(f[0], numbers(f[1:]), args.type) for f in args.feature or []]
     exclusive = [(e[0], numbers(e[1:])) for e in args.exclusive or []]
+    if args.direction and not features:
+        raise SystemExit("--direction is the direction of the features --feature states: state one")
     edits = features or args.skip or args.unskip or exclusive or args.add_setup
     if not edits:
         return spec_outline(spec)
-    edited, notes = restate(spec, features, args.skip, args.unskip, exclusive, [unit(v) for v in args.add_setup or []])
+    edited, notes = restate(spec, features, args.skip, args.unskip, exclusive, [unit(v) for v in args.add_setup or []],
+                            unit(args.direction) if args.direction else None)
     target = os.path.join(part_dir, f"restate-{os.path.basename(path)}.json")
     write_json(target, restated_request(read_json(os.path.join(path, "request.json")), edited))
     return {"overrides": target, "changes": notes, "next": f"plan <part> --plan-only --overrides {target}"}
@@ -499,10 +538,13 @@ def analyze(client: api.Client, out: str, step_file: str, name: Optional[str]) -
     print(part_dir)
 
 
-def read_analysis(client: api.Client, part_dir: str, pid: str, directions: Optional[List[Json]] = None) -> Json:
-    """Analyze part `pid`, from `directions` too where given, and save what the analysis made:
-    part.json, features.json, the thumbnail and the mesh."""
-    queued = client.analyze(pid, feature_details=True, idempotency_key=str(uuid.uuid4()), directions=directions)
+def read_analysis(
+    client: api.Client, part_dir: str, pid: str, directions: Optional[List[Json]] = None, tilt: Optional[float] = None,
+) -> Json:
+    """Analyze part `pid`, from `directions` too and for a machine tilting `tilt` degrees where
+    given, and save what the analysis made: part.json, features.json, the thumbnail and the mesh."""
+    queued = client.analyze(pid, feature_details=True, idempotency_key=str(uuid.uuid4()), directions=directions,
+                            max_tilt_deg=tilt)
     job = wait(client, queued["jobId"], os.path.join(part_dir, "error.json"))
     write_json(os.path.join(part_dir, "analysis-job.json"), job)
 
@@ -534,7 +576,9 @@ def unit(v: List[float]) -> Json:
 def directions(part: Json) -> Json:
     """The directions a plan can state (`candidates`, to copy exactly), those of them that were
     added, and the others found on the part (`canAdd`), which `directions --add` makes candidates.
-    Any other direction can be added too."""
+    Any other direction can be added too. `maxTiltDeg` is the tilt the part was last analyzed for
+    (`directions --tilt`), and `tiltDirections` those such a machine tilts to, whose features a
+    setup's feature may be stated from."""
     candidates = part.get("candidateDirections") or []
 
     def known(d: Json) -> bool:
@@ -545,14 +589,21 @@ def directions(part: Json) -> Json:
         "candidates": candidates,
         "added": part.get("addedDirections") or [],
         "canAdd": [d for d in part.get("discoveredDirections") or [] if not known(d)],
+        "maxTiltDeg": part.get("maxTiltDeg"),
+        "tiltDirections": part.get("tiltDirections") or [],
     }
 
 
-def add_directions(client: api.Client, out: str, name: str, vectors: List[List[float]]) -> None:
-    """Add directions to the part and analyze it again. The part keeps them for good; its
-    `preparationId` may change, so a plan spec is written from the part.json this leaves."""
+def add_directions(
+    client: api.Client, out: str, name: str, vectors: Optional[List[List[float]]], tilt: Optional[float] = None,
+) -> None:
+    """Add directions to the part, or set the tilt it is analyzed for (0 clears it), and analyze
+    it again. The part keeps both; its `preparationId` may change, so a plan spec is written from
+    the part.json this leaves."""
+    if tilt is not None and not 0 <= tilt <= 180:
+        raise SystemExit("--tilt is degrees from 0 to 180")
     part_dir = os.path.join(out, name)
-    emit(directions(read_analysis(client, part_dir, part_id(part_dir), [unit(v) for v in vectors])))
+    emit(directions(read_analysis(client, part_dir, part_id(part_dir), [unit(v) for v in vectors or []], tilt)))
 
 
 def plan(client: api.Client, out: str, name: str, overrides_file: Optional[str], plan_only: bool = False) -> None:
@@ -603,8 +654,10 @@ def download_zip(url: str, base: str) -> None:
 
 
 def save_toolpaths(client: api.Client, path: str, plan_id: str) -> None:
-    """What a toolpath calculation adds to a run: its times, its CAM exports and its stock. One
-    planning job gives cam-export.zip; several give cam-export-1.zip, cam-export-2.zip, ..."""
+    """What a toolpath calculation adds to a run: its times, its CAM exports, its stock and, last,
+    each vise setup's fixture (fixture-setup-<idx>.glb). One planning job gives cam-export.zip;
+    several give cam-export-1.zip, cam-export-2.zip, ... Nothing reads a fixture, so one that does
+    not download is a warning, not a failed run."""
     machining = client.machining_time(plan_id)
     write_json(os.path.join(path, "machining-time.json"), machining)
     toolpaths = client.toolpaths(plan_id)
@@ -626,6 +679,13 @@ def save_toolpaths(client: api.Client, path: str, plan_id: str) -> None:
     if toolpaths.get("initialStockUrl"):
         ext = os.path.splitext(toolpaths["initialStockUrl"].split("?", 1)[0])[1]
         api.download(toolpaths["initialStockUrl"], os.path.join(path, f"initial-stock{ext}"))
+    for s in toolpaths.get("setups") or []:
+        if s.get("fixtureUrl"):
+            name = f"fixture-setup-{s['idx']}.glb"
+            try:
+                api.download(s["fixtureUrl"], os.path.join(path, name))
+            except (api.ApiError, OSError) as e:
+                print(f"warning: {name} not saved: {e}", file=sys.stderr)
 
 
 def mesh(client: api.Client, out: str, name: str) -> None:
@@ -671,6 +731,8 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("part")
     c.add_argument("--add", type=float, nargs=3, action="append", metavar=("X", "Y", "Z"),
                    help="a direction to add (any length); repeat for more")
+    c.add_argument("--tilt", type=float, metavar="DEG",
+                   help="analyze for a machine that tilts its tool this far, 0 to 180 (0 clears); kept on the part")
     c = sub.add_parser("mesh", parents=[common], help="save the analysis mesh")
     c.add_argument("part")
     c = sub.add_parser("library", parents=[common], help="upload a Fusion tool library")
@@ -688,6 +750,8 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--feature", nargs="+", action="append", metavar="SETUP_OR_REGION",
                    help="SETUP R [R ...]: one feature of these regions for that setup (a number, or auto)")
     c.add_argument("--type", help="the feature type --feature states; leave out for regions of your own")
+    c.add_argument("--direction", type=float, nargs=3, metavar=("X", "Y", "Z"),
+                   help="the tool direction --feature's features are machined from, within the setup's tilt")
     c.add_argument("--skip", nargs="+", type=int, metavar="R", help="regions no setup machines")
     c.add_argument("--unskip", nargs="+", type=int, metavar="R")
     c.add_argument("--exclusive", nargs="+", action="append", metavar="SETUP_OR_REGION",
@@ -735,7 +799,7 @@ def command(args: argparse.Namespace) -> int:
         )
     elif args.command == "spec":
         emit(spec_command(part_dir, args.run, args))
-    elif args.command == "directions" and not args.add:
+    elif args.command == "directions" and not args.add and args.tilt is None:
         emit(directions(read_json(os.path.join(part_dir, "part.json"))))
     elif args.command == "regions":
         part = read_json(os.path.join(part_dir, "part.json"))
@@ -758,7 +822,7 @@ def command(args: argparse.Namespace) -> int:
             elif args.command == "toolpaths":
                 toolpaths(client, out, args.part, args.run)
             elif args.command == "directions":
-                add_directions(client, out, args.part, args.add)
+                add_directions(client, out, args.part, args.add, args.tilt)
             elif args.command == "mesh":
                 mesh(client, out, args.part)
             elif args.command == "library":

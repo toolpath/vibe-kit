@@ -16,6 +16,14 @@
 - The agent may create and change Fusion operations directly, in place, and checks its own work.
 - Plan summaries list long runs of back-to-back actions with one tool (`sameToolRuns`).
 - The Toolpath Chat add-in for Fusion, as a preview (see the README).
+- 3+2 plans from Toolpath's own planner, which plans them since Engine API 1.53.0 (experimental):
+  a machine's `maxTiltDeg`, `directions --tilt`, and `spec --direction` to say which tilt a face is
+  machined from. `skills/toolpath-plan/references/three-plus-two.md` is rewritten around it.
+- Plan summaries show each setup's tilts and re-orientations on a machine that tilts, its
+  workholding and vise grip, and any pinch points; issues show the passes their features are owed
+  (`owed`) and how many of their regions no feature holds (`unattributedRegionCount`).
+- A toolpath run saves each vise setup's fixture as `fixture-setup-<idx>.glb`; one that cannot be
+  downloaded only prints a warning.
 - A document that already has setups or workholding: `look` says whose each setup is (`madeBy`),
   which way it faces, its stock and its fixtures, with a `camNote` on the person's own; a load's
   result carries `workholding` saying Toolpath did not consider them; and `fusion_run.py mark`
@@ -29,6 +37,13 @@
   server is running, in place of a fixed address.
 - The gouge check runs as `python3 <kit>/verify_report.py out/<part>/run-N`, from your project.
 - Operation counts in summaries leave out notes, suppressed operations and protected operations.
+- `fusion_run.py load --hold` and the loader's `holds` are removed. A 3+2 setup now comes from
+  the plan itself and loads as one Fusion setup, each pass whose tool frame differs from its
+  setup's frame with a tool orientation from that tool frame; grouping plan setups into one
+  Fusion setup after planning is no longer needed.
+- The gouge check takes each operation's tool axis from its tool frame.
+- The skills describe Engine API 1.54.1 (kernel 0.40.2): settings per setup, the vise grip, and
+  tools from a Fusion library held under the machine's spindle limit, among other changes.
 - The agent no longer warns about token usage while planning. When asked, it answers from the rules
   now in `skills/toolpath-plan/references/api-notes.md`: what uses a token and what does not.
 
@@ -43,5 +58,7 @@
 
 - The chat add-in is not packaged: it runs from a clone.
 - A part moved since its STEP was exported is not refused; its toolpaths land in the wrong place.
+- A plan of several planning jobs (`cam-export-1.zip`, …) cannot be loaded with
+  `fusion_run.py load`, which reads `cam-export.zip`.
 - Not yet run in a live Fusion session: full loads through a CAM Kit server and Fusion-Essentials,
   and copying a part from a linked design, among others.

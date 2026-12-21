@@ -180,9 +180,11 @@ Works today:
 
 - Planning, changing one thing at a time, and comparing plans.
 - Stating the first setup, forcing how a face is machined, limiting directions, real tool libraries.
+- 3+2 plans for a machine that tilts its tool, planned by Toolpath (experimental in its API).
 - Loading a plan into the open document, a new one, or your own assembly: a named part, your
-  setups, stock and fixtures, and 3+2 holds. Across ten test parts, about four in five operations
-  generate cleanly in Fusion.
+  setups, stock and fixtures. A 3+2 setup loads as one Fusion setup, each pass in a tool frame
+  other than the setup's with a tool orientation of its own. Across ten test parts, about four in
+  five operations generate cleanly in Fusion.
 - Creating and changing Fusion operations at your request.
 - Checking for gouges and uncut surface.
 
@@ -196,9 +198,10 @@ Know before you rely on it:
 - **Loading a plan again removes what was added to the setups the kit made**, including operations
   you or the agent added there. Operations in your own setups stay.
 - **The part must not have moved since its STEP was exported.** The load does not check this.
-- **3+2 is approximate on the planning side.** Toolpath plans each direction as its own setup with
-  no shared fixture. In Fusion the tilts can be loaded as one setup with a tool orientation each;
-  ask for that when you want it.
+- **3+2 is experimental.** Its machining time counts no tilting, re-orientations are not counted
+  as tool changes, the face the part is held on is left for a second setup, and a face the setup
+  could reach can be left with nothing reported. The tilt is one number: no machine kinematics or
+  axis limits.
 - **A plan can report no issues and still leave material.** Ask for the check.
 - **Machining time does not include tool changes.** Your agent adds them and says so.
 - Not built yet: quoting, Windows testing.

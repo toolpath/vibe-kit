@@ -86,7 +86,7 @@ def summary_actions(job: dict, summary: list) -> dict[tuple[str, str], list[int]
         actions = actions_of.get(index, [])
         if not tp_plan.is_milling(job["setups"][index]) or not actions:
             continue
-        # Several export setups share a Fusion setup under a hold; older summaries name only their own.
+        # The Fusion setup's own name; older summaries name only the export setup.
         fusion_setup = row.get("fusion_setup", row["setup"])
         for p, k in zip(row["passes"][-len(actions) :], actions):
             for op in p["operations"]:
@@ -135,11 +135,10 @@ def fusion_motions(run_dir: str, job: dict, post: dict, summary: list | None = N
             skipped.append({"operation": f"{row['setup']} / {row['name']}", "reason": reason})
             continue
         a = job["actions"][k]
-        # Posted in the export setup's WCS: an operation with a tool orientation posts in that
-        # orientation's frame, whose origin and axes the import makes the export setup's WCS, so
-        # this holds whether or not the Fusion setup is shared under a hold.
+        # As Fusion's post states it: in the setup's WCS, or a tilted action's G68.2 plane.
+        posted = tp_plan.posted_frame(tp_plan.action_frame(job, a), job["setups"][a["setup"]]["wcs"])
         m = motion.fusion_motion(
-            os.path.join(nc_dir, row["file"]), job["setups"][a["setup"]]["wcs"], row["name"], a["setup"],
+            os.path.join(nc_dir, row["file"]), posted, row["name"], a["setup"],
             a["tool"], radial_stock=a.get("radial_stock_to_leave", 0.0), axial_stock=a.get("axial_stock_to_leave", 0.0),
             tolerance=a.get("tolerance", 0.0),
         )

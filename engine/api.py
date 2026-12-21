@@ -11,6 +11,7 @@ TOOLPATH_API_URL. The key is sent only in the Authorization header and never app
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import shutil
@@ -19,6 +20,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from typing import Any, Callable, Dict, Iterator, Optional
 
 Json = Dict[str, Any]
@@ -133,13 +135,17 @@ class Client:
 
     def analyze(
         self, part_id: str, feature_details: bool = True, idempotency_key: Optional[str] = None,
-        directions: Optional[list] = None,
+        directions: Optional[list] = None, max_tilt_deg: Optional[float] = None,
     ) -> Json:
         """Queue analysis of the part, with feature datasheets when `feature_details`; returns
         `{jobId, partId, status}`. `directions` (unit `{x, y, z}`) are added to the part for good:
-        it is analyzed from them from now on, and a plan can state a setup in one."""
+        it is analyzed from them from now on, and a plan can state a setup in one. `max_tilt_deg`
+        (0 to 180, 0 clears it) is kept on the part too: the analysis also lists the directions a
+        machine tilting that far reaches (`tiltDirections`) and their features."""
         query = {"featureDetails": "true" if feature_details else "false"}
-        body = {"directions": directions} if directions else {}
+        body: Json = {"directions": directions} if directions else {}
+        if max_tilt_deg is not None:
+            body["maxTiltDeg"] = max_tilt_deg
         return self._json("PATCH", f"/parts/{part_id}", body, query=query, idempotency_key=idempotency_key)
 
     def part(self, part_id: str, job_id: Optional[str] = None) -> Json:
@@ -254,14 +260,16 @@ def problem(e: urllib.error.HTTPError) -> str:
 
 def download(url: str, path: str) -> None:
     """A presigned file, which needs no key, saved to `path` whole or not at all: a connection
-    closed early leaves a short file without an error, so its length is checked. Errors name the
-    file, not the signed URL."""
+    closed early leaves a short file without an error, so its length is checked. One served with
+    `Content-Encoding: gzip` (or x-gzip), which urllib leaves encoded, is saved decoded; one that
+    does not decode is an ApiError. Errors name the file, not the signed URL."""
     part = path + ".part"
     name = os.path.basename(path)
     try:
         with urllib.request.urlopen(url, timeout=300) as r, open(part, "wb") as f:
             shutil.copyfileobj(r, f)
             expected = r.headers.get("Content-Length")
+            gzipped = (r.headers.get("Content-Encoding") or "").strip().lower() in ("gzip", "x-gzip")
             written = f.tell()
     except urllib.error.HTTPError as e:
         raise ApiError(f"download {name}: {e.code} {e.reason}", e.code) from None
@@ -270,6 +278,18 @@ def download(url: str, path: str) -> None:
     if expected is not None and int(expected) != written:
         os.remove(part)
         raise OSError(f"download {name} stopped at {written} of {expected} bytes")
+    if gzipped:
+        encoded = part + ".gz"
+        os.replace(part, encoded)
+        try:
+            with gzip.open(encoded) as src, open(part, "wb") as f:
+                shutil.copyfileobj(src, f)
+        except (OSError, EOFError, zlib.error) as e:
+            if os.path.exists(part):
+                os.remove(part)
+            raise ApiError(f"download {name}: does not decode as gzip: {e}") from None
+        finally:
+            os.remove(encoded)
     os.replace(part, path)
 
 

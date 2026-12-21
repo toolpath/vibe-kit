@@ -265,7 +265,8 @@ class Directions(unittest.TestCase):
         part = {"preparationId": "ab", "candidateDirections": [down, up], "addedDirections": [up],
                 "discoveredDirections": [down, side, up]}
         self.assertEqual(toolpath.directions(part),
-                         {"preparationId": "ab", "candidates": [down, up], "added": [up], "canAdd": [side]})
+                         {"preparationId": "ab", "candidates": [down, up], "added": [up], "canAdd": [side],
+                          "maxTiltDeg": None, "tiltDirections": []})
         self.assertEqual(toolpath.directions({})["canAdd"], [])
 
     def test_a_direction_of_any_length_is_made_unit(self):

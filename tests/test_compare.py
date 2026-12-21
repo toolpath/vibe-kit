@@ -106,6 +106,12 @@ class HeldAlike(unittest.TestCase):
         self.assertAlmostEqual(compare.stray(fusion, ours)[1], 0.0, places=6)
         self.assertAlmostEqual(compare.stray(ours, fusion)[1], 0.0, places=6)
 
+    def test_a_tilted_work_planes_origin_is_no_move(self):
+        # As Fusion's FANUC post states a tool orientation of its own, after a fed retract.
+        nc = ("G68.2 X0. Y0. Z0. I90. J90. K-90.\nG53.1\nG00 X5. Y5.\nG43 Z50. H03\nG01 Z2. F500.\nX9.\nZ50.\n"
+              "G69\nG68.2 X0. Y0. Z0. I0. J0. K0.\nG53.1\n")
+        self.assertEqual(compare.parse_gcode(nc), [[[5.0, 5.0, 50.0], [5.0, 5.0, 2.0], [9.0, 5.0, 2.0], [9.0, 5.0, 50.0]]])
+
     def test_a_rapid_link_stays_out_though_it_runs_within_the_band(self):
         op = self.op()
         op["toolpath"].append(

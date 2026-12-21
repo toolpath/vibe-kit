@@ -7,7 +7,8 @@ a `tactic` that says what the pass machines in curves, levels and axes. A pass i
 from its tactic alone: no ModuleWorks parameters, no meshes, and of a sheet's faces only the
 levels of a floor pass's flats, which nothing else states. The toolpath tp-rs calculated is read
 beside it for the preview, the CLD import and the comparison, never for a translation. Points are
-part coordinates, mm; heights are z in the setup's WCS, each also stated from the part, the
+part coordinates, mm; heights are z in the pass's frame (`action_frame`): its tool frame where
+the export states one, its setup's WCS before tp-rs did; each also stated from the part, the
 initial stock or a feature it is measured from (`references`).
 
 A job tp-rs only planned (`milling.is_calculated` false) translates the same way and has no toolpath
@@ -154,6 +155,8 @@ class Plan:
             # The kinds of feature it machines, each once: `Face`, `Pocket`, ...
             "feature_types": sorted({self.job["features"][key]["type"] for key in pass_["features"]}),
             "kind": None,
+            # Where its heights and curves are measured, and its tool axis, the frame's z.
+            "frame": action_frame(self.job, pass_),
         }
         if "failed" in pass_:
             p["failed"] = pass_["failed"]
@@ -205,11 +208,40 @@ class Plan:
         if reader is None:
             p["unmapped_reason"] = f"no translation of a {family} tactic"
         else:
-            wcs = self.job["setups"][pass_["setup"]]["wcs"]
-            reader(p, tactic, wcs)
+            reader(p, tactic, p["frame"])
             if p["kind"] == "floor" and p["sheets_step"]:
-                p["levels"] = floor_levels(self.entry(p["sheets_step"]).decode(), wcs, *p["z_range"])
+                p["levels"] = floor_levels(self.entry(p["sheets_step"]).decode(), p["frame"], *p["z_range"])
         return p
+
+
+def action_frame(job, action):
+    """The frame an action's heights, z ranges and curves are measured in, its z the tool axis: its
+    tool frame where the export states tool frames (tp-rs API 1.52.0 on) and the action names one,
+    which in a 3+2 setup may be tilted off the setup's WCS; else its setup's WCS. A tool frame the
+    export has not is refused."""
+    frames, k = job.get("tool_frames"), action.get("tool_frame")
+    if not frames or k is None:
+        return job["setups"][action["setup"]]["wcs"]
+    if isinstance(k, bool) or not isinstance(k, int) or not 0 <= k < len(frames):
+        index = next((i for i, a in enumerate(job["actions"]) if a is action), None)
+        raise ValueError(f"action {index} names tool frame {k!r}, and the export has tool frames 0 to {len(frames) - 1}")
+    return frames[k]["frame"]
+
+
+def has_own_frame(p, wcs):
+    """Whether a read pass's frame is another than `wcs`, its Fusion setup's: tilted off its axis,
+    or along it from another origin or turned to another x. Such a pass is built in a tool
+    orientation of its own frame, never in `wcs`."""
+    return not same_frame(p["frame"], wcs)
+
+
+def posted_frame(frame, wcs):
+    """The frame Fusion's FANUC post states a pass's motion in, the pass in `frame` and its setup in
+    `wcs`: a tool orientation tilted off the setup's axis posts as a G68.2 plane turned to its
+    frame's axes about the setup's origin; one along that axis, from another origin or turned, posts
+    in the setup's WCS, as any other operation (2706.1.14: a frame 40 mm off the origin posts
+    `G68.2 X0. Y0. Z0.`; one 5 mm up the setup's axis, turned 90°, posts its levels 5 mm higher)."""
+    return wcs if same_axis(frame["z_axis"], wcs["z_axis"]) else dict(frame, origin=wcs["origin"])
 
 
 def read_face(p, tactic, wcs):
@@ -341,7 +373,7 @@ def read_thread_mill(p, tactic, wcs):
 def hole_lines(p, tactic, wcs):
     """A hole cycle's lines from where each starts feeding to where its tip stops: tp-rs states
     each bottom where the tip would stop leaving no stock, so it stops the floor stock short of
-    it along the setup's direction."""
+    it along the tool axis."""
     up = wcs["z_axis"]
     return [
         {"top": h["start"], "bottom": [b + p["floor_stock"] * u for b, u in zip(h["bottom"], up)]}
@@ -548,18 +580,33 @@ def same_axis(a, b):
     return dot(a, b) > 0 and math.hypot(*cross(a, b)) <= SAME_AXIS_RAD
 
 
+# How far apart two frames' origins may stand and still be one, mm: float noise.
+ORIGIN_TOL_MM = 1e-6
+
+
+def same_frame(a, b):
+    """Whether the frames `a` and `b` are one: one origin, Z and X."""
+    return (
+        same_axis(a["z_axis"], b["z_axis"])
+        and same_axis(a["x_axis"], b["x_axis"])
+        and math.dist(a["origin"], b["origin"]) <= ORIGIN_TOL_MM
+    )
+
+
 def reframe(setup, wcs):
     """A milling setup (`Plan.setups`) as it reads in another WCS along the same tool axis, such
-    as the user's own setup's: its passes' heights measured from the other origin, and a face's
-    passes turned to the other x. Everything else a pass holds is in part coordinates already.
-    A WCS along another axis is refused."""
+    as the user's own setup's: its passes along that axis in that WCS, their heights measured from
+    the other origin, and a face's passes turned to the other x. Everything else a pass holds is in
+    part coordinates already, and a pass in a frame of its own (`has_own_frame`) stays in it. A WCS
+    along another axis is refused."""
     old = setup["wcs"]
     if not same_axis(old["z_axis"], wcs["z_axis"]):
         raise ValueError(f"the WCS z {wcs['z_axis']} is not the setup's tool axis {old['z_axis']}")
     rise = wcs_z(wcs, old["origin"])
     old_y = cross(old["z_axis"], old["x_axis"])
     turn_deg = math.degrees(math.atan2(dot(wcs["x_axis"], old_y), dot(wcs["x_axis"], old["x_axis"])))
-    return dict(setup, wcs=wcs, passes=[reframe_pass(p, rise, turn_deg) for p in setup["passes"]])
+    passes = [p if has_own_frame(p, old) else dict(reframe_pass(p, rise, turn_deg), frame=wcs) for p in setup["passes"]]
+    return dict(setup, wcs=wcs, passes=passes)
 
 
 def reframe_pass(p, rise, turn_deg):
@@ -805,92 +852,6 @@ def with_number(tool, number):
 def is_milling(setup):
     """Whether an export's setup is a milling one, not a turning one."""
     return setup["process"] == "Milling"
-
-
-# How far a hold's direction may stray from unit length, and two origins from one point, mm.
-UNIT_TOL = 1e-6
-ORIGIN_TOL_MM = 1e-6
-# What marks a Fusion setup holding several tool orientations, after its direction.
-HOLD_MARK = "3+2"
-
-
-def check_holds(holds, setups, stated=False, cld=False):
-    """Refuse `holds` that name what is not there, a setup twice, or a turning setup, or that come
-    with the user's `stated` setups or with `cld` imports. A hold is `{setups, direction}`: the
-    export setups (indices into the job's `setups`) one Fusion setup holds, and its Z, or None."""
-    if not holds:
-        return
-    if stated:
-        raise ValueError("holds cannot go into the setups you stated: import with one or the other")
-    if cld:
-        raise ValueError("holds take no imported toolpaths: import them with cld='off'")
-    held = {}
-    for k, hold in enumerate(holds):
-        members = hold.get("setups") or []
-        if not members:
-            raise ValueError(f"hold {k} names no setups")
-        for i in members:
-            if isinstance(i, bool) or not isinstance(i, int) or not 0 <= i < len(setups):
-                raise ValueError(f"hold {k} names setup {i!r}, and the export has setups 0 to {len(setups) - 1}")
-            if i in held:
-                raise ValueError(f"setup {i} is in hold {held[i]} and in hold {k}")
-            if not is_milling(setups[i]):
-                raise ValueError(f"hold {k} names setup {i}, a turning setup: a hold takes milling setups alone")
-            held[i] = k
-        d = hold.get("direction")
-        if d is not None and (len(d) != 3 or abs(math.hypot(*d) - 1) > UNIT_TOL):
-            raise ValueError(f"hold {k}'s direction {d} is not of unit length")
-
-
-def hold_frame(hold, setups):
-    """The WCS of a hold's Fusion setup: its Z the hold's direction, or its first setup's; its X
-    that of a setup along that Z, or else the world axis least along it, made square to it; its
-    origin its first setup's."""
-    wcss = [setups[i]["wcs"] for i in hold["setups"]]
-    z = hold.get("direction") or wcss[0]["z_axis"]
-    along = next((w for w in wcss if same_axis(w["z_axis"], z)), None)
-    if along is not None:
-        return {"origin": wcss[0]["origin"], "x_axis": along["x_axis"], "z_axis": along["z_axis"]}
-    k = min(range(3), key=lambda i: abs(z[i]))
-    x = [(1.0 if i == k else 0.0) - z[k] * z[i] for i in range(3)]
-    length = math.hypot(*x)
-    return {"origin": wcss[0]["origin"], "x_axis": [c / length for c in x], "z_axis": list(z)}
-
-
-def same_frame(a, b):
-    """Whether the WCS `a` and `b` are one: one origin, Z and X."""
-    return (
-        same_axis(a["z_axis"], b["z_axis"])
-        and same_axis(a["x_axis"], b["x_axis"])
-        and math.dist(a["origin"], b["origin"]) <= ORIGIN_TOL_MM
-    )
-
-
-def fusion_setups(setups, holds):
-    """The Fusion milling setups the job's `setups` go into with `holds` (`check_holds`), in the
-    order of their first members: each `{members, hold, name, wcs, oriented}`, the export setups
-    it holds in order, the index of their hold or None, and the members whose operations need a
-    tool orientation of their own WCS. A setup no hold names, or a hold of one whose frame is its
-    WCS, is a setup of its own as without holds: `name` and `wcs` None, its own."""
-    first = {hold["setups"][0]: k for k, hold in enumerate(holds or [])}
-    held = {i for hold in holds or [] for i in hold["setups"]}
-    out = []
-    for i, setup in enumerate(setups):
-        if not is_milling(setup) or (i in held and i not in first):
-            continue
-        k = first.get(i)
-        if k is None:
-            out.append({"members": [i], "hold": None, "name": None, "wcs": None, "oriented": []})
-            continue
-        members = holds[k]["setups"]
-        frame = hold_frame(holds[k], setups)
-        oriented = [j for j in members if not same_frame(setups[j]["wcs"], frame)]
-        if len(members) == 1 and not oriented:
-            out.append({"members": members, "hold": k, "name": None, "wcs": None, "oriented": []})
-            continue
-        name = f"{len(out) + 1} {direction_name(frame['z_axis'])} {HOLD_MARK}"
-        out.append({"members": members, "hold": k, "name": name, "wcs": frame, "oriented": oriented})
-    return out
 
 
 def direction_name(direction):

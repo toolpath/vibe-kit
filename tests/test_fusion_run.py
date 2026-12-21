@@ -450,7 +450,7 @@ def run_folder(root):
     return run
 
 
-SUMMARY = [{"setup": "1 +Z", "fusion_setup": "Op1", "hold": None, "passes": [
+SUMMARY = [{"setup": "1 +Z", "fusion_setup": "Op1", "passes": [
     {"name": "1 Face", "kind": "face", "operations": [{"name": "1 Face", "strategy": "face"}]},
     {"name": "2 Chamfer", "kind": "chamfer", "failed": "shaft", "operations": [
         {"name": "2 Chamfer (note)", "strategy": "manual", "note": "x"}]}]}]
@@ -488,7 +488,7 @@ class LoadCommand(Folder):
         name, args, kwargs = self.calls[0]
         self.assertEqual((name, args), ("load", [os.path.join(here, "bracket", "run-3", "cam-export.zip"),
                                                  "bracket run-3", result]))
-        self.assertEqual(kwargs, {"holds": None, "library": os.path.join(here, "lib.json"), "part": "Part:1/Rail",
+        self.assertEqual(kwargs, {"library": os.path.join(here, "lib.json"), "part": "Part:1/Rail",
                                   "local_copy": True, "setups": entries})
         self.assertEqual(value, {"document": "plate v2", "reused": True, "part": "Part:1/Rail",
                                  "setups": [{"name": "Op1", "made": True}], "result": result,
@@ -504,32 +504,22 @@ class LoadCommand(Folder):
         self.cli(["load", self.run], self.fusion())
         _, args, kwargs = self.calls[1]
         self.assertEqual(args[1], "bracket run-3")
-        self.assertEqual(kwargs, {"holds": None, "library": None, "part": None, "local_copy": None, "setups": None})
+        self.assertEqual(kwargs, {"library": None, "part": None, "local_copy": None, "setups": None})
 
-    def test_holds_are_parsed(self):
-        self.assertEqual(fusion_run.parse_hold("0,1:0,-1,0"), {"setups": [0, 1], "direction": [0.0, -1.0, 0.0]})
-        self.assertEqual(fusion_run.parse_hold("1"), {"setups": [1], "direction": None})
-        self.assertEqual(fusion_run.parse_hold("1:0,0,-5")["direction"], [0.0, 0.0, -1.0])
-        with self.assertRaisesRegex(ValueError, "the direction has no length"):
-            fusion_run.parse_hold("1:0,0,0")
-        for bad in ("a:0,0,1", "0,1:0,1", "", "0:x,y,z"):
-            with self.assertRaisesRegex(ValueError, "is not SETUPS:DIRECTION"):
-                fusion_run.parse_hold(bad)
-        self.cli(["load", self.run, "--hold", "0,1:0,0,1"], self.fusion())
-        self.assertEqual(self.calls[0][2]["holds"], [{"setups": [0, 1], "direction": [0.0, 0.0, 1.0]}])
+    def test_there_is_no_hold_option(self):
+        # A 3+2 setup comes as the export states it, its tilts in one setup: nothing to hold.
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            fusion_run.main(["load", self.run, "--hold", "0,1:0,0,1"], self.fusion())
+        self.assertEqual(self.calls, [])
 
     def test_what_is_wrong_with_the_arguments_is_said_before_fusion_is_called(self):
         missing = os.path.join(self.dir, "nowhere")
         cases = [
             (["load", missing], "no cam-export.zip in"),
-            (["load", self.run, "--hold", "0:1"], "is not SETUPS:DIRECTION"),
-            (["load", self.run, "--hold", "0,7"], "names setup 7"),
             (["load", self.run, "--setups", os.path.join(self.dir, "none.json")], "--setups: "),
             (["load", self.run, "--setups", self.setups_file("[{")], "is not JSON"),
             (["load", self.run, "--setups", self.setups_file([{"direction": [0, 1, 0], "name": "x"}])],
              "the plan has no setup in direction [0, 1, 0]"),
-            (["load", self.run, "--hold", "0,1", "--setups", self.setups_file([{"direction": [0, 0, 1], "name": "x"}])],
-             "holds cannot go into the setups you stated"),
         ]
         for argv, said in cases:
             code, value = self.cli(argv, self.fusion())
