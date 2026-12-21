@@ -36,6 +36,8 @@
 
 - A reply from Fusion that never arrives no longer hangs `check`.
 - Operations you made by hand in your own setups survive loading the plan into them again.
+- Runs save their CAM export again (Engine API 1.53.0 changed how it is given). A plan with
+  several planning jobs saves `cam-export-1.zip`, `cam-export-2.zip`, … instead of `cam-export.zip`.
 
 ### Known gaps
 
