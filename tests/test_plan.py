@@ -240,13 +240,14 @@ def read(tactic, intent="FinishWall", band=(10.0, 0.0), leads=None, sheets=None,
     return p
 
 
-def plane_face(n, height, normal="0.,0.,1.", sense="T", wrapped=False, surface="PLANE"):
-    """A STEP face of entities numbered from `n`, on a plane at `height` in the file's unit."""
+def plane_face(n, height, normal="0.,0.,1.", sense="T", wrapped=False, surface="PLANE", point=None):
+    """A STEP face of entities numbered from `n`, on a plane at `height` in the file's unit, or
+    through `point`."""
     wrap = "\n" if wrapped else ""
     return f"""#{n}=ADVANCED_FACE('',(#{n + 9}),{wrap}#{n + 1},.{sense}.);
 #{n + 1}={surface}('',#{n + 2});
 #{n + 2}=AXIS2_PLACEMENT_3D('',#{n + 3},#{n + 4},#{n + 5});
-#{n + 3}=CARTESIAN_POINT('',(1.,2.,{height}));
+#{n + 3}=CARTESIAN_POINT('',({point or f"1.,2.,{height}"}));
 #{n + 4}=DIRECTION('',({normal}));
 #{n + 5}=DIRECTION('',(1.,0.,0.));
 """
@@ -1346,5 +1347,130 @@ class Reframe(unittest.TestCase):
             del p[key]
         p["failed"] = "refused"
         setup = reader([p]).setups()[0]
-        [q] = plan.reframe(setup, turned(WCS, 45.0, [1.0, 2.0, 3.0]))["passes"]
-        self.assertEqual(q, setup["passes"][0])
+        wcs = turned(WCS, 45.0, [1.0, 2.0, 3.0])
+        [q] = plan.reframe(setup, wcs)["passes"]
+        self.assertEqual(q, dict(setup["passes"][0], frame=wcs))
+
+
+# A 3+2 setup's tool frames, as an export from tp-rs API 1.52.0 on states them: the setup's own,
+# and one tilted to the part's -X, its x along the part's y.
+SIDE = {"origin": [40.0, 0.0, 0.0], "x_axis": [0.0, 1.0, 0.0], "z_axis": [-1.0, 0.0, 0.0]}
+TOOL_FRAMES = [{"direction": [0, 0, 1], "frame": WCS}, {"direction": [-1, 0, 0], "frame": SIDE}]
+
+
+def framed(passes, frames=TOOL_FRAMES, sheets=None):
+    """A reader of `passes` in one +Z setup whose export states `frames`."""
+    r = reader(passes, sheets=sheets)
+    r.job["tool_frames"] = frames
+    return r
+
+
+def on_frame(pass_, k):
+    pass_["tool_frame"] = k
+    return pass_
+
+
+class ToolFrames(unittest.TestCase):
+    """A pass is read in its action's tool frame, where the export states one."""
+
+    def test_an_actions_frame_is_its_tool_frames_else_its_setups_wcs(self):
+        job = framed([]).job
+        self.assertEqual(plan.action_frame(job, {"setup": 0, "tool_frame": 1}), SIDE)
+        self.assertEqual(plan.action_frame(job, {"setup": 0, "tool_frame": 0}), WCS)
+        # An action naming none, and an export from before tool frames, take the setup's WCS.
+        self.assertEqual(plan.action_frame(job, {"setup": 0}), WCS)
+        self.assertEqual(plan.action_frame(reader([]).job, {"setup": 0, "tool_frame": 1}), WCS)
+
+    def test_a_tilted_pass_is_read_in_its_tool_frame(self):
+        wall = {"family": "Contour", "walls": [SQUARE_CCW], "stepdown": 4.0}
+        top, side = framed([on_frame(milling_pass(wall), 0), on_frame(milling_pass(wall), 1)]).setups()[0]["passes"]
+        self.assertEqual((top["frame"], side["frame"]), (WCS, SIDE))
+        self.assertEqual((plan.has_own_frame(top, WCS), plan.has_own_frame(side, WCS)), (False, True))
+        # The square's corners (10, 0) and (10, 10) at z 0 of the side's frame, whose x is the
+        # part's y and whose y the part's -z, from its origin at x 40.
+        self.assertEqual(side["drive_chains"][0]["pieces"][0]["polyline"][1], [40.0, 10.0, 0.0])
+        self.assertEqual(side["drive_chains"][0]["pieces"][0]["polyline"][2], [40.0, 10.0, -10.0])
+        # Its heights, levels and band are its frame's z, as the export states them.
+        self.assertEqual((side["z_range"], side["levels"]), ([0.0, 10.0], [6.0, 2.0, 0.0]))
+
+    def test_a_tilted_holes_tip_stops_short_along_its_tool_axis(self):
+        pass_ = on_frame(drill_pass({"kind": "Drill"}), 1)
+        pass_["axial_stock_to_leave"] = 0.5
+        [p] = framed([pass_]).setups()[0]["passes"]
+        self.assertEqual(p["hole_lines"][0]["bottom"], [0.5, 2, -3])
+
+    def test_a_tilted_floors_levels_are_the_flats_facing_its_tool_axis(self):
+        # Flats facing the part's -X, 2 and 9 mm in from the side frame's origin at x 40; and one
+        # facing +Z, which the setup's own axis would count.
+        sheet = step_file(
+            plane_face(100, None, normal="-1.,0.,0.", point="38.,2.,1."),
+            plane_face(120, None, normal="-1.,0.,0.", point="31.,2.,1."),
+            plane_face(140, 5.0),
+        )
+        floor = {"family": "Floor", "stepover": 3.0, "pattern": {"kind": "Sweep", "containment": None}}
+        pass_ = on_frame(milling_pass(floor, "FinishFloor", (10.0, 0.0), sheets="surfaces/1.step"), 1)
+        [p] = framed([pass_], sheets={"surfaces/1.step": sheet}).setups()[0]["passes"]
+        self.assertEqual(p["levels"], [9.0, 2.0])
+
+    def test_reframing_moves_the_passes_along_its_axis_and_leaves_a_tilted_one(self):
+        wall = {"family": "Contour", "walls": [SQUARE_CCW], "stepdown": 4.0}
+        setup = framed([on_frame(milling_pass(wall), 0), on_frame(milling_pass(wall), 1)]).setups()[0]
+        user = turned(WCS, 0.0, [0.0, 0.0, 5.0])
+        top, side = plan.reframe(setup, user)["passes"]
+        self.assertEqual((top["frame"], top["z_range"]), (user, [-5.0, 5.0]))
+        self.assertIs(side, setup["passes"][1])
+
+    def test_a_tool_frame_the_export_has_not_is_refused_naming_the_action(self):
+        job = framed([]).job
+        job["actions"] = [{"setup": 0}, {"setup": 0, "tool_frame": 2}, {"setup": 0, "tool_frame": -1}]
+        for k, said in ((1, "action 1 names tool frame 2"), (2, "action 2 names tool frame -1")):
+            with self.assertRaises(ValueError) as caught:
+                plan.action_frame(job, job["actions"][k])
+            self.assertEqual(str(caught.exception), f"{said}, and the export has tool frames 0 to 1")
+        # No tool frames, or none stated, is the setup's WCS whatever the action names.
+        job["tool_frames"] = []
+        self.assertEqual(plan.action_frame(job, job["actions"][1]), WCS)
+
+
+# Along the setup's own axis, but from an origin 5 mm up it, or with its x turned 90° to the part's y.
+RAISED = dict(WCS, origin=[0, 0, 5])
+TURNED = dict(WCS, x_axis=[0, 1, 0])
+
+
+class OwnFrameAlongTheAxis(unittest.TestCase):
+    """A pass whose frame lies along its setup's axis but is not its WCS is read, reframed and
+    built in that frame, as a tilted one is."""
+
+    def read_on(self, frame):
+        wall = {"family": "Contour", "walls": [SQUARE_CCW], "stepdown": 4.0}
+        return framed([on_frame(milling_pass(wall), 1)], [TOOL_FRAMES[0], {"direction": [0, 0, 1], "frame": frame}]).setups()[0]
+
+    def test_a_frame_from_another_origin_is_its_own(self):
+        setup = self.read_on(RAISED)
+        [p] = setup["passes"]
+        self.assertTrue(plan.has_own_frame(p, setup["wcs"]))
+        # Its heights are the raised frame's z; its square 5 mm up the part.
+        self.assertEqual(p["z_range"], [0.0, 10.0])
+        self.assertEqual(p["drive_chains"][0]["pieces"][0]["polyline"][0], [0.0, 0.0, 5.0])
+        [q] = plan.reframe(setup, turned(WCS, 0.0, [0.0, 0.0, 2.0]))["passes"]
+        self.assertIs(q, p)
+
+    def test_a_frame_turned_about_the_axis_is_its_own(self):
+        setup = self.read_on(TURNED)
+        [p] = setup["passes"]
+        self.assertTrue(plan.has_own_frame(p, setup["wcs"]))
+        # The square's corner (10, 0) of the turned frame lies along the part's y.
+        self.assertEqual(p["drive_chains"][0]["pieces"][0]["polyline"][1], [0.0, 10.0, 0.0])
+        [q] = plan.reframe(setup, turned(WCS, 30.0, [0.0, 0.0, 0.0]))["passes"]
+        self.assertIs(q, p)
+
+    def test_float_noise_is_one_frame(self):
+        noisy = {"origin": [1e-9, 0, 0], "x_axis": [1, 1e-9, 0], "z_axis": [0, 1e-9, 1]}
+        [p] = self.read_on(noisy)["passes"]
+        self.assertFalse(plan.has_own_frame(p, WCS))
+
+    def test_fusion_posts_a_tilted_frame_about_the_setups_origin_and_one_along_its_axis_in_its_wcs(self):
+        side = {"origin": [40, 0, 0], "x_axis": [0, 1, 0], "z_axis": [1, 0, 0]}
+        self.assertEqual(plan.posted_frame(side, RAISED), dict(side, origin=[0, 0, 5]))
+        for frame in (RAISED, TURNED):
+            self.assertEqual(plan.posted_frame(frame, WCS), WCS)

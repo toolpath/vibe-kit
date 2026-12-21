@@ -45,7 +45,9 @@ surface, how close the tool came.
   present.
 
 It runs on Toolpath's own motion (from the CAM export) and, when the Fusion document's operations
-have been posted (see the `toolpath-fusion` skill), on Fusion's motion too.
+have been posted (see the `toolpath-fusion` skill), on Fusion's motion too. Each operation's tool
+is swept along its own axis: the tool frame the export states for its action, which on a 3+2 plan
+can be tilted off its setup's direction.
 
 ## Reading the result
 
@@ -93,7 +95,8 @@ Say these when you give a clean result, because "clean" is narrower than it soun
 - A face lying on the stock's boundary counts as needing no machining.
 - In-process stock is not simulated, so a tool hitting material an earlier pass left is not caught.
 - Taps, thread mills and unknown tool types are listed as not checked.
-- Fixtures and clamps are not modelled anywhere in the kit.
+- Fixtures and clamps are not checked. A toolpath run saves each vise setup's fixture
+  (`fixture-setup-<idx>.glb`), but this check does not read it.
 
 ## Reporting
 

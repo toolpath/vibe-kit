@@ -25,9 +25,9 @@ JOB = [
 
 
 class Check(unittest.TestCase):
-    def problems(self, entries, holds=None):
+    def problems(self, entries):
         with self.assertRaises(ValueError) as caught:
-            stated.check(entries, JOB, holds)
+            stated.check(entries, JOB)
         return str(caught.exception)
 
     def test_a_statement_is_matched_to_the_plan_by_direction(self):
@@ -121,10 +121,6 @@ class Check(unittest.TestCase):
     def test_a_stated_wcs_is_marked_as_the_persons(self):
         [entry] = stated.check([{"direction": [0, 0, 1], "name": "Op1", "wcs": TOP}], JOB)
         self.assertTrue(entry["frame_stated"])
-
-    def test_holds_with_setups_are_the_importers_refusal(self):
-        why = self.problems([{"direction": [0, 0, 1], "name": "Op1"}], holds=[{"setups": [1, 2]}])
-        self.assertEqual(why, "holds cannot go into the setups you stated: import with one or the other")
 
 
 class FrameMismatch(unittest.TestCase):

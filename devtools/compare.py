@@ -106,7 +106,8 @@ def parse_gcode(text):
             modal = cycle
         elif 80 in gs:
             modal = 0
-        if not any(k in words for k in "XYZ") or 28 in gs or 53 in gs:
+        # A tilted work plane's G68.2 states its origin, not a move; what follows G53.1 is in that plane.
+        if not any(k in words for k in "XYZ") or 28 in gs or 53 in gs or 68 in gs:
             continue
         if modal in CANNED_CYCLES:
             # A cycle feeds from its R plane down to Z at each XY it is given.
@@ -261,7 +262,7 @@ def main():
             if "failed" in op:
                 continue
             top = op["z_range"][1]
-            ours_pts, ours_len = sample(at_or_below(ours_fed(op), setup["wcs"], top))
+            ours_pts, ours_len = sample(at_or_below(ours_fed(op), op["frame"], top))
             matched = [
                 r
                 for r in rows
@@ -282,8 +283,8 @@ def main():
                     continue
                 path = os.path.join(local, r["file"])
                 fusion.pull(f"nc/{r['file']}", path)
-                runs = to_pcs(parse_gcode(open(path).read()), setup["wcs"])
-                posted.append((r, *sample(at_or_below(runs, setup["wcs"], top))))
+                runs = to_pcs(parse_gcode(open(path).read()), plan.posted_frame(op["frame"], setup["wcs"]))
+                posted.append((r, *sample(at_or_below(runs, op["frame"], top))))
             if not posted:
                 continue
             # A pass's imported tp-rs toolpath is held apart from the operations Fusion made.

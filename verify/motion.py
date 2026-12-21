@@ -1,8 +1,8 @@
 """Tool motion in part coordinates, from tp-rs's own toolpaths or from Fusion's posted G-code.
 
 A motion is, per operation, polylines of programmed points (the tool's tip, see `tool_shape`) in
-part coordinates, mm, with a rapid flag per segment, plus the tool axis: the setup WCS's z, the
-side the spindle is on.
+part coordinates, mm, with a rapid flag per segment, plus the tool axis: the z of its action's
+frame (`plan.action_frame`: its tool frame, or its setup's WCS), the side the spindle is on.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "devtools"))
 import compare  # noqa: E402  devtools/compare.py: G-code parsing and WCS mapping
+from tp_import.plan import action_frame  # noqa: E402
 
 
 @dataclass
@@ -82,7 +83,7 @@ def tp_rs_motion(export: str | Export) -> list[OperationMotion]:
             name=f"{index} {a['intent']}",
             setup=a["setup"],
             tool=a["tool"],
-            axis=unit(setup["wcs"]["z_axis"]),
+            axis=unit(action_frame(job, a)["z_axis"]),
             action=index,
             radial_stock=a.get("radial_stock_to_leave", 0.0),
             axial_stock=a.get("axial_stock_to_leave", 0.0),
@@ -103,8 +104,9 @@ def tp_rs_motion(export: str | Export) -> list[OperationMotion]:
 
 
 def fusion_motion(nc_file: str, wcs: dict, name: str, setup: int, tool: str, **allowances: float) -> OperationMotion:
-    """An operation's posted G-code (in its setup's WCS) as motion in part coordinates: its fed
-    moves, as `compare.parse_gcode` reads them (rapids are not kept), mapped by `compare.to_pcs`."""
+    """An operation's posted G-code (in `wcs`, the frame of its tool orientation) as motion in part
+    coordinates: its fed moves, as `compare.parse_gcode` reads them (rapids are not kept), mapped by
+    `compare.to_pcs`."""
     with open(nc_file, encoding="utf-8", errors="replace") as f:
         runs = compare.parse_gcode(f.read())
     m = OperationMotion(name=name, setup=setup, tool=tool, axis=unit(wcs["z_axis"]), **allowances)

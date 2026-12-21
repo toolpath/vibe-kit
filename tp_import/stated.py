@@ -89,9 +89,9 @@ def frame(value, where, problems):
     return {"origin": origin, "x_axis": x, "z_axis": z}
 
 
-def check(entries, job_setups, holds=None):
+def check(entries, job_setups):
     """The statement `entries` checked against the export's setups (`job_setups`, the job's
-    `setups`), every problem at once in one ValueError; with `holds`, the importer's refusal.
+    `setups`), every problem at once in one ValueError.
     Answers each entry ready for `fusion.populate`'s `stated`, but for what only Fusion can
     resolve: `{planned, name, wcs, frame_stated, check_wcs, setup, stock, fixtures, index}`,
     `planned` the plan setup's own direction, `index` its index in the export, `wcs` the frame a
@@ -100,8 +100,6 @@ def check(entries, job_setups, holds=None):
     as (the stated one, or None), `setup` the name of the setup to fill or None, `stock` a body
     path, "previous" or None, `fixtures` paths or None. "previous" on the plan's first setup,
     with no turning before it, is refused: there is no earlier setup to continue from."""
-    if entries and holds:
-        plan.check_holds(holds, job_setups, stated=True)
     if not isinstance(entries, list):
         raise ValueError(f"setups is a list of {{direction, name, ...}}, not {type(entries).__name__}")
     milling = [(i, s) for i, s in enumerate(job_setups) if plan.is_milling(s)]

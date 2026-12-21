@@ -8,7 +8,7 @@ and ignores the feed and spindle lines, so `feed_parameters` gives what to set o
 after import instead.
 """
 
-from .plan import cross
+from .plan import cross, has_own_frame
 
 # The CLD movement a fed run of each tp-rs section kind posts as.
 MOVEMENTS = {
@@ -38,10 +38,14 @@ UNCARRIED_TOOL_KINDS = {"CuttingTap", "FormingTap"}
 FEED_TOL_MM_PER_MIN = 0.5
 
 
-def refusal(p):
-    """Why a pass's toolpath must not be imported as CLD, or `None` where it may."""
+def refusal(p, wcs):
+    """Why a pass's toolpath must not be imported as CLD into a setup in `wcs`, or `None` where it
+    may. A pass in a frame of its own (`has_own_frame`, as a 3+2 setup's tilted passes are) is
+    refused: Fusion's import of it was never seen to place it."""
     if p["tool_kind"] in UNCARRIED_TOOL_KINDS:
         return f"a {p['tool_kind']} needs a tapping cycle, which CLD motion cannot carry"
+    if has_own_frame(p, wcs):
+        return "CLD import is not available for a pass with a tool orientation"
     return None
 
 

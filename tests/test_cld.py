@@ -21,6 +21,7 @@ def spec(runs):
         "tool_kind": "FlatEndmill",
         "feeds": {"spindle_rpm": 8000.0, "cutting_feed_rate": 900.0},
         "toolpath": runs,
+        "frame": WCS,
     }
 
 
@@ -138,9 +139,19 @@ class Feeds(unittest.TestCase):
 
     def test_a_tap_is_refused_and_a_drill_is_not(self):
         runs = [run([[0, 0, 1], [0, 0, -6]], feed_rate=300.0)]
-        self.assertIn("tapping cycle", cld.refusal(dict(spec(runs), tool_kind="CuttingTap")))
-        self.assertIn("tapping cycle", cld.refusal(dict(spec(runs), tool_kind="FormingTap")))
-        self.assertIsNone(cld.refusal(dict(spec(runs), tool_kind="DrillBit")))
+        self.assertIn("tapping cycle", cld.refusal(dict(spec(runs), tool_kind="CuttingTap"), WCS))
+        self.assertIn("tapping cycle", cld.refusal(dict(spec(runs), tool_kind="FormingTap"), WCS))
+        self.assertIsNone(cld.refusal(dict(spec(runs), tool_kind="DrillBit"), WCS))
+
+    def test_a_pass_in_a_frame_of_its_own_is_refused(self):
+        # Tilted to part +X, or along the setup's axis from another origin: each takes a tool
+        # orientation, and Fusion was never seen to place its import.
+        side = {"origin": [40, 0, 0], "x_axis": [0, 1, 0], "z_axis": [1, 0, 0]}
+        runs = [run([[0, 0, 1], [0, 0, -6]])]
+        for frame in (side, dict(WCS, origin=[0, 0, 0])):
+            self.assertEqual(cld.refusal(dict(spec(runs), frame=frame), WCS),
+                             "CLD import is not available for a pass with a tool orientation")
+        self.assertIsNone(cld.refusal(spec(runs), WCS))
 
     def test_a_pass_without_cutting_runs_takes_the_specs_feed(self):
         runs = [run([[0, 0, 0], [0, 0, 1]], kind="Approach", feed_rate=300.0)]

@@ -255,10 +255,9 @@ def outcome(summary: list, report: dict, said: list) -> dict:
     }
 
 
-def import_new(export_zip: str, name: str, result_path: str, holds: list | None = None,
-               library: str | None = None) -> dict:
-    """A new document named `name` holding the export, its operations made but not generated,
-    its setups held as `holds` says (`fusion.populate`); the importer's own summary with it. With
+def import_new(export_zip: str, name: str, result_path: str, library: str | None = None) -> dict:
+    """A new document named `name` holding the export, its operations made but not generated
+    (`fusion.populate`); the importer's own summary with it. With
     a `library` (`read_library`'s file), the plan's tools it holds are made as it states them
     (`library_tools_for`). The new document is left active, and the result names it. Where it
     raises, the result says so first (`failure_written`)."""
@@ -271,14 +270,13 @@ def import_new(export_zip: str, name: str, result_path: str, holds: list | None 
     with failure_written(result_path, report):
         tools, matched = library_tools_for(export_zip, library)
         started = time.perf_counter()
-        summary = fusion.materialize(export_zip, generate=False, name=name, holds=holds, library_tools=tools,
+        summary = fusion.materialize(export_zip, generate=False, name=name, library_tools=tools,
                                      progress=progress, report=report)
         document = adsk.core.Application.get().activeDocument.name
         return write(result_path, {
             "document": document,
             "newDocument": document,
             "seconds": round(time.perf_counter() - started, 1),
-            "holds": holds,
             **library_report(export_zip, tools, matched),
             "summary": summary,
             **outcome(summary, report, []),
@@ -286,9 +284,8 @@ def import_new(export_zip: str, name: str, result_path: str, holds: list | None 
 
 
 @keeps_document
-def load(export_zip: str, name: str, result_path: str, holds: list | None = None,
-         library: str | None = None, *, part: str | None = None, local_copy: bool | str | None = None,
-         setups: list | None = None) -> dict:
+def load(export_zip: str, name: str, result_path: str, library: str | None = None, *, part: str | None = None,
+         local_copy: bool | str | None = None, setups: list | None = None) -> dict:
     """The export in the document the person is working in: the active document when it holds
     one part (`open_part`; the kit's copy of a linked part where there is one), its setups from
     earlier loads replaced and the person's own setups left alone, but for what earlier loads made
@@ -321,7 +318,7 @@ def load(export_zip: str, name: str, result_path: str, holds: list | None = None
             library_tools_for(export_zip, library)
             target = open_part()
         if target is None:
-            return import_new(export_zip, name, result_path, holds, library)
+            return import_new(export_zip, name, result_path, library)
     with failure_written(result_path, partial):
         tools, matched = library_tools_for(export_zip, library)
         job = plan.Plan(export_zip)
@@ -329,7 +326,7 @@ def load(export_zip: str, name: str, result_path: str, holds: list | None = None
             prepared = {"part": target, "stated": None, "said": []}
         else:
             try:
-                prepared = prepare_load(job, part, local_copy, setups, holds)
+                prepared = prepare_load(job, part, local_copy, setups)
             except ValueError as e:
                 return write(result_path, {"error": str(e), **getattr(e, "details", {})})
             allow_components(active_design())
@@ -337,7 +334,7 @@ def load(export_zip: str, name: str, result_path: str, holds: list | None = None
         if prepared.get("copy"):
             target, partial["localCopy"] = copy_locally(*prepared["copy"])
         started = time.perf_counter()
-        summary = fusion.populate(target, job, generate=False, delete_made=True, holds=holds, library_tools=tools,
+        summary = fusion.populate(target, job, generate=False, delete_made=True, library_tools=tools,
                                   stated=prepared["stated"], clear_stated=bool(prepared["stated"]),
                                   progress=progress, report=partial)
         said = outcome(summary, partial, prepared["said"])
@@ -349,7 +346,6 @@ def load(export_zip: str, name: str, result_path: str, holds: list | None = None
             "document": adsk.core.Application.get().activeDocument.name,
             "reused": True,
             "seconds": round(time.perf_counter() - started, 1),
-            "holds": holds,
             "part": path_of(target),
             **({"localCopy": partial["localCopy"]} if partial.get("localCopy") else {}),
             **library_report(export_zip, tools, matched),
@@ -363,8 +359,7 @@ def load(export_zip: str, name: str, result_path: str, holds: list | None = None
 LOCAL_COPY = "Toolpath part"
 
 
-def prepare_load(job, part: str | None, local_copy: bool | str | None, setups: list | None,
-                 holds: list | None) -> dict:
+def prepare_load(job, part: str | None, local_copy: bool | str | None, setups: list | None) -> dict:
     """What `load` with `part`, `local_copy` or `setups` works on, every name resolved in the open
     document and nothing changed: `{part, copy, stated, said}`, the part to program, `(body,
     path, target)` where it must first be copied (`copy_locally`), the entries for
@@ -372,7 +367,7 @@ def prepare_load(job, part: str | None, local_copy: bool | str | None, setups: l
     Raises a `Refusal` (a ValueError) with every problem it finds."""
     from tp_import import assembly, fusion, stated
 
-    entries = stated.check(setups, job.job["setups"], holds) if setups else []
+    entries = stated.check(setups, job.job["setups"]) if setups else []
     design = active_design()
     if design is None:
         raise ValueError("the active document holds no design")

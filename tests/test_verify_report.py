@@ -48,26 +48,28 @@ class FusionMatching(unittest.TestCase):
         """Posted rows `(setup index, name, file)`, the setups named as `setups`."""
         return {"out_dir": self.tmp.name, "operations": [{"setup": setups[s], "name": n, "file": f} for s, n, f in rows]}
 
-    def test_two_export_setups_in_one_fusion_setup_match_through_the_summary(self):
-        shared = "1 +Z 3+2"
-        summary = [
-            {"setup": "1 +Z", "fusion_setup": shared, "passes": ops("1 Rough", "2 Finish")},
-            {"setup": "2 +X", "fusion_setup": shared, "passes": [
-                {"name": "Not in your setup", "kind": None, "operations": [{"name": "Not in your setup", "strategy": "manual"}]},
-                *ops("1 Rough"),
-            ]},
-        ]
-        post = self.post([shared], [(0, "1 Rough", "a.nc"), (0, "2 Finish", None), (0, "1 Rough (2)", "b.nc"), (0, "9 Extra", "c.nc")])
-        post["operations"].insert(2, {"setup": shared, "name": "Not in your setup", "strategy": "manual", "file": None})
-        motions, skipped = report.fusion_motions(self.tmp.name, JOB, post, summary)
-        self.assertEqual([(m.action, m.setup) for m in motions], [(0, 0), (2, 1)])
+    def test_a_tilted_action_matches_through_the_summary_and_is_mapped_from_its_tool_frame(self):
+        # One 3+2 setup along +Z: its third action tilted to a tool frame machining from +X.
+        frames = [{"direction": [0, 0, 1], "frame": WCS_Z}, {"direction": [1, 0, 0], "frame": WCS_X}]
+        job = {"setups": JOB["setups"][:1], "tool_frames": frames,
+               "actions": [dict(a, setup=0, tool_frame=a["setup"]) for a in JOB["actions"]]}
+        summary = [{"setup": "1 +Z", "fusion_setup": "1 +Z", "passes": [
+            {"name": "Not calculated", "kind": None, "operations": [{"name": "Not calculated", "strategy": "manual"}]},
+            *ops("1 Rough", "2 Finish", "3 Rough"),
+        ]}]
+        post = self.post(["1 +Z"], [(0, "1 Rough", "a.nc"), (0, "2 Finish", None), (0, "3 Rough (2)", "b.nc"), (0, "9 Extra", "c.nc")])
+        post["operations"].insert(0, {"setup": "1 +Z", "name": "Not calculated", "strategy": "manual", "file": None})
+        motions, skipped = report.fusion_motions(self.tmp.name, job, post, summary)
+        self.assertEqual([(m.action, m.setup) for m in motions], [(0, 0), (2, 0)])
         self.assertEqual((motions[1].radial_stock, motions[1].axial_stock), (0.127, 0.127))
-        # The second "1 Rough", renamed by Fusion, is posted in its export setup's WCS.
-        np.testing.assert_allclose(motions[1].polylines[0].points, [[11, 2, 3], [6, 2, 3], [6, 3, 3]])
+        # The tilted "3 Rough", renamed by Fusion, is posted along its tool frame's axes about the
+        # setup's origin, as Fusion's G68.2 plane is, not its frame's own origin.
+        np.testing.assert_allclose(motions[1].polylines[0].points, [[10, 0, 0], [5, 0, 0], [5, 1, 0]])
+        np.testing.assert_allclose(motions[1].axis, [1, 0, 0])
         np.testing.assert_allclose(motions[0].polylines[0].points, [[0, 0, 10], [0, 0, 5], [1, 0, 5]])
         self.assertEqual(skipped, [
-            {"operation": f"{shared} / 2 Finish", "reason": "no posted toolpath"},
-            {"operation": f"{shared} / 9 Extra", "reason": "no matching action"},
+            {"operation": "1 +Z / 2 Finish", "reason": "no posted toolpath"},
+            {"operation": "1 +Z / 9 Extra", "reason": "no matching action"},
         ])
 
     def test_a_summary_without_fusion_setups_names_its_own(self):

@@ -4,8 +4,9 @@
 `part.step`, a tool per tool entry, a turning setup per lathe setup of a turned part with the
 operations `turning` translates each of its actions into, then a milling setup per milling setup
 with its WCS at the setup's tool frame and the operations `operations` translates each pass
-into. Where the user stated their own setups for the calculation (`body_setups`), their milling
-setups take the operations instead, in the user's WCS. Export lengths are mm; Fusion's API speaks
+into, a pass tilted off it (3+2) in a tool orientation of its own tool frame. Where the user
+stated their own setups for the calculation (`body_setups`), their milling setups take the
+operations instead, in the user's WCS. Export lengths are mm; Fusion's API speaks
 cm, so every length is scaled once where it enters Fusion.
 """
 
@@ -47,7 +48,7 @@ app = adsk.core.Application.get()
 
 def materialize(
     export_path, generate=True, editable="on", cld="off", name=None, stated=None, library_tools=None,
-    progress=None, wait=False, holds=None, report=None,
+    progress=None, wait=False, report=None,
 ):
     """Open a new document holding the export's part, setups and operations, named `name`; or
     named after the export's file and what it holds, in place of an unsaved document of that
@@ -56,14 +57,13 @@ def materialize(
     `editable` (one of `MODES`) and `cld` (one of `CLD_MODES`) say whether each pass gets its
     editable operations and its imported toolpath, and whether they start suppressed. `stated`
     are the setups the user stated for the calculation, as `populate` takes them, each made
-    anew under its name and WCS. `library_tools`, `generate`, `wait`, `progress`, `holds` and
-    `report` are `populate`'s. Returns a summary: per setup, each pass's operations and whether Fusion created
+    anew under its name and WCS. `library_tools`, `generate`, `wait`, `progress` and `report`
+    are `populate`'s. Returns a summary: per setup, each pass's operations and whether Fusion created
     them, plus the reason where it did not, after a row for the note a job nothing calculated
     leaves in each setup.
     """
     check_modes(editable, cld)
     job = plan.Plan(export_path)
-    plan.check_holds(holds, job.job["setups"], stated=bool(stated), cld=cld == "on")
     if name is None:
         name = os.path.basename(export_path).split(".")[0]
         # Named for what it holds, so a re-import replaces only the document of the same kind.
@@ -87,13 +87,13 @@ def materialize(
     part = step.import_file(design.rootComponent, path)
     return populate(
         part, job, generate, editable, cld, stated=[dict(s, setup=None) for s in stated or []],
-        library_tools=library_tools, progress=progress, wait=wait, holds=holds, report=report,
+        library_tools=library_tools, progress=progress, wait=wait, report=report,
     )
 
 
 def populate(
     part, job, generate=True, editable="on", cld="off", delete_setups=False, stated=None, clear_stated=False,
-    library_tools=None, progress=None, wait=False, holds=None, delete_made=False, report=None,
+    library_tools=None, progress=None, wait=False, delete_made=False, report=None,
 ):
     """Build the export `job` (a `plan.Plan`) into the design holding `part`, around it:
     the body or occurrence the setups machine, standing where the export's part does, and the
@@ -140,14 +140,13 @@ def populate(
     message)`, where given, hears how far the import is: each pass as its geometry is drawn, where
     it is, and as its operations are made.
 
-    `holds` (`plan.check_holds`) put several export setups into one Fusion setup each
-    (`plan.fusion_setups`): each pass translated in its own setup's WCS as without holds, its
-    operations given a tool orientation of that WCS where the Fusion setup's is another, and
-    their heights left as WCS z there (`orient`). Each summary row, one per export setup in
-    the export's order, names its Fusion setup and its hold, or None.
+    Each pass is translated in its own frame (`plan.action_frame`). A pass whose frame differs from
+    its setup's WCS (`plan.has_own_frame`), as a 3+2 setup's tilted ones do, has its operations
+    given a tool orientation of that frame, their heights left as z there (`orient`), and its
+    summary row says its `tool_direction`. Each summary row, one per export setup in the export's order, names its
+    Fusion setup.
     """
     check_modes(editable, cld)
-    plan.check_holds(holds, job.job["setups"], stated=bool(stated), cld=cld == "on")
     # The active document's design, which the part must be in: switching to CAM below creates the
     # CAM product in the active document, and no other document is ever activated.
     check_in_active_design(part)
@@ -219,30 +218,21 @@ def populate(
                 for a in setup_spec["actions"]
             ]
             drawn_lathe.append((setup_spec, geometry, actions))
-        # Each Fusion milling setup, one hidden occurrence for it, and its export setups' passes drawn
-        # there, each in its export setup's WCS; with the lines of that WCS's tool orientation where
-        # it needs one, its heights then left WCS z (`orient`).
-        specs = dict(zip([i for i, s in enumerate(job.job["setups"]) if plan.is_milling(s)], milling))
-        for group in plan.fusion_setups(job.job["setups"], holds):
-            geometry = None
-            members = []
-            for index in group["members"]:
-                setup, setup_spec, elsewhere = place_setup(specs[index], stated or [])
-                if geometry is None:
-                    geometry = geometry_component(design, group["name"] or setup_spec["name"])
-                oriented = index in group["oriented"] and editable != "off"
-                drawn_passes = [
-                    drawn(
-                        setup_spec, dict(p, references={}) if oriented else p,
-                        lambda: operations.translate(p, setup_spec["wcs"]), p["tool_name"], geometry,
-                    )
-                    for p in setup_spec["passes"]
-                ]
-                lines = None
-                if oriented:
-                    lines = axis_lines(geometry, setup_spec["wcs"], f"{setup_spec['name']} tool orientation")
-                members.append((index, setup_spec, elsewhere, drawn_passes, lines))
-            drawn_milling.append((setup, group, geometry, members))
+        # Each milling setup, one hidden occurrence for it with its passes drawn there, each in its
+        # own frame; with the lines of a tilted pass's tool orientation, its heights then left z
+        # there (`orient`).
+        for setup_spec in milling:
+            setup, setup_spec, elsewhere = place_setup(setup_spec, stated or [])
+            geometry = geometry_component(design, setup_spec["name"])
+            orientations = tool_orientations(setup_spec, geometry) if editable != "off" else {}
+            drawn_passes = [
+                drawn(
+                    setup_spec, dict(p, references={}) if k in orientations else p,
+                    lambda: operations.translate(p, p["frame"]), p["tool_name"], geometry,
+                )
+                for k, p in enumerate(setup_spec["passes"])
+            ]
+            drawn_milling.append((setup, setup_spec, elsewhere, geometry, drawn_passes, orientations))
 
     app.userInterface.workspaces.itemById("CAMEnvironment").activate()
     cam = cam_of(design)
@@ -270,14 +260,14 @@ def populate(
             elif "failed" in action:
                 note_failed(setup, action, row)
             rows.append(row)
-        summary.append({"setup": setup_spec["name"], "passes": rows, "fusion_setup": setup.name, "hold": None})
+        summary.append({"setup": setup_spec["name"], "passes": rows, "fusion_setup": setup.name})
     # tp-rs's own toolpaths are imported first, every milling setup's: once a sheet's STEP is
     # imported for an editable operation, Fusion's CAM import refuses every file for the rest of
     # the job. Each is then moved behind its pass's editable operations, which take their stock
     # as what the operations before them leave, and would find tp-rs's pass already cut.
     built = []
-    for index, (setup, fusion_setup, geometry, members) in enumerate(drawn_milling):
-        planned = specs[members[0][0]]["direction"]
+    for index, (setup, setup_spec, elsewhere, geometry, drawn_passes, orientations) in enumerate(drawn_milling):
+        planned = setup_spec["direction"]
         mine = stated_for(stated or [], planned) or {}
         stock = mine.get("stock")
         stock_error = None
@@ -287,12 +277,11 @@ def populate(
                 stock = initial_stock(job) if index == 0 and not lathe else None
             elif isinstance(stock, str):  # "previous"
                 stock = None
-            spec = members[0][1] if fusion_setup["wcs"] is None else fusion_setup
             own = stock is not None and not isinstance(stock, dict)
-            setup = create_setup(cam, spec, None if own else stock, part, geometry, own_stock=own)
+            setup = create_setup(cam, setup_spec, None if own else stock, part, geometry, own_stock=own)
             if own:
                 stock_error = statement.choose_stock(setup, stock)
-            expected, strict = spec["wcs"], bool(mine.get("frame_stated"))
+            expected, strict = setup_spec["wcs"], bool(mine.get("frame_stated"))
         else:
             if stock is not None:
                 stock_error = statement.choose_stock(setup, stock)
@@ -307,56 +296,52 @@ def populate(
             setup.name, planned, made, frame, stock, fixtures, error, None if strict else mismatch, stock_error))
         if error:
             # Stopped before any operation: the setup stays as it is, for the person to look at.
-            for export_index, setup_spec, *_ in members:
-                built.append((setup_spec, setup, [], [], export_index, fusion_setup["hold"], None, error))
+            built.append((setup_spec, setup, [], [], {}, error))
             continue
         setup_previews = previews.setdefault(setup.operationId, [])
-        for export_index, setup_spec, elsewhere, drawn_passes, lines in members:
-            passes = []
-            heading_rows = []
-            if elsewhere:
-                heading = {"name": "Not in your setup", "kind": None, "operations": []}
-                note(setup, heading["name"], elsewhere, heading)
-                heading_rows.append(heading)
-            # A job nothing calculated says so ahead of what it makes in each setup, which posts
-            # alone: in its first export setup's row.
-            if not job.is_calculated and export_index == members[0][0]:
-                heading = {"name": "Not calculated", "kind": None, "operations": []}
-                note(setup, heading["name"], plan.NOT_CALCULATED, heading)
-                heading_rows.append(heading)
-            for p, prepared in zip(setup_spec["passes"], drawn_passes):
-                before = len(created)
-                row = {"name": p["name"], "kind": p["kind"], "operations": []}
-                if "failed" in p:
-                    row["failed"] = p["failed"]
-                    if editable == "off":
-                        note_failed(setup, p, row)
-                if cld == "on":
-                    import_cld(cam, setup, p, setup_spec["wcs"], tools, row, created)
-                group = preview_toolpath(design.rootComponent, setup, p)
-                setup_previews.append(group)
-                imported = [op for op, _ in created[before:]]
-                for op in imported:
-                    previews[op.operationId] = [group]
-                passes.append((p, prepared, row, group, imported))
-            orientation = None if lines is None else (*lines, geometry)
-            built.append((setup_spec, setup, passes, heading_rows, export_index, fusion_setup["hold"], orientation, None))
+        passes = []
+        heading_rows = []
+        if elsewhere:
+            heading = {"name": "Not in your setup", "kind": None, "operations": []}
+            note(setup, heading["name"], elsewhere, heading)
+            heading_rows.append(heading)
+        # A job nothing calculated says so ahead of what it makes in each setup, which posts alone.
+        if not job.is_calculated:
+            heading = {"name": "Not calculated", "kind": None, "operations": []}
+            note(setup, heading["name"], plan.NOT_CALCULATED, heading)
+            heading_rows.append(heading)
+        for k, (p, prepared) in enumerate(zip(setup_spec["passes"], drawn_passes)):
+            before = len(created)
+            row = {"name": p["name"], "kind": p["kind"], "operations": []}
+            if plan.has_own_frame(p, setup_spec["wcs"]):
+                row["tool_direction"] = plan.direction_name(p["frame"]["z_axis"])
+            if "failed" in p:
+                row["failed"] = p["failed"]
+                if editable == "off":
+                    note_failed(setup, p, row)
+            if cld == "on":
+                import_cld(cam, setup, p, setup_spec["wcs"], tools, row, created)
+            group = preview_toolpath(design.rootComponent, setup, p)
+            setup_previews.append(group)
+            imported = [op for op, _ in created[before:]]
+            for op in imported:
+                previews[op.operationId] = [group]
+            passes.append((p, prepared, row, group, imported))
+        built.append((setup_spec, setup, passes, heading_rows, orientations, None))
     if stated:
         keep_in_order([setup for _, setup, *_ in built])
-    # One row per export setup, in the export's order.
-    rows_of = {}
-    for setup_spec, setup, passes, heading_rows, export_index, hold, orientation, error in built:
+    for setup_spec, setup, passes, heading_rows, orientations, error in built:
         # The setup's last operation in pass order so far: each pass's own, or the note left in
         # their place, go to the end, and its imported ones behind them.
         last = None
-        for p, prepared, row, group, imported in passes:
+        for k, (p, prepared, row, group, imported) in enumerate(passes):
             step(f"Making {setup_spec['name']}, {p['name']}")
             if editable == "off":
                 continue
             before, count = len(created), setup.operations.count
             create_operations(
                 setup, p, prepared, tools, part, sheets, created, row,
-                preset_of=lambda tool, strategy: preset(tool, p, strategy), orientation=orientation,
+                preset_of=lambda tool, strategy: preset(tool, p, strategy), orientation=orientations.get(k),
             )
             for op, _ in created[before:]:
                 previews[op.operationId] = [group]
@@ -366,11 +351,10 @@ def populate(
                 if last is not None:
                     op.moveAfter(last)
                 last = op
-        rows_of[export_index] = {
+        summary.append({
             "setup": setup_spec["name"], "passes": heading_rows + [row for _, _, row, _, _ in passes],
-            "fusion_setup": setup.name, "hold": hold, **({"error": error} if error else {}),
-        }
-    summary += [rows_of[i] for i in sorted(rows_of)]
+            "fusion_setup": setup.name, **({"error": error} if error else {}),
+        })
     follow_selection(previews)
 
     # Fusion refuses to generate all while an imported operation is protected; it needs none.
@@ -1096,7 +1080,24 @@ TOOL_ORIENTATION = {
     "view_origin_mode": {"expression": "'point'"},
 }
 # What an operation in a tool orientation of its own says of it in the summary.
-ORIENTED = "tool orientation of its export setup's WCS, its heights as WCS z there"
+ORIENTED = "tool orientation of its tool frame, its heights as z there"
+
+
+def tool_orientations(setup_spec, geometry):
+    """The tool orientation of each pass of a milling setup in a frame of its own
+    (`plan.has_own_frame`) that Fusion is to make operations of, by its index: `orient`'s lines
+    along its frame, drawn into `geometry` once per frame, and the geometry."""
+    lines = {}
+    out = {}
+    for k, p in enumerate(setup_spec["passes"]):
+        if "failed" in p or not plan.has_own_frame(p, setup_spec["wcs"]):
+            continue
+        key = json.dumps(p["frame"], sort_keys=True)
+        if key not in lines:
+            name = f"{plan.direction_name(p['frame']['z_axis'])} tool orientation"
+            lines[key] = (*axis_lines(geometry, p["frame"], name), geometry)
+        out[k] = lines[key]
+    return out
 
 
 def try_set(obj, values, notes):
@@ -1406,7 +1407,7 @@ def import_cld(cam, setup, spec, wcs, tools, row, created):
     if not spec.get("toolpath"):
         row.setdefault("cld", "no toolpath")
         return
-    refusal = cld.refusal(spec)
+    refusal = cld.refusal(spec, wcs)
     if refusal:
         row["cld"] = refusal
         return

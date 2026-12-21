@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import loader  # noqa: E402
 import tp_import  # noqa: E402
 from fusion_fakes import Attributes, Items, Operation, Parameter  # noqa: E402
-from tp_import import stated  # noqa: E402
+from tp_import import plan, stated  # noqa: E402
 
 MILLING = "milling"
 TOP = {"origin": [0.0, 0.0, 20.0], "x_axis": [1.0, 0.0, 0.0], "z_axis": [0.0, 0.0, 1.0]}
@@ -280,17 +280,22 @@ JOB_SETUPS = [{"process": "Milling", "direction": [0.0, 0.0, 1.0], "wcs": TOP},
               {"process": "Milling", "direction": [0.0, 0.0, -1.0], "wcs": BOTTOM}]
 
 
-def export(setups):
-    """A planned job of `setups` and no passes, as an export: every setup a load makes gets its
-    "Not calculated" note, an operation."""
+# The tool every action of an export here cuts with.
+TOOL = {"name": "6 mm flat", "kind": "FlatEndmill", "geometry": {"diameter": 6.0}}
+
+
+def export(setups, actions=(), tool_frames=None, calculated=False):
+    """A planned job of `setups` and `actions`, none by default, as an export: every setup a load
+    makes gets its "Not calculated" note, an operation. With `tool_frames`, the export states them;
+    `calculated`, a calculated job's, has no such note."""
     path = os.path.join(tempfile.mkdtemp(), "run-1", "cam-export.zip")
     os.makedirs(os.path.dirname(path))
     with zipfile.ZipFile(path, "w") as z:
         z.writestr("manifest.json", json.dumps({"artifact": "cam_export", "format_version": 2}))
         z.writestr("job.json", json.dumps({
-            "setups": setups, "tools": {}, "actions": [], "part": {"step": "part.step"},
+            "setups": setups, "tools": {a["tool"]: TOOL for a in actions}, "actions": list(actions), "part": {"step": "part.step"},
             "initial_stock": {"bounds": {"min": [0, 0, 0], "max": [40, 30, 21]}},
-            "milling": {"is_calculated": False}}))
+            "milling": {"is_calculated": calculated}, **({"tool_frames": tool_frames} if tool_frames else {})}))
     return path
 
 
@@ -339,8 +344,8 @@ class InFusion(unittest.TestCase):
         self.result = os.path.join(os.path.dirname(self.export), "fusion", "import.json")
         self.job = SimpleNamespace(job={"setups": JOB_SETUPS})
 
-    def prepare(self, part=None, local_copy=None, setups=None, holds=None):
-        return loader.prepare_load(self.job, part, local_copy, setups, holds)
+    def prepare(self, part=None, local_copy=None, setups=None):
+        return loader.prepare_load(self.job, part, local_copy, setups)
 
     def refused(self, **kwargs):
         with self.assertRaises(ValueError) as caught:
@@ -578,12 +583,6 @@ class PlainLoad(InFusion):
         self.assertEqual(self.names(self.setup("2 −Z")), ["Not calculated (note)"])
         self.assertNotIn("error", value)
 
-    def test_a_hold_is_one_setup(self):
-        value = self.load(holds=[{"setups": [0, 1], "direction": [0, 0, 1]}])
-        self.assertEqual([r["name"] for r in value["setups"]], ["1 +Z 3+2"])
-        self.assertEqual([r["fusion_setup"] for r in value["summary"]], ["1 +Z 3+2", "1 +Z 3+2"])
-        self.assertEqual(self.names(self.setup("1 +Z 3+2")), ["Not calculated (note)"])
-
     def test_a_load_that_raises_leaves_a_result_saying_so(self):
         with mock.patch.object(self.fusion, "populate", side_effect=RuntimeError("3 : boom")):
             with self.assertRaisesRegex(RuntimeError, "boom"):
@@ -592,6 +591,116 @@ class PlainLoad(InFusion):
         self.assertEqual(written["error"], "The load stopped before it finished: RuntimeError: 3 : boom")
         self.assertEqual(written["document"], "Fixture plate v3")
         self.assertIn("partial", written)
+
+
+# A 3+2 setup's tool frames: the top setup's own, and one tilted to machine from +X.
+SIDE = {"origin": [40.0, 0.0, 0.0], "x_axis": [0.0, 1.0, 0.0], "z_axis": [1.0, 0.0, 0.0]}
+TOOL_FRAMES = [{"direction": [0.0, 0.0, 1.0], "frame": TOP}, {"direction": [1.0, 0.0, 0.0], "frame": SIDE}]
+
+
+def wall(tool_frame):
+    """A planned wall pass of the first setup, machined along the tool frame `tool_frame`."""
+    feeds = {"spindle_rpm": 8000.0, "cutting_feed_rate": 900.0, "plunge_feed_rate": 300.0, "retract": {"kind": "Rapid"}}
+    return {"setup": 0, "tool_frame": tool_frame, "intent": "FinishWall", "features": [], "tool": "t",
+            "axial_stock_to_leave": 0.0, "radial_stock_to_leave": 0.0, "is_through": False, "tolerance": 0.01,
+            "heights": {"clearance": 20.0, "top": 10.0, "bottom": 0.0, "feed_distance": 0.5}, "feeds": feeds,
+            "tactic": {"family": "Contour", "walls": [], "stepdown": 4.0}}
+
+
+class ToolFrames(InFusion):
+    """A 3+2 setup: one Fusion setup, each tilted pass's operations in a tool orientation of its
+    tool frame, the rest as a 3-axis setup's."""
+
+    def setUp(self):
+        super().setUp()
+        self.export = export(JOB_SETUPS[:1], [wall(0), wall(1)], TOOL_FRAMES)
+        self.made = []
+        real = self.fusion.create_operations
+        unmade = mock.MagicMock(side_effect=self.fusion.operations.Unmapped("no tool in a fake"))
+        patch = mock.patch.object(self.fusion.operations, "fusion_tool", unmade)
+        patch.start()
+        self.addCleanup(patch.stop)
+        for name, value in (
+            ("preview_toolpath", mock.MagicMock()),
+            ("axis_lines", mock.MagicMock(wraps=self.fusion.axis_lines)),
+            ("create_operations", lambda setup, spec, *a, orientation=None, **k: (
+                self.made.append((setup.name, spec["frame"], orientation)), real(setup, spec, *a, **k))),
+        ):
+            patch = mock.patch.object(self.fusion, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def oriented(self):
+        """The frames `axis_lines` drew a tool orientation along."""
+        return [(c.args[1], c.args[2]) for c in self.fusion.axis_lines.call_args_list if c.args[2] != "WCS"]
+
+    def test_only_the_tilted_pass_gets_a_tool_orientation_of_its_frame(self):
+        value = self.load()
+        self.assertEqual([r["fusion_setup"] for r in value["summary"]], ["1 +Z"])
+        self.assertEqual([setup for setup, _, _ in self.made], ["1 +Z", "1 +Z"])
+        [(_, along, none), (_, tilted, lines)] = self.made
+        self.assertEqual((along, none), (TOP, None))
+        self.assertEqual(tilted, SIDE)
+        self.assertIsNotNone(lines)
+        self.assertEqual(self.oriented(), [(SIDE, "+X tool orientation")])
+        rows = value["summary"][0]["passes"][-2:]
+        self.assertEqual([r.get("tool_direction") for r in rows], [None, "+X"])
+        self.assertNotIn("error", value)
+
+    def test_in_the_persons_setup_the_tilted_pass_keeps_its_frame(self):
+        moved = dict(TOP, origin=[5.0, 5.0, 30.0])
+        self.cam.frames["Op1"] = moved
+        value = self.load(part="Part:1", setups=[{"direction": [0, 0, 1], "setup": "Op1"}])
+        self.assertNotIn("error", value)
+        [(_, along, none), (_, tilted, lines)] = self.made
+        # The pass along the setup's axis is read in its WCS as it stands; the tilted one in its own.
+        self.assertEqual((along, none), (moved, None))
+        self.assertEqual(tilted, SIDE)
+        self.assertIsNotNone(lines)
+        self.assertEqual([setup for setup, _, _ in self.made], ["Op1", "Op1"])
+
+    def test_a_frame_along_the_setups_axis_but_not_its_wcs_is_oriented_too(self):
+        # From an origin 5 mm up the setup's axis, or with its x turned to the part's y.
+        for frame in (dict(TOP, origin=[0.0, 0.0, 25.0]), dict(TOP, x_axis=[0.0, 1.0, 0.0])):
+            with self.subTest(frame=frame):
+                self.made.clear()
+                self.fusion.axis_lines.reset_mock()
+                self.export = export(JOB_SETUPS[:1], [wall(0), wall(1)], [TOOL_FRAMES[0], {"direction": [0, 0, 1], "frame": frame}])
+                value = self.load()
+                [(_, along, none), (_, own, lines)] = self.made
+                self.assertEqual((along, none, own), (TOP, None, frame))
+                self.assertIsNotNone(lines)
+                self.assertEqual(self.oriented(), [(frame, "+Z tool orientation")])
+                self.assertEqual([r.get("tool_direction") for r in value["summary"][0]["passes"][-2:]], [None, "+Z"])
+
+    def test_a_pass_in_its_own_frame_says_its_tool_direction_without_operations(self):
+        failed = dict(wall(1), failed="the shaft would touch")
+        self.export = export(JOB_SETUPS[:1], [wall(0), failed], TOOL_FRAMES)
+        rows = self.load()["summary"][0]["passes"][-2:]
+        self.assertEqual([r.get("tool_direction") for r in rows], [None, "+X"])
+        self.assertEqual(self.oriented(), [])
+        # With no editable operations at all.
+        self.export = export(JOB_SETUPS[:1], [wall(0), wall(1)], TOOL_FRAMES, calculated=True)
+        job = plan.Plan(self.export)
+        self.addCleanup(job.zip.close)
+        summary = self.fusion.populate(self.part, job, generate=False, editable="off", delete_made=True)
+        self.assertEqual([r.get("tool_direction") for r in summary[0]["passes"]], [None, "+X"])
+        self.assertEqual(self.oriented(), [])
+
+    def test_a_3_axis_export_is_oriented_nowhere(self):
+        # From before tool frames, and with a tool frame per setup, its own.
+        bare = [{k: v for k, v in wall(0).items() if k != "tool_frame"}, dict(wall(0), setup=1)]
+        own = [{"direction": s["direction"], "frame": s["wcs"]} for s in JOB_SETUPS]
+        for frames, actions in ((None, bare), (own, [wall(0), dict(wall(1), setup=1)])):
+            with self.subTest(frames=frames is not None):
+                self.made.clear()
+                self.fusion.axis_lines.reset_mock()
+                self.export = export(JOB_SETUPS, actions, frames)
+                value = self.load()
+                self.assertEqual([(setup, frame, orientation) for setup, frame, orientation in self.made],
+                                 [("1 +Z", TOP, None), ("2 −Z", BOTTOM, None)])
+                self.assertEqual(self.oriented(), [])
+                self.assertNotIn("tool_direction", json.dumps(value["summary"]))
 
 
 class Generation(InFusion):
@@ -712,12 +821,6 @@ class StatedLoad(InFusion):
         [row] = [r for r in value["setups"] if r["name"] == "Op1"]
         self.assertEqual((row["filled"], row["changed"], row["fixtures"]), (True, ["stock", "fixtures"], ["Vise:1"]))
         self.assertNotIn("error", value)
-
-    def test_holds_with_setups_are_refused_before_anything_changes(self):
-        before = len(self.setups)
-        value = self.load(holds=[{"setups": [0, 1]}], setups=[{"direction": [0, 0, 1], "name": "Op1"}])
-        self.assertEqual(value, {"error": "holds cannot go into the setups you stated: import with one or the other"})
-        self.assertEqual(len(self.setups), before)
 
     def test_an_unresolvable_part_is_a_result_with_the_choices(self):
         value = self.load(part="Nope")

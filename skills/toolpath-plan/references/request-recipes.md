@@ -18,13 +18,14 @@ be added to the part first (see "A direction the part does not list"); any direc
 - Workholding
 - State the first setup (setupPlan)
 - State setups and features by region (planSpec)
+- Settings per setup
 - Restating a plan with `spec`
 - Limit the directions the planner may add
 - Machine a face a particular way
 - A direction the part does not list
 - Leave regions alone (doneRegions)
 - Real tools from a Fusion library
-- 3+2 plans (pointer to `three-plus-two.md`)
+- 3+2 plans: a machine that tilts (pointer to `three-plus-two.md`)
 
 ## What the defaults are
 
@@ -50,6 +51,9 @@ name and tool-change time.
 
 `toolChangeSeconds` is accepted but not added to the reported time. Small tools are speed-limited,
 so `maxRpm` changes time most on parts with tools under about 3 mm.
+
+`maxTiltDeg` (0 to 180, experimental) is how far the machine tilts its tool, for 3+2. Leave it out
+for a 3-axis machine; see "3+2 plans" before stating it.
 
 ## Stock
 
@@ -85,6 +89,19 @@ The part must lie inside the block or the job fails.
 Compare plans under the same workholding. `thinAir` plans are optimistic: nothing stops the planner
 cutting where a fixture would be.
 
+How far the vise's jaws reach up what they close on, in mm (experimental):
+
+```json
+{ "workholding": "syntheticVise", "viseGrip": { "min": 3, "max": 10 } }
+```
+
+The jaws start at `min` and are raised toward `max` until they stop just under the part where it
+would stand beside them, never past half the material's height. Left out, it is 3 to 10 mm. A grip
+without a vise is refused (`vise_grip_without_vise`), as is a `min` above `max`. `summary` shows
+each setup's `workholding` and `viseGrip`, and a toolpath run saves each vise setup's fixture as
+`fixture-setup-<idx>.glb` (part coordinates, mm); one that cannot be downloaded only prints a
+warning.
+
 ## State the first setup (setupPlan)
 
 ```json
@@ -111,12 +128,16 @@ A statement the planner cannot honour fails the job.
     ] } }
 ```
 
-- A direction may be stated once. Two entries with the same direction fail the job
-  (`refused_plan_spec: ... direction ... is stated already`). To require a feature from a direction
-  that is already in the list, add `features` to that entry; do not add a second entry.
+- Within a group of setups (see "Settings per setup"), a direction may be stated once: two entries
+  of one group with the same direction fail the job (`refused_plan_spec: ... direction ... is
+  stated already`). To require a feature from a direction that is already in the list, add
+  `features` to that entry; do not add a second entry.
 - A feature is named by its regions and, to restate one the part lists, its `featureType`.
   Regions of your own, without a type, are read as the narrowest feature they make; a part
   feature that holds one of them is planned as what is left of it (`trimmedFeatures` in the plan).
+- A feature may state the `direction` its tool comes from (experimental). Left out, it is the
+  setup's. Another direction needs a machine that tilts (`maxTiltDeg`) and is refused otherwise;
+  see `three-plus-two.md`.
 - A plan serves its own completed spec (`planSpec` in `plan.json`), which is what to edit to
   change it. `spec` shows it and makes the edits (next section).
 - `exclusiveRegions` on a setup means no other setup may machine those regions. It does not make
@@ -124,6 +145,32 @@ A statement the planner cannot honour fails the job.
   refused feature leaves those faces uncut everywhere and no issue is raised.
 - Region indices are only valid for the kernel version that produced them. A job under another
   version fails with `stale_regions`: analyze again and redo the mapping.
+
+## Settings per setup
+
+Each entry of `planSpec.setups` may state its own `machine`, `toolCrib`, `fallbackTools`,
+`workholding`, `spoilboardHeight` and `viseGrip`, in the same shape as the request's (experimental).
+A setting a setup leaves out is the request's.
+
+```json
+{ "planSpec": { "preparationId": "...",
+    "setups": [
+      { "direction": {"x":0,"y":0,"z":1} },
+      { "direction": {"x":0,"y":0,"z":-1}, "workholding": "vacuumTable" } ] } }
+```
+
+- Consecutive setups whose settings match form a group. Groups are planned together, sharing the
+  work, except where a change of `toolCrib`, `fallbackTools` or the machine's `maxRpm`, or a
+  direction stated again, starts a new planning job. Machines that differ only in `name`,
+  `toolChangeSeconds` or `maxTiltDeg` do not.
+- Planning jobs run in order, each in full before the next: an earlier job machines everything it
+  can reach. Each job has its own CAM export (`cam-export-1.zip`, `cam-export-2.zip`, …), and
+  `fusion_run.py load` reads only `cam-export.zip`, so such a plan cannot be loaded with it.
+- More than 16 planning jobs is refused (`too_many_setup_groups`). `spoilboardHeight` is refused
+  on a setup not held on a vacuum table.
+- A stated setup with nothing to machine is left out of the plan.
+- `summary` shows each setup's `statedSetup` (its index in `planSpec.setups`), `workholding` and
+  `viseGrip`. A plan of more than one group has no `setupPlan`; its `planSpec` restates it.
 
 ## Restating a plan with `spec`
 
@@ -137,7 +184,8 @@ python3 <kit>/engine/toolpath.py spec <part> [run-N]     # default: the latest r
 
 Without edits it prints the spec in a few lines: `preparationId`, `skippedRegions`, and `setups`,
 numbered from 1 as a person counts them, each with its direction, `exclusiveRegions` and features
-(`<type or custom> <regions>`). A run whose `plan.json` has no `planSpec` is refused.
+(`<type or custom> <regions>`, with `from <direction>` where a feature is machined from another
+direction than its setup's). A run whose `plan.json` has no `planSpec` is refused.
 
 Edits, any number in one command:
 
@@ -145,6 +193,7 @@ Edits, any number in one command:
 | --- | --- |
 | `--feature SETUP R [R ...]` | One feature of exactly those regions, which that setup must machine ("group these", "make this one feature"). `SETUP` is a setup number from 1 ("from that side", "in setup 1"), or `auto` for the setup that already machines most of those regions; `auto` with no such setup is refused ("no setup machines any of those regions: name the setup"). Repeatable. The regions come off `skippedRegions`. |
 | `--type TYPE` | The feature type every `--feature` in the command states, to restate a feature the part lists. Leave it out for regions of your own: the planner reads them as the narrowest type they make. |
+| `--direction X Y Z` | The tool direction every `--feature` in the command is machined from, within its setup's tilt (`three-plus-two.md`). Refused without a `--feature`. |
 | `--skip R [R ...]` | No setup machines these regions ("leave this alone"). |
 | `--unskip R [R ...]` | Takes regions back off `skippedRegions`. |
 | `--exclusive SETUP R [R ...]` | No other setup may machine these regions; `SETUP` as for `--feature`. It does not make that setup machine them. Repeatable. |
@@ -152,7 +201,8 @@ Edits, any number in one command:
 
 A region is stated once. A stated feature holding a region that `--feature` or `--skip` takes is
 no longer stated; its other regions are left for the planner to read as what is left of it
-(listed under `trimmedFeatures` in the plan).
+(listed under `trimmedFeatures` in the plan). Everything else in the spec is kept as it is,
+features' directions and setups' own settings among it.
 
 With edits it prints one JSON object:
 
@@ -219,6 +269,12 @@ python3 <kit>/engine/toolpath.py directions <part> --add 0 1 0     # add one (an
   Fusion gives for a picked face and `regions --at` gives for a region.
 - The part keeps an added direction for good, and takes a limited number. Add what the request
   needs, not every direction in `canAdd`.
+
+For a machine that tilts, `directions <part> --tilt DEG` (0 to 180; 0 clears it) analyzes the part
+for that tilt and keeps it on the part. The output adds `maxTiltDeg` and `tiltDirections`, the
+directions such a machine tilts to beyond the part's own, whose features a `planSpec` may state
+with their `direction`. They do not count toward the added directions' limit, and plans do not
+need them: a plan's tilt is its `machine`'s. See `three-plus-two.md`.
 
 ## Leave regions alone (doneRegions)
 
@@ -288,12 +344,16 @@ cutting data:
   the library file; they differ by vendor. A purpose left out is priced from the material instead.
 - `fallbackTools: false` means only library tools. With `true`, Toolpath invents tools the library
   lacks; check which operations used them.
-- The machine's `maxRpm` is not applied to library tools. Report the highest spindle speed the plan
+- Since Engine API 1.51.0, library tools are held under the machine's `maxRpm` (15,000 where the
+  request states none) and a feed ceiling of 7,620 mm/min, a faster preset brought down in speed
+  and feed together. Presets used to run as written. This is from the release notes, which mark it
+  experimental, and has not been observed with the kit; report the highest spindle speed the plan
   uses next to its time.
 - A library expires unless a plan uses it; upload again if a job says it is missing.
 
 ## 3+2 plans
 
-The API has no 3+2 process, so a 3+2 plan is made by constraining directions and reading the result
-as holds. The whole process, both request shapes, the checks to make and the limits to state are in
-`three-plus-two.md`. Read that file before producing one.
+A machine that tilts its tool (`machine.maxTiltDeg`, experimental) lets one setup machine the part
+from several directions. Deciding the tilt, the request for a single setup, reading `tilts` and
+`reorientations`, stating a face's direction, the held face, loading into Fusion and the limits to
+state are in `three-plus-two.md`. Read that file before producing one.

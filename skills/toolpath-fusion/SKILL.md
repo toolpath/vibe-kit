@@ -122,7 +122,7 @@ the command makes them absolute.
 
 | Command | What it does |
 | --- | --- |
-| `python3 <kit>/fusion_run.py load RUN [--name NAME] [--part PATH] [--local-copy [COMPONENT]] [--setups FILE] [--library LIB.json] [--hold SETUPS:DIRECTION ...] [--timeout S]` | Step 1 as one command that waits for the import. `--name` names a new document where one is made (default `<part> run-N`). `--library` is the file the `library` command wrote, so the plan's library tools are made as the library states them. `--hold 1,2,3,4:0,1,0` is a 3+2 hold (below); repeat `--hold` for more than one. |
+| `python3 <kit>/fusion_run.py load RUN [--name NAME] [--part PATH] [--local-copy [COMPONENT]] [--setups FILE] [--library LIB.json] [--timeout S]` | Step 1 as one command that waits for the import. `--name` names a new document where one is made (default `<part> run-N`). `--library` is the file the `library` command wrote, so the plan's library tools are made as the library states them. |
 | `python3 <kit>/fusion_run.py generate RUN [--timeout S]` | Generates one setup at a time, in order, and prints a line per setup as it finishes (`setup`, `operations`, `seconds`, `warnings`, `noToolpath`; `"started": 0` where nothing in it could be started), then a summary. When the time runs out (600 s in all by default) it names the setup still generating, lists `finished` and `notStarted`, and starts no other. |
 | `python3 <kit>/fusion_run.py wait RUN [--timeout S]` | Returns once nothing is generating: `{"generating": 0, "seconds": ...}`, or at the timeout (600 s by default) an `error` and what is still generating. |
 | `python3 <kit>/fusion_run.py check RUN [--timeout S]` | Waits for generation, applies the known fixes, and reports (see "After generating"). |
@@ -157,25 +157,15 @@ passed: the load then copies the body into this design at the same position, in 
 names it in the result's `localCopy`; later loads reuse that copy. `setups=` (`--setups`) puts the
 plan into named setups with the person's own stock and fixtures (below).
 
-## Loading a 3+2 hold
+## Loading a 3+2 plan
 
-A plan made for 3+2 has one plan setup per tilt (see `three-plus-two.md` in the `toolpath-plan`
-skill). To load the tilts as one Fusion setup with a tool orientation each, pass `holds` to step 1
-(or `--hold 1,2,3,4:0,1,0` to `fusion_run.py load`):
-
-```python
-    r = loader.load(RUN + '/cam-export.zip', '<part> run-N', RUN + '/fusion/import.json',
-                    holds=[{'setups': [1, 2, 3, 4], 'direction': [0, 1, 0]}])
-```
-
-`setups` lists the plan setup indices (from 0) in the hold. `direction` is the way the Fusion setup
-faces, away from the side the part is held on; ask the person, or state what you assumed. Plan
-setups you leave out stay separate. The import summary gains a `fusion_setup` name on each row, and
-each tilted operation carries a note; if a note says "not set", Fusion refused part of the tool
-orientation and that operation needs checking.
-
-Without `holds`, every plan setup becomes its own Fusion setup, which is correct for toolpaths but
-not how a 3+2 job is run. Use holds when the person asked for 3+2 or a single setup.
+A plan for a machine that tilts (see `three-plus-two.md` in the `toolpath-plan` skill) loads like
+any other, with no option: each plan setup becomes one Fusion setup. A pass whose tool frame
+differs from its setup's frame (in direction, origin or x axis) gets operations with a tool
+orientation from that tool frame, their heights as z in that frame; other passes are made as in any
+plan. In `import.json` each such pass's row names its `tool_direction`, a failed one's too. Each
+operation made with a tool orientation carries a note; if a note says "not set", Fusion refused
+part of the tool orientation and that operation needs checking.
 
 ## A document that already has setups or workholding
 
@@ -236,7 +226,8 @@ as a JSON file to `fusion_run.py load RUN --part ... --setups setups.json`:
 
 Paths are the ones `look` prints. The whole list is checked before anything changes; every problem
 comes back in one `error`. Plan setups without an entry are made beside them, as without
-`setups`. It cannot be combined with `holds`. A setup whose coordinate system is set by model
+`setups`. A tilted pass keeps its own tool orientation in the setup it fills; the kit's unit tests
+cover that, and it has not been run in Fusion. A setup whose coordinate system is set by model
 orientation cannot be filled (Fusion misreports it): make that setup by `name` instead. The
 result's `setups` lists each setup made or filled with its frame as Fusion reads it, its stock and
 fixtures, and what was changed on a person's setup. An `error` naming a setup's frame means Fusion
@@ -272,7 +263,7 @@ These come from crashes and hangs, each of which cost a restart. The reasons are
 | --- | --- |
 | `document`, `reused`, `newDocument` | The document loaded into; `reused` when it was the open one, `newDocument` when one was made. |
 | `part`, `localCopy` | The part programmed; the kit's copy of a linked part, where one was made or reused. |
-| `summary` | Per plan setup: its Fusion setup (`fusionSetup`), passes, `operations` (those Fusion generates), `notes`, and counts of `failed` and `unmapped` passes. In `import.json`, each pass and the operations made for it. |
+| `summary` | Per plan setup: its Fusion setup (`fusionSetup`), passes, `operations` (those Fusion generates), `notes`, and counts of `failed` and `unmapped` passes. In `import.json`, each pass and the operations made for it, with `tool_direction` on a pass in a tool frame other than its setup's. |
 | `setups` | Each setup made or filled, with its frame, stock and fixtures; `frameNote` where Fusion reads the plan's own frame otherwise. The printed result gathers these as `frameNotes`. |
 | `cleared` | Operations earlier loads made that were removed from the person's own setups. |
 | `removedOwn` | Operations the kit did not make (yours or the person's) that went with the setups earlier loads made, deleted with them. |

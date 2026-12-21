@@ -80,6 +80,23 @@ class TpRsMotion(unittest.TestCase):
                 z.write(os.path.join(self.folder, name), name)
         self.check(path)
 
+    def test_a_tilted_actions_axis_is_its_tool_frames(self):
+        # A 3+2 export: the setup along +Z, the first action tilted to its tool frame along -X.
+        path = os.path.join(self.folder, "job.json")
+        with open(path) as f:
+            job = json.load(f)
+        side = {"origin": [0, 0, 0], "x_axis": [0, 1, 0], "z_axis": [-1, 0, 0]}
+        job["setups"][0]["wcs"]["z_axis"] = [0, 0, 1]
+        job["tool_frames"] = [{"direction": [0, 0, 1], "frame": job["setups"][0]["wcs"]},
+                              {"direction": [-1, 0, 0], "frame": side}]
+        job["actions"][0]["tool_frame"] = 1
+        job["actions"][1]["tool_frame"] = 0
+        with open(path, "w") as f:
+            json.dump(job, f)
+        tilted, along = motion.tp_rs_motion(self.folder)
+        np.testing.assert_allclose(tilted.axis, [-1, 0, 0])
+        np.testing.assert_allclose(along.axis, [0, 0, 1])
+
 
 class FusionMotion(unittest.TestCase):
     def test_posted_moves_land_in_part_coordinates(self):
