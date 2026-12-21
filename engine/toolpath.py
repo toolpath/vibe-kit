@@ -595,18 +595,34 @@ def toolpaths(client: api.Client, out: str, name: str, run: Optional[str]) -> No
     print(path)
 
 
+def download_zip(url: str, base: str) -> None:
+    """A zip saved as `base`.zip and extracted into `base`/."""
+    api.download(url, base + ".zip")
+    with zipfile.ZipFile(base + ".zip") as z:
+        z.extractall(base)
+
+
 def save_toolpaths(client: api.Client, path: str, plan_id: str) -> None:
-    """What a toolpath calculation adds to a run: its times, its CAM export and its stock."""
-    write_json(os.path.join(path, "machining-time.json"), client.machining_time(plan_id))
+    """What a toolpath calculation adds to a run: its times, its CAM exports and its stock. One
+    planning job gives cam-export.zip; several give cam-export-1.zip, cam-export-2.zip, ..."""
+    machining = client.machining_time(plan_id)
+    write_json(os.path.join(path, "machining-time.json"), machining)
     toolpaths = client.toolpaths(plan_id)
     write_json(os.path.join(path, "toolpaths.json"), toolpaths)
-    if toolpaths.get("camExportUrl"):
-        zip_path = os.path.join(path, "cam-export.zip")
-        api.download(toolpaths["camExportUrl"], zip_path)
-        with zipfile.ZipFile(zip_path) as z:
-            z.extractall(os.path.join(path, "cam-export"))
+    exports = toolpaths.get("camExports") or []
+    if not exports:
+        print("no camExports on this plan", file=sys.stderr)
+    elif len(exports) == 1:
+        download_zip(exports[0]["url"], os.path.join(path, "cam-export"))
     else:
-        print("no camExportUrl on this plan", file=sys.stderr)
+        for n, export in enumerate(exports, 1):
+            download_zip(export["url"], os.path.join(path, f"cam-export-{n}"))
+            print(f"cam-export-{n}.zip: setups {', '.join(map(str, export['setups']))}", file=sys.stderr)
+    if exports:
+        # An unavailable export has no entry: a plain cam-export.zip can then hold only part of the plan.
+        missing = {s["idx"] for s in machining.get("setups", [])} - {i for e in exports for i in e["setups"]}
+        if missing:
+            print(f"no CAM export for setups {', '.join(map(str, sorted(missing)))}", file=sys.stderr)
     if toolpaths.get("initialStockUrl"):
         ext = os.path.splitext(toolpaths["initialStockUrl"].split("?", 1)[0])[1]
         api.download(toolpaths["initialStockUrl"], os.path.join(path, f"initial-stock{ext}"))

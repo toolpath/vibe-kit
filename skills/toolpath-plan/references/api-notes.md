@@ -74,7 +74,8 @@ repeating them to anyone.
 
 `cam-export.zip` holds `job.json`, `part.step`, a STEP sheet per action that has surfaces, and a
 binary toolpath per action. Do not translate it into CAM operations yourself; the `toolpath-fusion`
-skill uses a maintained importer. If you need to read it:
+skill uses a maintained importer. A plan with several planning jobs gives `cam-export-1.zip`,
+`cam-export-2.zip`, … instead, one per job. If you need to read it:
 
 - Toolpath points and hole positions are in part coordinates. A point is the tool tip.
 - Heights are measured along the setup direction from the part's origin.
