@@ -368,6 +368,40 @@ class InFusion(unittest.TestCase):
 
 
 
+class ThreadCylinders(InFusion):
+    def test_a_missing_or_ambiguous_probe_refuses_the_selection(self):
+        cylinder = SimpleNamespace(geometry=SimpleNamespace(surfaceType="cylinder"))
+        selection = {"kind": "cylinders", "param": "circularFaces", "points": [[0, 0, 0], [1, 0, 0]]}
+        with mock.patch.object(self.fusion.adsk.core, "SurfaceTypes", create=True,
+                               new=SimpleNamespace(CylinderSurfaceType="cylinder")):
+            for candidates in ([], [cylinder, cylinder]):
+                op = mock.MagicMock()
+                with mock.patch.object(self.fusion, "part_faces", side_effect=[[cylinder], candidates]):
+                    with self.assertRaisesRegex(ValueError, "expected one cylinder"):
+                        self.fusion.select(op, selection, None, self.part, None)
+
+    def test_thread_bottom_is_the_lower_circular_rim_in_the_tool_frame(self):
+        frame = {"origin": [0, 0, 20], "z_axis": [0, 0, -1]}
+        axis = self.fusion.adsk.core.Vector3D.create.return_value
+        axis.normalize.return_value = True
+        normal = SimpleNamespace(dotProduct=lambda v: -1 if v is axis else 0)
+        def rim(z_cm):
+            return SimpleNamespace(geometry=SimpleNamespace(
+                normal=normal, center=SimpleNamespace(asArray=lambda: [0, 0, z_cm])))
+        face = SimpleNamespace(edges=[rim(0.5), rim(1.5)])
+        circle = SimpleNamespace(cast=lambda g: g)
+        with mock.patch.object(self.fusion, "cylinder_at", return_value=face), \
+                mock.patch.object(self.fusion.adsk.core, "Circle3D", circle, create=True):
+            self.assertEqual(self.fusion.cylinder_bottom(self.part, frame, [0, 0, 0], 0.1), 5)
+            axis.normalize.assert_called_once_with()
+            face.edges.pop()
+            self.assertIsNone(self.fusion.cylinder_bottom(self.part, frame, [0, 0, 0], 0.1))
+
+    def test_an_unavailable_rim_keeps_programmed_heights(self):
+        with mock.patch.object(self.fusion, "cylinder_at", side_effect=RuntimeError("unavailable")):
+            self.assertIsNone(self.fusion.cylinder_bottom(self.part, TOP, [0, 0, 0], 0.1))
+
+
 class FailedPasses(InFusion):
     """A pass tp-rs failed or refused leaves its note and no operation, however far it was planned."""
 

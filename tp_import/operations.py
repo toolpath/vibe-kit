@@ -2,8 +2,8 @@
 selection.
 
 Each translator takes the pass and its setup's WCS and returns a list of `FusionOp`s — a pass
-Fusion splits (drill holes of differing depths) becomes several — or raises `Unmapped` with the
-reason it has none. Which translator is the pass's `kind`, which its tactic decides.
+Fusion splits (drill holes with different feed heights) becomes several — or raises `Unmapped`
+with the reason it has none. Which translator is the pass's `kind`, which its tactic decides.
 """
 
 import math
@@ -413,7 +413,12 @@ def contour_params(stock):
     }
 
 
-def contour(op, wcs, chains, tool_side, stock):
+def different_heights(chains, wcs):
+    zs = [wcs_z(wcs, first_point(c)) for c in chains]
+    return max(zs) - min(zs) > LEVEL_TOL_MM
+
+
+def contour(op, wcs, chains, tool_side, stock, *, per_contour=False):
     """A 2D contour along chains, the tool on `tool_side` of each as tp-rs runs them.
 
     `stock` is the radial allowance still to leave: zero where tp-rs placed the
@@ -422,14 +427,31 @@ def contour(op, wcs, chains, tool_side, stock):
     bottom, top = op["tip_stop"], op["z_range"][1]
     params = contour_params(stock)
     levels = op["levels"]
-    params.update(stepdowns(top, levels))
+    if per_contour:
+        # A finishing stepdown would force the same last gap on every wall.
+        # Let Fusion divide each chain's depth independently. Rings take one lap.
+        step = op.get("stepdown") if op.get("step_each_wall") or op.get("kind") == "hole_wall" else None
+        params["doMultipleDepths"] = step is not None and 0 < step < top - bottom - LEVEL_TOL_MM
+        if params["doMultipleDepths"]:
+            params.update(maximumStepdown=mm(step), useEvenStepdowns=True, numberOfFinishingStepdowns=0)
+    else:
+        params.update(stepdowns(top, levels))
     # Fusion feeds in and out through one plane, its feed height: where tp-rs feeds back out a
     # distance over its first level rather than its feed distance over the top, the higher.
     feed_out = None
     if op.get("feed_out_above") is not None and levels:
-        feed_out = levels[0] + op["feed_out_above"]
+        highest = levels[0]
+        if per_contour:
+            highest = max(highest, max(wcs_z(wcs, first_point(c)) for c in chains) + op["floor_stock"])
+        feed_out = highest + op["feed_out_above"]
     selection = {"param": "contours", "kind": "curves", "chains": fusion_chains(chains, tool_side)}
     optional = heights(bottom, top, op, feed_out=feed_out)
+    if per_contour:
+        # Each selected chain stands at its own floor. A single FeatureBottom point
+        # would take every chain to the lowest floor. Apply after selecting the chains.
+        del optional["bottomHeight_mode"], optional["bottomHeight_offset"]
+        after = {"bottomHeight_mode": choice("from contour"), "bottomHeight_offset": mm(op["floor_stock"])}
+        return [FusionOp(op["name"], "contour2d", params, selection, after_selection=after, optional=optional)]
     return [FusionOp(op["name"], "contour2d", params, selection, optional=optional)]
 
 
@@ -442,6 +464,12 @@ def wall(op, wcs):
     """
     if not op["drive_chains"]:
         raise Unmapped("a wall without runs to follow")
+    if op.get("is_per_wall_level"):
+        [fop] = contour(op, wcs, op["drive_chains"], "right", op["radial_stock_to_leave"], per_contour=True)
+        if not op.get("step_each_wall"):
+            # Successive laps can have different reachable runs. Keep their cutting order.
+            fop.parameters["preserveOrder"] = True
+        return [fop]
     fops = []
     for band, chains in wall_bands(op, wcs):
         fops += contour(band, wcs, chains, "right", op["radial_stock_to_leave"])
@@ -449,11 +477,10 @@ def wall(op, wcs):
 
 
 def wall_bands(op, wcs):
-    """An open wall's runs band by band, bottom first, each band the pass's levels from its
-    runs' height up to the next band's, as `(op, chains)` with the op cut down to the band.
+    """Run the highest band first so lower bands enter from cleared material.
 
-    tp-rs states an open wall's runs per band of levels that reach alike, each at its band's
-    lowest level; one band is the whole pass.
+    Except at the plan bottom, each band's curves lie at its lowest cutting
+    level. Curves at the plan bottom leave floor stock below the tool tip.
     """
     groups = {}
     for c in op["drive_chains"]:
@@ -461,19 +488,21 @@ def wall_bands(op, wcs):
         groups.setdefault(z, []).append(c)
     if len(groups) < 2:
         return [(op, op["drive_chains"])]
-    zs = sorted(groups)
+    zs = sorted(groups, reverse=True)
     bands = []
+    top = op["z_range"][1]
     for k, z in enumerate(zs):
-        top = zs[k + 1] if k + 1 < len(zs) else op["z_range"][1]
-        inside = [lv for lv in op["levels"] if z - LEVEL_TOL_MM <= lv < top - LEVEL_TOL_MM]
+        stop = op["tip_stop"] if abs(z - op["z_range"][0]) <= LEVEL_TOL_MM else z
+        inside = [lv for lv in op["levels"] if stop - LEVEL_TOL_MM <= lv < top - LEVEL_TOL_MM]
         band = dict(
             op,
             name=f"{op['name']} ({k + 1}/{len(zs)})",
             levels=inside,
-            tip_stop=z,
+            tip_stop=stop,
             z_range=[z, top],
         )
         bands.append((band, groups[z]))
+        top = stop
     return bands
 
 
@@ -491,7 +520,8 @@ def corner_round(op, wcs):
     radius = op["tool_diameter"] / 2
     standoff = op["axis_offset"]
     return contour(
-        op, wcs, op["drive_chains"], "right", op["radial_stock_to_leave"] + standoff - radius
+        op, wcs, op["drive_chains"], "right", op["radial_stock_to_leave"] + standoff - radius,
+        per_contour=different_heights(op["drive_chains"], wcs),
     )
 
 
@@ -500,7 +530,8 @@ def hole_wall(op, wcs):
     wall circle at each of its levels, the tool inside."""
     if not op["drive_chains"]:
         raise Unmapped("no drive curves")
-    return contour(op, wcs, op["drive_chains"], "left", op["radial_stock_to_leave"])
+    return contour(op, wcs, op["drive_chains"], "left", op["radial_stock_to_leave"],
+                   per_contour=different_heights(op["drive_chains"], wcs))
 
 
 def annular_floor(op, wcs):
@@ -508,7 +539,9 @@ def annular_floor(op, wcs):
     outer edge at its floor, the tool inside, leaving the radial stock on the edge."""
     if not op["drive_chains"]:
         raise Unmapped("no rings")
-    return contour(op, wcs, op["drive_chains"], "left", op["radial_stock_to_leave"])
+    chains = op["drive_chains"]
+    return contour(op, wcs, chains, "left", op["radial_stock_to_leave"],
+                   per_contour=different_heights(chains, wcs))
 
 
 def floor(op, wcs):
@@ -680,7 +713,7 @@ def helix(op, wcs):
     if not op["drive_chains"]:
         raise Unmapped("no drive curves")
     bottom, top = op["tip_stop"], op["z_range"][1]
-    [fop] = contour(op, wcs, op["drive_chains"], "left", op["radial_stock_to_leave"])
+    [fop] = hole_wall(op, wcs)
     fop.parameters.update(
         {
             # The ramp follows the profile by default; Fusion keeps rampType read-only.
@@ -785,7 +818,9 @@ def chamfer(op, wcs):
         for k, v in heights(*op["z_range"], op).items()
         if k.startswith(("clearanceHeight", "retractHeight", "feedHeight", "topHeight"))
     }
-    return [FusionOp(op["name"], "contour2d", params, selection, optional=travel)]
+    return [FusionOp(op["name"], "contour2d", params, selection,
+                     after_selection={"bottomHeight_mode": choice("from contour"), "bottomHeight_offset": mm(0)},
+                     optional=travel)]
 
 
 def drill(cycle):
@@ -794,10 +829,22 @@ def drill(cycle):
         if not lines:
             raise Unmapped("no hole lines")
         ops = []
-        groups = hole_groups(lines, wcs, lambda line: line["top"])
-        for name, ((top, bottom), points) in lettered(op["name"], groups):
+        # One feed plane per operation. When stops differ, the selected points
+        # are the tip stops, which already include floor stock (plan.hole_lines).
+        groups = {}
+        for line in lines:
+            top = round(wcs_z(wcs, line["top"]), 4)
+            groups.setdefault(top, []).append(line)
+        for name, (top, holes) in lettered(op["name"], sorted(groups.items())):
+            stops = {round(wcs_z(wcs, line["bottom"]), 4) for line in holes}
+            per_hole = len(stops) > 1
+            points = [line["bottom" if per_hole else "top"] for line in holes]
             params = {"holeMode": choice("selection-points")}
-            optional = heights(bottom, top, op, op.get("hop"))
+            optional = heights(min(stops), top, op, op.get("hop"))
+            after = {}
+            if per_hole:
+                del optional["bottomHeight_mode"], optional["bottomHeight_offset"]
+                after = {"bottomHeight_mode": choice("from hole bottom"), "bottomHeight_offset": mm(0)}
             c = cycle
             if c == "drilling" and op.get("cycle") == "Countersink":
                 # Down the cone at feed and fed back out of its seat: a reaming cycle.
@@ -811,13 +858,13 @@ def drill(cycle):
                 params["minimumPeckingDepth"] = mm(op["peck_depth"])
             params["cycleType"] = choice(c)
             selection = {"param": "holePoints", "kind": "points", "points": points}
-            ops.append(FusionOp(name, "drill", params, selection, optional=optional))
+            ops.append(FusionOp(name, "drill", params, selection, after_selection=after, optional=optional))
         return ops
 
     return translate
 
 
-def thread_mill(op, wcs):
+def thread_mill(op, wcs, cylinder_bottom=None):
     """A milled thread: Fusion's thread on each hole's cylinder, found by a point on its wall —
     the minor diameter for a hole's thread, which tp-rs cuts outward from, the major for a
     stud's — within the thread's height of it: the part models the cylinder at a diameter of its
@@ -833,6 +880,8 @@ def thread_mill(op, wcs):
         "threadDefinition": choice("manual"),
         "threadingHand": choice("right" if t["handedness"] == "Right" else "left"),
         "threadPitch": mm(t["pitch"]),
+        # Helical leads extend the thread pitch below the programmed bottom.
+        "useHelicalLeads": False,
         # How far past the modeled diameter the cut goes, which is how Fusion reads the offset:
         # the thread's depth on the diameter, into a hole's wall or into a stud.
         "pitchDiameterOffset": mm(2 * t["height"]),
@@ -852,16 +901,35 @@ def thread_mill(op, wcs):
     params["nullPass"] = cuts > 0
     ops = []
     groups = hole_groups(lines, wcs, lambda line: wall_point(line, modeled / 2))
+    # Hole bottom references the selected cylinder, which may extend below
+    # the thread. Share one offset only when every cylinder agrees.
+    offset = None
+    if internal and cylinder_bottom and len(groups) > 1 and len({key[0] for key, _ in groups}) == 1:
+        points = []
+        offsets = []
+        for (_, stop), probes in groups:
+            for probe in probes:
+                z = cylinder_bottom(probe, t["height"])
+                if z is not None:
+                    offsets.append(stop - z)
+                    points.append(probe)
+        if len(points) == len(lines) and max(offsets) - min(offsets) <= LEVEL_TOL_MM:
+            offset = max(offsets)
+            groups = [(groups[0][0], points)]
     for name, ((top, bottom), points) in lettered(op["name"], groups):
         selection = {"param": "circularFaces", "kind": "cylinders", "points": points, "tolerance": t["height"]}
         optional = heights(bottom, top, op, op.get("hop"))
-        ops.append(FusionOp(name, "thread", dict(params), selection, optional=optional))
+        after = {}
+        if offset is not None:
+            del optional["bottomHeight_mode"], optional["bottomHeight_offset"]
+            after = {"bottomHeight_mode": choice("from hole bottom"), "bottomHeight_offset": mm(offset)}
+        ops.append(FusionOp(name, "thread", dict(params), selection, after_selection=after, optional=optional))
     return ops
 
 
 def hole_groups(lines, wcs, point):
-    """Hole lines grouped by their top's and bottom's WCS z, as Fusion takes every point it
-    selects to one depth: `((top, bottom), points)` with `point` of each line, lowest first."""
+    """Hole lines grouped by their top and bottom in WCS z, lowest first.
+    Each group is `((top, bottom), points)` with `point` of each line."""
     groups = {}
     for line in lines:
         key = (round(wcs_z(wcs, line["top"]), 4), round(wcs_z(wcs, line["bottom"]), 4))
@@ -910,13 +978,13 @@ TRANSLATORS = {
 }
 
 
-def translate(op, wcs):
+def translate(op, wcs, *, cylinder_bottom=None):
     t = TRANSLATORS.get(op["kind"])
     if t is None:
         if op.get("unmapped_reason"):
             raise Unmapped(op["unmapped_reason"])
         raise Unmapped(f"no Fusion translation for {op['intent']} with a {op['tool_kind']}")
-    fops = t(op, wcs)
+    fops = t(op, wcs, cylinder_bottom) if t is thread_mill else t(op, wcs)
     params, mode = shaft_and_holder(op.get("collision"))
     if op["kind"] in ("adaptive", "pocket_clearing") and op.get("collision") is not None:
         # A rough keeps its shaft and holder off the in-process stock as well as the part.

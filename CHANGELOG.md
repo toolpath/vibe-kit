@@ -4,6 +4,13 @@
 
 ### New
 
+- Spotting, drilling, tapping and direct countersinking can use each selected
+  hole bottom. Internal thread milling can share one offset from the selected
+  cylinders. Helical bores, hole finishes, corner rounds, per-wall contours and
+  annular floors can follow different heights. Fusion divides each wall depth
+  evenly within the exported maximum stepdown. Chamfers explicitly
+  follow their selected edges.
+
 - Works with three Fusion servers: Fusion's built-in MCP server, the Fusion-Essentials add-in, and
   a CAM Kit server. The kit finds whichever is running.
 - `fusion_run.py` commands: `look`, `export-step`, `library`, `which`, `script`, `load`,
@@ -48,6 +55,8 @@
   now in `skills/toolpath-plan/references/api-notes.md`: what uses a token and what does not.
 
 ### Fixed
+
+- Thread-milling leads stay at the programmed thread ends. A helical lead could dip below a blind hole’s floor.
 
 - A reply from Fusion that never arrives no longer hangs `check`.
 - Operations you made by hand in your own setups survive loading the plan into them again.

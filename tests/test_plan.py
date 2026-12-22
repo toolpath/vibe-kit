@@ -122,6 +122,32 @@ class DrillCycle(unittest.TestCase):
         [p] = r.setups()[0]["passes"]
         self.assertEqual(p["hole_lines"][0]["bottom"], [0.5, 2, -3])
 
+    def test_drill_selects_the_stops_of_unequal_depths_with_common_top(self):
+        cycles = [{"kind": k} for k in ("Drill", "Spot", "Countersink", "Tap")]
+        cycles.append({"kind": "Drill", "peck": {"depth": 2.0, "retract": 0.5}})
+        for cycle in cycles:
+            pass_ = drill_pass(cycle)
+            pass_["axial_stock_to_leave"] = 0.5
+            pass_["tactic"]["holes"].append({"start": [4, 2, 10], "bottom": [4, 2, -6]})
+            [p] = reader([pass_]).setups()[0]["passes"]
+            [op] = operations.translate(p, WCS)
+            self.assertEqual(op.selection["points"], [[1, 2, -2.5], [4, 2, -5.5]])
+            self.assertEqual(op.after_selection["bottomHeight_mode"], operations.choice("from hole bottom"))
+            self.assertEqual(op.after_selection["bottomHeight_offset"], operations.mm(0))
+            self.assertNotIn("bottomHeight_mode", op.optional)
+            self.assertEqual(op.optional["feedHeight_offset"], operations.mm(10))
+
+    def test_drills_with_different_starts_keep_separate_feed_heights(self):
+        pass_ = drill_pass({"kind": "Drill"})
+        pass_["tactic"]["holes"].append({"start": [4, 2, 8], "bottom": [4, 2, -6]})
+        pass_["tactic"]["holes"].append({"start": [8, 2, 10], "bottom": [8, 2, -7]})
+        [p] = reader([pass_]).setups()[0]["passes"]
+        low, high = operations.translate(p, WCS)
+        self.assertEqual(len(high.selection["points"]), 2)
+        self.assertEqual(high.after_selection["bottomHeight_mode"], operations.choice("from hole bottom"))
+        self.assertEqual(low.optional["feedHeight_offset"], operations.mm(8))
+        self.assertEqual(high.optional["feedHeight_offset"], operations.mm(10))
+
     def test_a_tap_is_a_tapping_pass_and_an_unpecked_drill_states_no_peck(self):
         tap, drill = reader([drill_pass({"kind": "Tap"}), drill_pass({"kind": "Drill"})]).setups()[0]["passes"]
         self.assertEqual((tap["kind"], drill["kind"]), ("tap", "drill"))
@@ -692,6 +718,8 @@ class Families(unittest.TestCase):
             (operations.choice("from wcs"), operations.mm(10.0)),
         )
         self.assertNotIn("bottomHeight_offset", fop.optional)
+        self.assertEqual(fop.after_selection["bottomHeight_mode"], operations.choice("from contour"))
+        self.assertEqual(fop.after_selection["bottomHeight_offset"], operations.mm(0))
 
     def test_every_family_leaves_its_leads_to_fusion(self):
         # tp-rs states an arc with a run; none of it reaches Fusion, whose defaults stand. Leads
@@ -893,6 +921,93 @@ class Families(unittest.TestCase):
         self.assertEqual(fop.parameters["stockToLeave"], {"expression": "0.200000 mm"})
         self.assertNotIn("doMultipleDepths", fop.parameters)
         self.assertEqual(fop.optional["bottomHeight_offset"], {"expression": "0.000000 mm"})
+
+
+class SelectedBottoms(unittest.TestCase):
+    def test_bores_follow_each_circle_with_the_floor_allowance(self):
+        circles = [{"vertexes": [[x + 5, 0, -1], [x - 5, 0, -1]], "is_closed": True, "z": z}
+                   for x, z in [(0, 4), (20, 0)]]
+        for helix in (True, False):
+            action = milling_pass({"family": "Bore", "walls": circles, "is_helical": helix, "stepdown": 3.0})
+            action["axial_stock_to_leave"] = 0.1
+            [p] = reader([action]).setups()[0]["passes"]
+            [op] = operations.translate(p, WCS)
+            self.assertEqual(op.after_selection["bottomHeight_mode"], operations.choice("from contour"))
+            self.assertEqual(op.after_selection["bottomHeight_offset"], operations.mm(0.1))
+            self.assertEqual(op.parameters["doMultipleDepths"], not helix)
+            if helix:
+                self.assertTrue(op.parameters["doRamp"])
+            else:
+                self.assertEqual(op.parameters["maximumStepdown"], operations.mm(3))
+                self.assertEqual(op.parameters["numberOfFinishingStepdowns"], 0)
+
+    def test_corner_rounds_follow_their_own_lower_edges_once(self):
+        walls = [SQUARE_CCW, dict(SQUARE_CCW, z=4)]
+        action = milling_pass({"family": "Contour", "walls": walls, "axis_offset": 1.8, "stepdown": 2,
+                               "is_per_wall_level": True, "step_each_wall": True, "feed_out_above": 8})
+        r = reader([action])
+        r.job["tools"]["t"].update(kind="CornerRoundingMill", geometry={"diameter": 4.2})
+        [p] = r.setups()[0]["passes"]
+        [op] = operations.translate(p, WCS)
+        self.assertEqual(op.after_selection["bottomHeight_mode"], operations.choice("from contour"))
+        self.assertFalse(op.parameters["doMultipleDepths"])
+        self.assertEqual(op.optional["feedHeight_offset"], operations.mm(12))
+
+    def test_selected_walls_share_only_the_maximum_stepdown(self):
+        walls = [{"is_closed": False, "vertexes": [[x, 0, 0], [x, 10, 0]], "z": z}
+                 for x, z in [(0, 4), (20, 0)]]
+        tactic = {"family": "Contour", "walls": walls, "stepdown": 3.0, "is_per_wall_level": True}
+        [legacy] = operations.translate(read(tactic), WCS)
+        self.assertFalse(legacy.parameters["doMultipleDepths"])
+        self.assertTrue(legacy.parameters["preserveOrder"])
+        stepped = dict(tactic, step_each_wall=True, walls=walls + [dict(walls[0], z=7, is_intermediate=True)])
+        [op] = operations.translate(read(stepped), WCS)
+        self.assertEqual(len(op.selection["chains"]), 2)
+        self.assertEqual(op.after_selection["bottomHeight_mode"], operations.choice("from contour"))
+        self.assertTrue(op.parameters["doMultipleDepths"])
+        self.assertEqual(op.parameters["maximumStepdown"], operations.mm(3))
+        self.assertTrue(op.parameters["useEvenStepdowns"])
+        self.assertEqual(op.parameters["numberOfFinishingStepdowns"], 0)
+        self.assertNotIn("finishingStepdown", op.parameters)
+
+        # The same Z values can describe successive bands of one pass.
+        bands = operations.translate(read(dict(tactic, is_per_wall_level=False)), WCS)
+        self.assertEqual([len(b.selection["chains"]) for b in bands], [1, 1])
+
+    def test_banded_walls_run_down_from_the_top_and_leave_floor_stock_once(self):
+        wall = {"is_closed": False, "vertexes": [[0, 0, 0], [10, 0, 0]], "z": 0}
+        tactic = {"family": "Contour", "walls": [wall, dict(wall, z=4)], "stepdown": 3}
+        action = milling_pass(tactic)
+        action["axial_stock_to_leave"] = 0.1
+        [p] = reader([action]).setups()[0]["passes"]
+        bands = operations.wall_bands(p, WCS)
+        self.assertEqual([band["levels"] for band, _ in bands], [[7, 4], [1, 0.1]])
+        high, low = operations.translate(p, WCS)
+        for op, top, bottom in [(high, 10, 4), (low, 4, 0.1)]:
+            self.assertEqual(op.optional["topHeight_offset"], operations.mm(top))
+            self.assertEqual(op.optional["bottomHeight_offset"], operations.mm(bottom))
+
+    def test_one_contour_at_each_selected_height_plus_floor_stock(self):
+        wall = {"is_closed": False, "vertexes": [[0, 0, 0], [10, 0, 0]], "z": 0}
+        ring = {"center": [0, 0], "inner_radius": 1.0, "outer_radius": 2.5, "z": 0}
+        tactics = [
+            {"family": "Contour", "walls": [wall, dict(wall, z=3)], "stepdown": 9.9, "is_per_wall_level": True},
+            {"family": "Floor", "stepover": 1.0,
+             "pattern": {"kind": "Annular", "floors": [ring, dict(ring, center=[10, 0], z=3)]}},
+        ]
+        for tactic in tactics:
+            action = milling_pass(tactic)
+            action["axial_stock_to_leave"] = 0.1
+            r = reader([action])
+            wcs = dict(WCS, z_axis=[0, -1, 0])
+            r.job["setups"][0]["wcs"] = wcs
+            [p] = r.setups()[0]["passes"]
+            [op] = operations.translate(p, wcs)
+            self.assertEqual([plan.wcs_z(wcs, operations.first_point(c)) for c in op.selection["chains"]], [0, 3])
+            self.assertFalse(op.parameters["doMultipleDepths"])
+            self.assertEqual(op.after_selection["bottomHeight_mode"], operations.choice("from contour"))
+            self.assertEqual(op.after_selection["bottomHeight_offset"], operations.mm(0.1))
+            self.assertNotIn("bottomHeight_mode", op.optional)
 
 
 class HeightsAndFeeds(unittest.TestCase):

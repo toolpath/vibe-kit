@@ -291,8 +291,15 @@ def read_contour(p, tactic, wcs):
     """A wall, as the wall translator takes it: chains with the metal on their left, which it
     runs with the tool on their right. tp-rs winds its walls that way: a loop round metal
     counterclockwise, a pocket's clockwise, an open run as it runs."""
-    p["levels"] = stepped_levels(*p["band"], tactic["stepdown"])
-    p["drive_chains"] = [chain(curve, wcs) for curve in tactic["walls"]]
+    p["kind"] = "corner_round" if p["tool_kind"] == "CornerRoundingMill" else "wall"
+    p["is_per_wall_level"] = tactic.get("is_per_wall_level", False)
+    p["step_each_wall"] = p["kind"] == "wall" and p["is_per_wall_level"] and tactic.get("step_each_wall", False)
+    p["stepdown"] = tactic["stepdown"]
+    p["levels"] = [p["tip_stop"]] if p["is_per_wall_level"] else stepped_levels(*p["band"], p["stepdown"])
+    # New exports also spell out intermediate laps for older importers.
+    # Fusion steps from the bottoms itself when each wall has its own depth.
+    p["drive_chains"] = [chain(curve, wcs) for curve in tactic["walls"]
+                         if not (p["step_each_wall"] and curve.get("is_intermediate"))]
     # How far over a level it feeds back out where that is not its feed distance.
     p["feed_out_above"] = tactic.get("feed_out_above")
     # How far a corner rounder's axis stands off the walls; absent for a tool run its radius
@@ -300,13 +307,13 @@ def read_contour(p, tactic, wcs):
     p["axis_offset"] = tactic.get("axis_offset")
     # A corner round's walls are its outer fillets' lower edges, which the form tool's tip runs
     # along with its flat bottom on the face below.
-    p["kind"] = "corner_round" if p["tool_kind"] == "CornerRoundingMill" else "wall"
 
 
 def read_bore(p, tactic, wcs):
     """Hole walls as the helix and hole wall translators take them: each hole's own circle, the
     tool on its left, inside, leaving the radial stock on it."""
     p["drive_chains"] = [oriented(chain(curve, wcs), True, wcs) for curve in tactic["walls"]]
+    p["stepdown"] = tactic["stepdown"]
     if tactic["is_helical"]:
         # tp-rs states the helix by its pitch; Fusion ramps by an angle, which the pitch makes
         # on the tightest tool-center circle: a tool's radius and the radial stock inside the

@@ -26,8 +26,8 @@ class NotMade(unittest.TestCase):
         job = export_of(self, body, from_below=True)
         translate = operations.translate
 
-        def changed(spec, wcs):
-            ops = translate(spec, wcs)
+        def changed(spec, wcs, **kwargs):
+            ops = translate(spec, wcs, **kwargs)
             if wcs["z_axis"] == [0.0, 0.0, 1.0]:
                 change(ops[0])
             return ops
