@@ -61,7 +61,7 @@ class OpenWall(unittest.TestCase):
             name="1 FinishWall", z_range=[0.0, 12.0],
             axial_stock_to_leave=0.0, tip_stop=0.0, levels=[9.0, 6.0, 3.0, 0.0], clearance=15.0,
         )
-        lower, upper = operations.wall(p, WCS)
+        upper, lower = operations.wall(p, WCS)
         self.assertEqual([c["pieces"] for c in lower.selection["chains"]], [low["pieces"]])
         self.assertEqual([c["pieces"] for c in upper.selection["chains"]], [high["pieces"]])
         heights = lambda fop: (fop.optional["bottomHeight_offset"], fop.optional["topHeight_offset"])
@@ -69,7 +69,7 @@ class OpenWall(unittest.TestCase):
         self.assertEqual(heights(upper), (operations.mm(6.0), operations.mm(12.0)))
         for fop in (lower, upper):
             self.assertEqual(fop.parameters["maximumStepdown"], operations.mm(3.0 + operations.LEVEL_TOL_MM))
-        self.assertEqual((lower.name, upper.name), ("1 FinishWall (1/2)", "1 FinishWall (2/2)"))
+        self.assertEqual((upper.name, lower.name), ("1 FinishWall (1/2)", "1 FinishWall (2/2)"))
 
     def test_a_closed_wall_keeps_its_leads(self):
         loop = {"pieces": [{"polyline": [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0], [0, 0, 0]]}], "closed": True}
@@ -235,6 +235,27 @@ class ReferenceOffset(unittest.TestCase):
         self.assertFalse(operations.places_alike(top, 6.35 + 2 * operations.REFERENCE_TOL_MM))
 
 
+class InternalThread(unittest.TestCase):
+    def test_threads_share_an_offset_only_when_both_cylinder_ends_are_known_and_agree(self):
+        op = {
+            "name": "Thread",
+            "hole_lines": [{"top": [x, 0, 18], "bottom": [x, 0, z]} for x, z in [(15, 11), (45, 6)]],
+            "thread": {"side": "Internal", "diameter": 11.6, "height": 0.8, "pitch": 1.5,
+                       "handedness": "Right", "radial_cuts": 1},
+            **travel(None),
+        }
+        [both] = operations.thread_mill(op, WCS, lambda p, tol: 10 if p[0] == 15 else 5)
+        self.assertEqual(len(both.selection["points"]), 2)
+        self.assertFalse(both.parameters["useHelicalLeads"])
+        self.assertEqual(both.after_selection["bottomHeight_mode"], operations.choice("from hole bottom"))
+        self.assertEqual(both.after_selection["bottomHeight_offset"], operations.mm(1))
+        self.assertNotIn("bottomHeight_mode", both.optional)
+        for floor in (None, 4):
+            separate = operations.thread_mill(op, WCS, lambda p, tol: 10 if p[0] == 15 else floor)
+            self.assertEqual([o.optional["bottomHeight_offset"] for o in separate],
+                             [operations.mm(6), operations.mm(11)])
+
+
 class StudThread(unittest.TestCase):
     """An M6 × 1 stud along y, its thread from y 0.826 to 5.588: the selection probes the stud's
     wall at the thread's major radius, 2.987, halfway up, and takes a cylinder within the
@@ -252,6 +273,7 @@ class StudThread(unittest.TestCase):
         }
         wcs = {"origin": [0, 0, 0], "z_axis": [0, 1, 0], "x_axis": [1, 0, 0]}
         [fop] = operations.thread_mill(op, wcs)
+        self.assertIs(fop.parameters["useHelicalLeads"], False)
         selection = fop.selection
         self.assertEqual((selection["kind"], selection["tolerance"]), ("cylinders", 0.6135))
         [p] = selection["points"]

@@ -13,6 +13,7 @@ script that ran in a chat session (Fusion 2706, document in mm). Anything else i
 - Shape of a script that adds operations
 - Worked example: 3D Adaptive rough and Flat finish with one tool
 - Strategy identifiers
+- Bottoms at different heights
 - Parameters that matter (adaptive, flat, both)
 - Finding what is not listed
 - Changing, moving, suppressing and deleting operations
@@ -133,6 +134,18 @@ the plan states a collision check (see the table).
 UI names other than "Adaptive Clearing" and "Flat" are **unverified** readings of the identifiers.
 `setup.operations.compatibleStrategies` exists (seen in `dir`); its use is **unverified**.
 
+## Bottoms at different heights
+
+In a 2D Contour, **Selected contour(s)** (`bottomHeight_mode` = `'from contour'`)
+uses each chain's Z. **Selection** (`'from point'`) uses one reference for the whole
+operation. For a drill with sketch points at the intended stops, **Hole bottom**
+(`'from hole bottom'`) follows each point. Set the mode and offset after applying the selection. Check the motion at each selection.
+The operation's minimum Z alone cannot distinguish correct depths from every cut
+going to the deepest bottom. Thread milling uses a shared lower-rim offset only
+when all selected cylinders agree, with `useHelicalLeads = false` to stay at the
+programmed ends. A stepped per-wall contour uses zero finishing stepdowns so
+Fusion divides each depth independently.
+
 ## Parameters that matter
 
 Defaults are those the session's `createInput` gave. "Imp." is what the importer sets.
@@ -144,7 +157,7 @@ Both adaptive and flat:
 | `useStockToLeave` | `'true'` | Enables the two below. Flat's default is `false`: stock values are ignored until it is true. |
 | `stockToLeave` | `'0 mm'` | Radial stock to leave. Flat default `0.1mm`, adaptive `0.5mm`. |
 | `verticalStockToLeave` | `'0.1 mm'` | Axial. Default expression `stockToLeave`: set it, or it follows the radial value. |
-| `topHeight_mode`, `bottomHeight_mode` | `"'from stock top'"` | Modes seen: `'from stock top'`, `'from stock bottom'`, `'from surface top'`, `'from surface bottom'`, `'from point'` (needs `<height>_ref` selected), `'from wcs'`. Defaults: top from stock top, bottom from surface bottom. |
+| `topHeight_mode`, `bottomHeight_mode` | `"'from stock top'"` | Modes seen: `'from stock top'`, `'from stock bottom'`, `'from surface top'`, `'from surface bottom'`, `'from point'` (needs `<height>_ref` selected), `'from wcs'`, `'from contour'` or `'from hole bottom'` for selected bottoms. Defaults: top from stock top, bottom from surface bottom. |
 | `topHeight_offset`, `bottomHeight_offset` | `'0 mm'` | Offset from the mode's reference. Adaptive's defaults are `verticalStockToLeave`. |
 | `topHeight_value`, `bottomHeight_value` | (read) | The resulting WCS z in mm as expression; read them back to check heights. Same pattern for `clearanceHeight_*`, `retractHeight_*`, `feedHeight_*`. |
 | `boundaryMode` | `"'none'"` | `'none'`, `'selection'` (curves in `machiningBoundarySel`), `'silhouette'`. |
@@ -255,7 +268,7 @@ returns `None` from `itemByName` (the importer checks this before setting option
    check` waits too, but then applies its fixes to every flagged operation in the document, yours
    included.
 3. Read back, with a read-only script, each parameter you set and the `tool_*` feeds, the tool
-   (`op.tool.description`), and `topHeight_value`/`bottomHeight_value`; compare with the request.
+   (`op.tool.description`), and `topHeight_value`/`bottomHeight_value`; compare with the request. For selected bottoms, compare motion at each selection.
 4. Done means: each new operation `hasToolpath` and `isToolpathValid`, `hasError` false, and every
    value reads as intended. Fix, regenerate, and read again until it does.
 5. What is marked (`fusion_run.py mark`, above) is replaced by the next load; what is not stays

@@ -228,7 +228,9 @@ def populate(
             drawn_passes = [
                 drawn(
                     setup_spec, dict(p, references={}) if k in orientations else p,
-                    lambda: operations.translate(p, p["frame"]), p["tool_name"], geometry,
+                    lambda: operations.translate(
+                        p, p["frame"], cylinder_bottom=lambda q, tol: cylinder_bottom(part, p["frame"], q, tol)
+                    ), p["tool_name"], geometry,
                 )
                 for k, p in enumerate(setup_spec["passes"])
             ]
@@ -625,6 +627,35 @@ def part_faces(part, p, tolerance=FACE_TOL_MM):
         point(p), adsk.fusion.BRepEntityTypes.BRepFaceEntityType, tolerance * CM_PER_MM, False
     )
     return [f for f in found if f.body.entityToken in tokens]
+
+
+def cylinder_at(part, probe, tolerance):
+    faces = [f for f in part_faces(part, probe, tolerance)
+             if f.geometry.surfaceType == adsk.core.SurfaceTypes.CylinderSurfaceType]
+    if len(faces) != 1:
+        raise ValueError(f"expected one cylinder through {probe}, found {len(faces)}")
+    return faces[0]
+
+
+def cylinder_bottom(part, frame, probe, tolerance):
+    """Use a shared thread offset only when the selected cylinder has two measurable rims."""
+    try:
+        pause_sketch_batch()
+        face = cylinder_at(part, probe, tolerance)
+        axis = vector(frame["z_axis"])
+        if not axis.normalize():
+            return None
+        rims = []
+        for edge in face.edges:
+            circle = adsk.core.Circle3D.cast(edge.geometry)
+            if circle is None:
+                continue
+            if abs(circle.normal.dotProduct(axis)) < 1 - 1e-8:
+                return None
+            rims.append(plan.wcs_z(frame, [c / CM_PER_MM for c in circle.center.asArray()]))
+        return min(rims) if len(rims) == 2 else None
+    except (AttributeError, RuntimeError, ValueError):
+        return None
 
 
 class SketchBatch:
@@ -1080,7 +1111,7 @@ TOOL_ORIENTATION = {
     "view_origin_mode": {"expression": "'point'"},
 }
 # What an operation in a tool orientation of its own says of it in the summary.
-ORIENTED = "tool orientation of its tool frame, its heights as z there"
+ORIENTED = "tool orientation of its tool frame, with heights along that axis"
 
 
 def tool_orientations(setup_spec, geometry):
@@ -1468,13 +1499,9 @@ def select(op, selection, drawn, part, sheets):
         tolerance = selection.get("tolerance", FACE_TOL_MM)
         faces = []
         for p in selection["points"]:
-            faces.extend(
-                f
-                for f in part_faces(part, p, tolerance)
-                if f.geometry.surfaceType == adsk.core.SurfaceTypes.CylinderSurfaceType and f not in faces
-            )
-        if not faces:
-            raise ValueError(f"no cylinder through {selection['points']}")
+            face = cylinder_at(part, p, tolerance)
+            if face not in faces:
+                faces.append(face)
         param.value.value = faces
     elif selection["kind"] == "points":
         param.value.value = drawn
